@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 /// Converts supported social profile handles and URLs into safe HTTPS links.
 /// Unknown hosts and non-HTTPS schemes are deliberately rejected.
 Uri? socialProfileUri(String network, String rawValue) {
@@ -41,6 +39,3 @@ Uri? socialProfileUri(String network, String rawValue) {
   };
 }
 
-@visibleForTesting
-bool isSafeSocialProfileUri(Uri? uri) =>
-    uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
