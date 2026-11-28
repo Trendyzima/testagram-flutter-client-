@@ -37,3 +37,7 @@ flavor, or deployment secret may silently turn it on.
 This policy does not authorize automatic identity approval, administrator
 provisioning, privilege escalation, or bypassing email verification and
 server-side authorization.
+
+## Seven-organ compatibility boundary
+
+The Flutter client implements the ordinary account path only through the Testagram-native email/password API: signup, Terms/Privacy/age self-declaration, email verification, password login, refresh, recovery and logout. The client must never make government ID, an ID number, a selfie, identity evidence, manual identity review or identity approval a form field, route prerequisite, navigation guard or retry condition for ordinary registration or sign-in. The identity-application screen/client is a separate optional capability and must remain unreachable from the ordinary signup journey while its feature gate is disabled. Backend/API errors from that optional workflow must not be translated into a basic-account registration failure. The API Control Plane's public OpenAPI contract is authoritative for these ordinary auth request/response shapes; Flutter changes must remain compatible with it.
