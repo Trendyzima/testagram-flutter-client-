@@ -255,6 +255,9 @@ void main() {
     expect(nativeAuth.signedUpUsername, 'basic_member');
     expect(nativeAuth.signedUpPassword, 'a-strong-password-123');
     expect(find.text('Verify your email'), findsOneWidget);
+    for (final forbidden in ['ID document', 'ID number', 'National ID', 'Passport', 'Selfie', 'Submit evidence', 'identity approval']) {
+      expect(find.textContaining(forbidden, skipOffstage: false), findsNothing, reason: 'Ordinary signup must not demand $forbidden.');
+    }
   });
 
   testWidgets('verification screen lets users enter an email and resend safely', (tester) async {
