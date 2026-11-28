@@ -48,7 +48,9 @@ void main() {
     expect(find.text('Social links'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Mastodon profile URL'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Mastodon profile URL'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Bluesky handle or profile URL'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Bluesky handle or profile URL'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Facebook profile URL'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Facebook profile URL'), findsOneWidget);
     api.close();
   });
