@@ -72,7 +72,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for marker in 'Sign up' 'Reset password' 'Create account' 'Identity verification is optional'; do
+          for marker in 'Sign up' 'Reset password' 'Create account' 'You do not need an ID document, ID number, selfie or identity approval to create an account.'; do
             if ! grep -aFq "$marker" build/web/main.dart.js; then
               echo "::error::Compiled Flutter web bundle is missing auth UI marker: $marker"
               exit 1
