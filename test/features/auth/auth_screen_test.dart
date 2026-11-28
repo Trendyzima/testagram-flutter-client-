@@ -367,6 +367,7 @@ void main() {
     expect(find.textContaining('TESTAGRAM PRIVACY NOTICE'), findsOneWidget);
     expect(AuthLegalDocuments.termsText, contains('TESTAGRAM TERMS AND CONDITIONS'));
     expect(AuthLegalDocuments.privacyText, contains('TESTAGRAM PRIVACY NOTICE'));
+    expect(AuthLegalDocuments.privacyText, contains('does not require a government-issued identity document, ID number, selfie, or identity approval'));
   });
 
   testWidgets('forgot-password page is reachable from sign in',
