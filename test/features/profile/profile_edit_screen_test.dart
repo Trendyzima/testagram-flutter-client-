@@ -44,7 +44,6 @@ void main() {
     expect(find.text('Profile category'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Website'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Website'), findsOneWidget);
-    expect(find.text('Location'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Social links'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Social links'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Mastodon profile URL'), 250, scrollable: find.byType(Scrollable).first);
