@@ -32,6 +32,9 @@ class _FakeNativeAuthSession implements NativeAuthSession {
   String? signedUpEmail;
   String? signedUpUsername;
   String? signedUpPassword;
+  bool? signedUpTermsAccepted;
+  bool? signedUpPrivacyAccepted;
+  bool? signedUpAgeConfirmed;
 
   @override
   Future<void> signUp({required String email, required String username, required String password, required bool termsAccepted, required bool privacyAccepted, required bool ageConfirmed}) async {
@@ -39,6 +42,9 @@ class _FakeNativeAuthSession implements NativeAuthSession {
     signedUpEmail = email;
     signedUpUsername = username;
     signedUpPassword = password;
+    signedUpTermsAccepted = termsAccepted;
+    signedUpPrivacyAccepted = privacyAccepted;
+    signedUpAgeConfirmed = ageConfirmed;
   }
 
   @override
@@ -254,6 +260,9 @@ void main() {
     expect(nativeAuth.signedUpEmail, 'basic@example.test');
     expect(nativeAuth.signedUpUsername, 'basic_member');
     expect(nativeAuth.signedUpPassword, 'a-strong-password-123');
+    expect(nativeAuth.signedUpTermsAccepted, isTrue);
+    expect(nativeAuth.signedUpPrivacyAccepted, isTrue);
+    expect(nativeAuth.signedUpAgeConfirmed, isTrue);
     expect(find.text('Verify your email'), findsOneWidget);
     for (final forbidden in ['Upload ID document', 'Enter ID number', 'National ID number', 'Passport number', 'Take selfie', 'Submit evidence', 'Approve identity']) {
       expect(find.textContaining(forbidden, skipOffstage: false), findsNothing, reason: 'Ordinary signup must not demand $forbidden.');
