@@ -108,6 +108,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('automatically verifies a token from the platform initial route', (tester) async {
+    final callbackAuth = _FakeNativeAuthSession();
+    await tester.pumpWidget(MaterialApp(
+      home: AuthScreen(
+        authClient: callbackAuth,
+        onSignedIn: () {},
+        initialDeepLink: '/verify-email?token=mobile-one-time-token',
+        identityApplicationStore: identityStore,
+      ),
+    ));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(callbackAuth.verifyCalls, 1);
+    expect(callbackAuth.verifiedToken, 'mobile-one-time-token');
+    expect(find.text('Your email is verified. Sign in to start using Testagram.'), findsOneWidget);
+  });
+
   testWidgets('keeps login form intent after verified VPS recovery and allows explicit retry',
       (tester) async {
     final recoveryAuth = _RecoveryReadyNativeAuthSession();
