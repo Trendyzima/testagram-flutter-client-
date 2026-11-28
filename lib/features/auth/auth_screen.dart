@@ -23,6 +23,7 @@ class AuthScreen extends StatefulWidget {
     this.requireVerification = false,
     this.requireIdentityReview = false,
     this.initialEmail,
+    this.initialDeepLink,
     bool enableIdentityRegistration = false,
     this.identityApplicationStore,
   }) : enableIdentityRegistration = false;
@@ -31,6 +32,7 @@ class AuthScreen extends StatefulWidget {
   final bool requireVerification;
   final bool requireIdentityReview;
   final String? initialEmail;
+  final String? initialDeepLink;
   final bool enableIdentityRegistration;
   final IdentityApplicationStore? identityApplicationStore;
   @override
@@ -58,7 +60,11 @@ class _AuthScreenState extends State<AuthScreen> {
     super.initState();
     _identityStore = widget.identityApplicationStore ?? IdentityApplicationStore();
     _email.text = widget.initialEmail ?? '';
-    final entry = AuthEntry.fromUri(Uri.base);
+    final route = widget.initialDeepLink?.trim();
+    final callbackUri = route != null && route.isNotEmpty && route != '/'
+        ? Uri.parse(route)
+        : Uri.base;
+    final entry = AuthEntry.fromUri(callbackUri);
     switch (entry.mode) {
       case AuthEntryMode.resetPassword:
         _recoveryToken = entry.token;
