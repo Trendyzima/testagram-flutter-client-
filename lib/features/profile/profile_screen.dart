@@ -283,6 +283,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final socialLinks = profile?['social_links'] is Map
         ? Map<String, dynamic>.from(profile!['social_links'] as Map)
         : <String, dynamic>{};
+    final profileFields = profile?['profile_fields'] is Map
+        ? Map<String, dynamic>.from(profile!['profile_fields'] as Map)
+        : <String, dynamic>{};
+    final headline = (profile?['headline'] ?? '').toString();
+    final pronouns = (profile?['pronouns'] ?? '').toString();
+    final profileCategory = (profile?['profile_category'] ?? '').toString();
 
     return Scaffold(
       appBar: TestagramAppBar(
@@ -415,7 +421,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       ],
                                     ),
                                     if (username.isNotEmpty)
-                                      Text('@$username', style: Theme.of(context).textTheme.bodyMedium),
+                                      Text(
+                                        '@$username${pronouns.isNotEmpty ? ' · $pronouns' : ''}',
+                                        style: Theme.of(context).textTheme.bodyMedium,
+                                      ),
+                                    if (headline.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(headline, style: Theme.of(context).textTheme.bodyMedium),
+                                    ],
+                                    if (profileCategory.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Chip(
+                                          visualDensity: VisualDensity.compact,
+                                          label: Text(profileCategory),
+                                          avatar: const Icon(Icons.category_outlined, size: 16),
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -450,6 +474,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ]),
                             ],
                           ),
+                          if (profileFields.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('About', style: Theme.of(context).textTheme.titleMedium),
+                                    const SizedBox(height: 8),
+                                    for (final entry in profileFields.entries)
+                                      if (entry.key.toString().trim().isNotEmpty &&
+                                          entry.value.toString().trim().isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(vertical: 4),
+                                          child: Row(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              SizedBox(
+                                                width: 112,
+                                                child: Text(entry.key, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                                              ),
+                                              Expanded(child: Text(entry.value.toString())),
+                                            ],
+                                          ),
+                                        ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                           if (socialLinks.values.any((value) => value.toString().trim().isNotEmpty)) ...[
                             const SizedBox(height: 12),
                             Wrap(
@@ -467,7 +522,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                 ? Icons.work_outline_rounded
                                                 : entry.key == 'facebook'
                                                     ? Icons.facebook
-                                                    : Icons.alternate_email_rounded,
+                                                    : entry.key == 'bluesky'
+                                                        ? Icons.cloud_outlined
+                                                        : Icons.alternate_email_rounded,
                                         size: 16,
                                       ),
                                       label: Text('${entry.key}: ${entry.value}'),
