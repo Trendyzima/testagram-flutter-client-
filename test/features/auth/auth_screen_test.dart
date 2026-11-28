@@ -96,7 +96,7 @@ void main() {
   late IdentityApplicationStore identityStore;
 
   setUp(() {
-    // These screen tests exercise local navigation and registration consent gates;
+    // These screen tests exercise local navigation and optional signup declarations;
     // no network or platform implementation should be constructed.
     authClient = _FakeNativeAuthSession();
     identityStore = IdentityApplicationStore(storage: _MemoryIdentityStorage());
@@ -254,7 +254,7 @@ void main() {
     expect(find.textContaining('You do not need an ID document'), findsOneWidget);
   });
 
-  testWidgets('basic signup uses native signup and sends user to email verification', (tester) async {
+  testWidgets('basic signup reaches email verification without legal declaration checkboxes', (tester) async {
     final nativeAuth = _FakeNativeAuthSession();
     await tester.pumpWidget(MaterialApp(
       home: AuthScreen(authClient: nativeAuth, onSignedIn: () {}, identityApplicationStore: identityStore),
@@ -266,21 +266,14 @@ void main() {
     await tester.enterText(fields.at(1), 'basic@example.test');
     await tester.enterText(fields.at(2), 'a-strong-password-123');
     await tester.enterText(fields.at(3), 'a-strong-password-123');
-    for (final label in [
-      'I confirm that I am at least 18 years old.',
-      'I have read and accept the Testagram Terms of Service.',
-      'I have read and accept the Testagram Privacy Notice.',
-    ]) {
-      await tapVisible(tester, find.text(label));
-    }
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Create account'));
     expect(nativeAuth.signUpCalls, 1);
     expect(nativeAuth.signedUpEmail, 'basic@example.test');
     expect(nativeAuth.signedUpUsername, 'basic_member');
     expect(nativeAuth.signedUpPassword, 'a-strong-password-123');
-    expect(nativeAuth.signedUpTermsAccepted, isTrue);
-    expect(nativeAuth.signedUpPrivacyAccepted, isTrue);
-    expect(nativeAuth.signedUpAgeConfirmed, isTrue);
+    expect(nativeAuth.signedUpTermsAccepted, isFalse);
+    expect(nativeAuth.signedUpPrivacyAccepted, isFalse);
+    expect(nativeAuth.signedUpAgeConfirmed, isFalse);
     expect(find.text('Verify your email'), findsOneWidget);
     expect(find.textContaining('verification email has been queued'), findsOneWidget);
     expect(find.textContaining('delivery to your mailbox is not confirmed yet'), findsOneWidget);
@@ -366,11 +359,11 @@ void main() {
     expect(find.text('Submit application'), findsNothing);
     expect(find.text('Full name'), findsNothing);
     expect(find.text('Username'), findsOneWidget);
-    expect(find.text('I confirm that I am at least 18 years old.'), findsOneWidget);
+    expect(find.text('Optional: I confirm that I am at least 18 years old.'), findsOneWidget);
     expect(find.textContaining('You do not need an ID document'), findsWidgets);
   });
 
-  testWidgets('application links let applicants inspect Terms and Privacy before consent', (tester) async {
+  testWidgets('application links let applicants inspect Terms and Privacy', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: AuthScreen(authClient: authClient, onSignedIn: () {}, enableIdentityRegistration: true, identityApplicationStore: identityStore),
     ));
