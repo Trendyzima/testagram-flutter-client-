@@ -296,7 +296,7 @@ void main() {
 
     expect(nativeAuth.resendCalls, 1);
     expect(nativeAuth.resentEmail, 'person@example.test');
-    expect(find.textContaining('fresh verification code and link have been sent'), findsOneWidget);
+    expect(find.textContaining('Testagram will send a fresh verification code and link'), findsOneWidget);
   });
 
   testWidgets('verification page accepts the emailed six-digit OTP', (tester) async {
