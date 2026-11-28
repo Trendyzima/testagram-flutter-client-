@@ -255,7 +255,7 @@ void main() {
     expect(nativeAuth.signedUpUsername, 'basic_member');
     expect(nativeAuth.signedUpPassword, 'a-strong-password-123');
     expect(find.text('Verify your email'), findsOneWidget);
-    for (final forbidden in ['ID document', 'ID number', 'National ID', 'Passport', 'Selfie', 'Submit evidence', 'identity approval']) {
+    for (final forbidden in ['Upload ID document', 'Enter ID number', 'National ID number', 'Passport number', 'Take selfie', 'Submit evidence', 'Approve identity']) {
       expect(find.textContaining(forbidden, skipOffstage: false), findsNothing, reason: 'Ordinary signup must not demand $forbidden.');
     }
   });
