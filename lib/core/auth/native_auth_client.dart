@@ -34,6 +34,9 @@ abstract interface class NativeAuthSession {
     required String email,
     required String username,
     required String password,
+    required bool termsAccepted,
+    required bool privacyAccepted,
+    required bool ageConfirmed,
   });
   Future<void> resendVerification(String email);
   Future<void> verifyEmail(String token, {String? email});
@@ -207,11 +210,17 @@ class NativeAuthClient implements NativeAuthSession {
     required String email,
     required String username,
     required String password,
+    required bool termsAccepted,
+    required bool privacyAccepted,
+    required bool ageConfirmed,
   }) async {
     await _post('signup', body: {
       'email': email.trim().toLowerCase(),
       'username': username.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase(),
       'password': password,
+      'terms_accepted': termsAccepted,
+      'privacy_accepted': privacyAccepted,
+      'age_confirmed': ageConfirmed,
     });
   }
 
