@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../posts/post_detail_screen.dart';
 
@@ -8,6 +9,7 @@ import '../posts/saved_posts_screen.dart';
 import '../../core/widgets/testagram_app_bar.dart';
 import 'profile_connections_screen.dart';
 import 'profile_edit_screen.dart';
+import 'profile_social_link.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.api, required this.userId, this.initialTab = 0});
@@ -251,6 +253,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _openSocialLink(String network, String value) async {
+    final uri = socialProfileUri(network, value);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This social profile link is invalid or unsupported.')),
+      );
+      return;
+    }
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open this social profile link.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open this social profile link.')),
+        );
+      }
+    }
+  }
+
   Future<void> _editProfile() async {
     final current = _profile;
     if (current == null || current['is_self'] != true) return;
@@ -283,6 +309,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final socialLinks = profile?['social_links'] is Map
         ? Map<String, dynamic>.from(profile!['social_links'] as Map)
         : <String, dynamic>{};
+    final profileFields = profile?['profile_fields'] is Map
+        ? Map<String, dynamic>.from(profile!['profile_fields'] as Map)
+        : <String, dynamic>{};
+    final headline = (profile?['headline'] ?? '').toString();
+    final pronouns = (profile?['pronouns'] ?? '').toString();
+    final profileCategory = (profile?['profile_category'] ?? '').toString();
 
     return Scaffold(
       appBar: TestagramAppBar(
@@ -415,7 +447,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       ],
                                     ),
                                     if (username.isNotEmpty)
-                                      Text('@$username', style: Theme.of(context).textTheme.bodyMedium),
+                                      Text(
+                                        '@$username${pronouns.isNotEmpty ? ' · $pronouns' : ''}',
+                                        style: Theme.of(context).textTheme.bodyMedium,
+                                      ),
+                                    if (headline.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(headline, style: Theme.of(context).textTheme.bodyMedium),
+                                    ],
+                                    if (profileCategory.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Chip(
+                                          visualDensity: VisualDensity.compact,
+                                          label: Text(profileCategory),
+                                          avatar: const Icon(Icons.category_outlined, size: 16),
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -450,6 +500,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ]),
                             ],
                           ),
+                          if (profileFields.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('About', style: Theme.of(context).textTheme.titleMedium),
+                                    const SizedBox(height: 8),
+                                    for (final entry in profileFields.entries)
+                                      if (entry.key.toString().trim().isNotEmpty &&
+                                          entry.value.toString().trim().isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(vertical: 4),
+                                          child: Row(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              SizedBox(
+                                                width: 112,
+                                                child: Text(entry.key, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                                              ),
+                                              Expanded(child: Text(entry.value.toString())),
+                                            ],
+                                          ),
+                                        ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                           if (socialLinks.values.any((value) => value.toString().trim().isNotEmpty)) ...[
                             const SizedBox(height: 12),
                             Wrap(
@@ -458,7 +539,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               children: [
                                 for (final entry in socialLinks.entries)
                                   if (entry.value.toString().trim().isNotEmpty)
-                                    Chip(
+                                    ActionChip(
                                       visualDensity: VisualDensity.compact,
                                       avatar: Icon(
                                         entry.key == 'instagram'
@@ -467,10 +548,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                 ? Icons.work_outline_rounded
                                                 : entry.key == 'facebook'
                                                     ? Icons.facebook
-                                                    : Icons.alternate_email_rounded,
+                                                    : entry.key == 'bluesky'
+                                                        ? Icons.cloud_outlined
+                                                        : Icons.alternate_email_rounded,
                                         size: 16,
                                       ),
-                                      label: Text('${entry.key}: ${entry.value}'),
+                                      label: Text('${entry.key.isEmpty ? 'Social' : entry.key == 'x' ? 'X' : entry.key[0].toUpperCase() + entry.key.substring(1)}: ${entry.value}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                                      onPressed: () => _openSocialLink(entry.key, entry.value.toString()),
                                     ),
                               ],
                             ),

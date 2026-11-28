@@ -108,6 +108,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('automatically verifies a token from the platform initial route', (tester) async {
+    final callbackAuth = _FakeNativeAuthSession();
+    await tester.pumpWidget(MaterialApp(
+      home: AuthScreen(
+        authClient: callbackAuth,
+        onSignedIn: () {},
+        initialDeepLink: '/verify-email?token=mobile-one-time-token',
+        identityApplicationStore: identityStore,
+      ),
+    ));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(callbackAuth.verifyCalls, 1);
+    expect(callbackAuth.verifiedToken, 'mobile-one-time-token');
+    expect(find.text('Your email is verified. Sign in to start using Testagram.'), findsOneWidget);
+  });
+
   testWidgets('keeps login form intent after verified VPS recovery and allows explicit retry',
       (tester) async {
     final recoveryAuth = _RecoveryReadyNativeAuthSession();
@@ -264,6 +282,8 @@ void main() {
     expect(nativeAuth.signedUpPrivacyAccepted, isTrue);
     expect(nativeAuth.signedUpAgeConfirmed, isTrue);
     expect(find.text('Verify your email'), findsOneWidget);
+    expect(find.textContaining('verification email has been queued'), findsOneWidget);
+    expect(find.textContaining('delivery to your mailbox is not confirmed yet'), findsOneWidget);
     for (final forbidden in ['Upload ID document', 'Enter ID number', 'National ID number', 'Passport number', 'Take selfie', 'Submit evidence', 'Approve identity']) {
       expect(find.textContaining(forbidden, skipOffstage: false), findsNothing, reason: 'Ordinary signup must not demand $forbidden.');
     }
@@ -294,7 +314,7 @@ void main() {
 
     expect(nativeAuth.resendCalls, 1);
     expect(nativeAuth.resentEmail, 'person@example.test');
-    expect(find.textContaining('fresh verification code and link have been sent'), findsOneWidget);
+    expect(find.textContaining('Testagram will send a fresh verification code and link'), findsOneWidget);
   });
 
   testWidgets('verification page accepts the emailed six-digit OTP', (tester) async {

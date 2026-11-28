@@ -26,9 +26,17 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   late final TextEditingController _bio;
   late final TextEditingController _website;
   late final TextEditingController _location;
+  late final TextEditingController _headline;
+  late final TextEditingController _pronouns;
+  late final TextEditingController _category;
   late final TextEditingController _x;
+  late final TextEditingController _mastodon;
+  late final TextEditingController _bluesky;
   late final TextEditingController _instagram;
   late final TextEditingController _linkedin;
+  late final TextEditingController _facebook;
+  late final List<TextEditingController> _fieldLabels;
+  late final List<TextEditingController> _fieldValues;
 
   Uint8List? _avatarBytes;
   Uint8List? _coverBytes;
@@ -47,9 +55,25 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     _bio = TextEditingController(text: _value('bio'));
     _website = TextEditingController(text: _value('website'));
     _location = TextEditingController(text: _value('location'));
+    _headline = TextEditingController(text: _value('headline'));
+    _pronouns = TextEditingController(text: _value('pronouns'));
+    _category = TextEditingController(text: _value('profile_category'));
     _x = TextEditingController(text: (links['x'] ?? links['twitter'] ?? '').toString());
+    _mastodon = TextEditingController(text: (links['mastodon'] ?? '').toString());
+    _bluesky = TextEditingController(text: (links['bluesky'] ?? '').toString());
     _instagram = TextEditingController(text: (links['instagram'] ?? '').toString());
     _linkedin = TextEditingController(text: (links['linkedin'] ?? '').toString());
+    _facebook = TextEditingController(text: (links['facebook'] ?? '').toString());
+    final facts = widget.profile['profile_fields'] is Map
+        ? Map<String, dynamic>.from(widget.profile['profile_fields'] as Map)
+        : <String, dynamic>{};
+    final entries = facts.entries.take(4).toList();
+    _fieldLabels = List.generate(4, (index) => TextEditingController(
+      text: index < entries.length ? entries[index].key : '',
+    ));
+    _fieldValues = List.generate(4, (index) => TextEditingController(
+      text: index < entries.length ? entries[index].value.toString() : '',
+    ));
   }
 
   String _value(String key) => (widget.profile[key] ?? '').toString();
@@ -60,9 +84,18 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     _bio.dispose();
     _website.dispose();
     _location.dispose();
+    _headline.dispose();
+    _pronouns.dispose();
+    _category.dispose();
     _x.dispose();
+    _mastodon.dispose();
+    _bluesky.dispose();
     _instagram.dispose();
     _linkedin.dispose();
+    _facebook.dispose();
+    for (final controller in [..._fieldLabels, ..._fieldValues]) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -140,8 +173,20 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         coverKey: coverKey,
         socialLinks: {
           'x': _x.text.trim(),
+          'mastodon': _mastodon.text.trim(),
+          'bluesky': _bluesky.text.trim(),
           'instagram': _instagram.text.trim(),
           'linkedin': _linkedin.text.trim(),
+          'facebook': _facebook.text.trim(),
+        },
+        headline: _headline.text.trim(),
+        pronouns: _pronouns.text.trim(),
+        profileCategory: _category.text.trim(),
+        profileFields: {
+          for (var i = 0; i < _fieldLabels.length; i++)
+            if (_fieldLabels[i].text.trim().isNotEmpty &&
+                _fieldValues[i].text.trim().isNotEmpty)
+              _fieldLabels[i].text.trim(): _fieldValues[i].text.trim(),
         },
       );
       final data = response['data'];
@@ -249,6 +294,33 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             ),
             const SizedBox(height: 12),
             TextFormField(
+              controller: _headline,
+              maxLength: 120,
+              decoration: const InputDecoration(
+                labelText: 'Headline',
+                hintText: 'What you do or what you are known for',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _pronouns,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: 'Pronouns (optional)',
+                hintText: 'e.g. they/them',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _category,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: 'Profile category',
+                hintText: 'e.g. Creator, Artist, Business',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
               controller: _bio,
               maxLength: 500,
               minLines: 3,
@@ -290,6 +362,26 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               },
             ),
             const SizedBox(height: 20),
+            Text('Profile details', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            for (var i = 0; i < 4; i++) ...[
+              Row(
+                children: [
+                  Expanded(child: TextFormField(
+                    controller: _fieldLabels[i],
+                    maxLength: 32,
+                    decoration: InputDecoration(labelText: 'Detail ${i + 1} label'),
+                  )),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextFormField(
+                    controller: _fieldValues[i],
+                    maxLength: 120,
+                    decoration: InputDecoration(labelText: 'Detail ${i + 1} value'),
+                  )),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
             Text('Social links', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             TextFormField(
@@ -298,6 +390,23 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               decoration: const InputDecoration(
                 labelText: 'X username or profile URL',
                 prefixIcon: Icon(Icons.alternate_email_rounded),
+              ),
+            ),
+            TextFormField(
+              controller: _mastodon,
+              maxLength: 256,
+              decoration: const InputDecoration(
+                labelText: 'Mastodon profile URL',
+                hintText: '@user@mastodon.social',
+                prefixIcon: Icon(Icons.alternate_email_rounded),
+              ),
+            ),
+            TextFormField(
+              controller: _bluesky,
+              maxLength: 256,
+              decoration: const InputDecoration(
+                labelText: 'Bluesky handle or profile URL',
+                prefixIcon: Icon(Icons.cloud_outlined),
               ),
             ),
             TextFormField(
@@ -314,6 +423,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               decoration: const InputDecoration(
                 labelText: 'LinkedIn profile URL',
                 prefixIcon: Icon(Icons.work_outline_rounded),
+              ),
+            ),
+            TextFormField(
+              controller: _facebook,
+              maxLength: 256,
+              decoration: const InputDecoration(
+                labelText: 'Facebook profile URL',
+                prefixIcon: Icon(Icons.facebook),
               ),
             ),
             if (_error != null) ...[

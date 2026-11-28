@@ -39,6 +39,16 @@ void main() {
       expect(entry.hasCompleteCallback, isTrue);
     });
 
+    test('accepts a path-only native route supplied by the mobile platform', () {
+      final entry = AuthEntry.fromUri(
+        Uri.parse('/verify-email?token=mobile-one-time-token'),
+      );
+      expect(entry.mode, AuthEntryMode.verifyEmail);
+      expect(entry.isNativeVerification, isTrue);
+      expect(entry.token, 'mobile-one-time-token');
+      expect(entry.hasCompleteCallback, isTrue);
+    });
+
     test('keeps legacy verification callbacks on the legacy contract', () {
       final entry = AuthEntry.fromUri(Uri.parse(
         'https://testagram.site/?mode=verification&token=legacy-token',

@@ -270,6 +270,7 @@ class _AuthGateState extends State<AuthGate> {
       return AuthScreen(
         authClient: widget.authClient,
         onSignedIn: _onSignedIn,
+        initialDeepLink: widget.initialDeepLink,
         enableIdentityRegistration: AppConfig.enableIdentityRegistrationUi,
       );
     }

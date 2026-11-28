@@ -23,6 +23,7 @@ class AuthScreen extends StatefulWidget {
     this.requireVerification = false,
     this.requireIdentityReview = false,
     this.initialEmail,
+    this.initialDeepLink,
     bool enableIdentityRegistration = false,
     this.identityApplicationStore,
   }) : enableIdentityRegistration = false;
@@ -31,6 +32,7 @@ class AuthScreen extends StatefulWidget {
   final bool requireVerification;
   final bool requireIdentityReview;
   final String? initialEmail;
+  final String? initialDeepLink;
   final bool enableIdentityRegistration;
   final IdentityApplicationStore? identityApplicationStore;
   @override
@@ -58,7 +60,11 @@ class _AuthScreenState extends State<AuthScreen> {
     super.initState();
     _identityStore = widget.identityApplicationStore ?? IdentityApplicationStore();
     _email.text = widget.initialEmail ?? '';
-    final entry = AuthEntry.fromUri(Uri.base);
+    final route = widget.initialDeepLink?.trim();
+    final callbackUri = route != null && route.isNotEmpty && route != '/'
+        ? Uri.parse(route)
+        : Uri.base;
+    final entry = AuthEntry.fromUri(callbackUri);
     switch (entry.mode) {
       case AuthEntryMode.resetPassword:
         _recoveryToken = entry.token;
@@ -337,7 +343,7 @@ class _AuthScreenState extends State<AuthScreen> {
       _confirm.clear();
       setState(() {
         _page = _Page.verify;
-        _notice = 'Your Testagram account registration has been received. Verify your email using the code or link sent to your inbox before signing in.';
+        _notice = 'Your Testagram account has been created and a verification email has been queued. Check your inbox and spam folder; delivery to your mailbox is not confirmed yet. Enter the six-digit code or open the link once it arrives.';
       });
     });
   }
@@ -365,7 +371,7 @@ class _AuthScreenState extends State<AuthScreen> {
       }
       if (mounted) {
         final notice = application == null
-            ? 'If an unverified account exists for this email, a fresh verification code and link have been sent.'
+            ? 'If an unverified account exists for this email, Testagram will send a fresh verification code and link. Check your inbox and spam folder.'
             : (queueResult?['email_queued'] == true
                 ? 'A new verification email has been queued by Testagram. Check your inbox and spam folder; mailbox delivery is not confirmed yet.'
                 : 'Testagram could not queue the verification email. Your account remains unverified; please retry shortly.');
@@ -424,7 +430,7 @@ class _AuthScreenState extends State<AuthScreen> {
       if (mounted) {
         setState(() {
           _page = _Page.signIn;
-          _notice = 'If the account exists, a Testagram password reset link has been sent.';
+          _notice = 'If an eligible account exists, Testagram will attempt to send password-reset instructions. Check your inbox and spam folder.';
         });
       }
     });

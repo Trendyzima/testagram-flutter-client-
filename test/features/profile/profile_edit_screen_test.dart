@@ -37,12 +37,21 @@ void main() {
     expect(find.text('Change cover'), findsOneWidget);
     expect(find.text('Change photo'), findsOneWidget);
     expect(find.text('Display name'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Bio'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Bio'), findsOneWidget);
-    expect(find.text('Location'), findsOneWidget);
+    expect(find.text('Headline'), findsOneWidget);
+    expect(find.text('Pronouns (optional)'), findsOneWidget);
+    expect(find.text('Profile category'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Website'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Website'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Social links'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Social links'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Mastodon profile URL'), 250, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Mastodon profile URL'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Bluesky handle or profile URL'), 250, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Bluesky handle or profile URL'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Facebook profile URL'), 250, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Facebook profile URL'), findsOneWidget);
     api.close();
   });
 }
