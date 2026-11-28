@@ -34,7 +34,7 @@ class _FakeNativeAuthSession implements NativeAuthSession {
   String? signedUpPassword;
 
   @override
-  Future<void> signUp({required String email, required String username, required String password}) async {
+  Future<void> signUp({required String email, required String username, required String password, required bool termsAccepted, required bool privacyAccepted, required bool ageConfirmed}) async {
     signUpCalls++;
     signedUpEmail = email;
     signedUpUsername = username;
