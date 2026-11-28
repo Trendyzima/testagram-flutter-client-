@@ -663,7 +663,7 @@ class _AuthScreenState extends State<AuthScreen> {
     };
     final subtitle = switch (_page) {
       _Page.signIn => 'Sign in to catch up with your people.',
-      _Page.signUp => 'Join Testagram with your email address. Verify your email to activate your account. Identity verification is separate and is not required for ordinary account creation.',
+      _Page.signUp => 'Join Testagram with your email address. Verify your email to activate your account. You do not need an ID document, ID number, selfie or identity approval to create an account.',
       _Page.forgot => 'We’ll send a secure link if an account matches that email.',
       _Page.verify => 'One quick step to secure your Testagram account.',
       _Page.reset => 'Choose a strong password you haven’t used before.',
