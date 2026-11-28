@@ -138,7 +138,7 @@ void main() {
     expect(recoveryAuth.lastPassword, 'correct-password-123');
   });
 
-  testWidgets('public signup entry explains the identity approval requirement when legacy identity flag is disabled', (tester) async {
+  testWidgets('public signup entry explicitly says government identity evidence is not required', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: AuthScreen(
         authClient: authClient,
