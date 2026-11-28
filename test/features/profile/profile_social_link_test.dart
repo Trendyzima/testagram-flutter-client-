@@ -11,9 +11,13 @@ void main() {
       expect(socialProfileUri('facebook', 'test.user'), Uri.https('facebook.com', '/test.user'));
     });
 
-    test('accepts HTTPS Mastodon instance profile URLs', () {
+    test('accepts HTTPS Mastodon instance profile URLs and federated handles', () {
       expect(
         socialProfileUri('mastodon', 'https://mastodon.social/@test_user'),
+        Uri.parse('https://mastodon.social/@test_user'),
+      );
+      expect(
+        socialProfileUri('mastodon', '@test_user@mastodon.social'),
         Uri.parse('https://mastodon.social/@test_user'),
       );
     });
