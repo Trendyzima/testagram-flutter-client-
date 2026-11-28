@@ -264,6 +264,8 @@ void main() {
     expect(nativeAuth.signedUpPrivacyAccepted, isTrue);
     expect(nativeAuth.signedUpAgeConfirmed, isTrue);
     expect(find.text('Verify your email'), findsOneWidget);
+    expect(find.textContaining('verification email has been queued'), findsOneWidget);
+    expect(find.textContaining('delivery to your mailbox is not confirmed yet'), findsOneWidget);
     for (final forbidden in ['Upload ID document', 'Enter ID number', 'National ID number', 'Passport number', 'Take selfie', 'Submit evidence', 'Approve identity']) {
       expect(find.textContaining(forbidden, skipOffstage: false), findsNothing, reason: 'Ordinary signup must not demand $forbidden.');
     }
