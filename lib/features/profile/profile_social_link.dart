@@ -28,40 +28,24 @@ Uri? socialProfileUri(String network, String rawValue) {
   }
 
   if (network == 'mastodon') {
-    final match = RegExp(r'^@?([A-Za-z0-9_.-]{1,64})@([A-Za-z0-9.-]{3,253})
-    'x' || 'twitter' => Uri.https('x.com', '/$handle'),
-    'bluesky' => Uri.https('bsky.app', '/profile/$handle'),
-    'instagram' => Uri.https('instagram.com', '/$handle'),
-    'linkedin' => Uri.https('linkedin.com', '/in/$handle'),
-    'facebook' => Uri.https('facebook.com', '/$handle'),
-    _ => null,
-  };
-}
-
-).firstMatch(value);
+    final match = RegExp(r'^@?([A-Za-z0-9_.-]{1,64})@([A-Za-z0-9.-]{3,253})$')
+        .firstMatch(value);
     if (match == null) return null;
     final username = match.group(1)!;
     final domain = match.group(2)!;
     final hostUri = Uri.tryParse('https://$domain');
-    if (hostUri == null || hostUri.host.toLowerCase() != domain.toLowerCase() ||
-        !domain.contains('.') || domain.startsWith('.') || domain.endsWith('.')) {
+    if (hostUri == null ||
+        hostUri.host.toLowerCase() != domain.toLowerCase() ||
+        !domain.contains('.') ||
+        domain.startsWith('.') ||
+        domain.endsWith('.')) {
       return null;
     }
     return Uri.https(domain, '/@$username');
   }
 
   final handle = value.replaceFirst(RegExp(r'^@'), '');
-  if (!RegExp(r'^[A-Za-z0-9._-]{1,128}
-    'x' || 'twitter' => Uri.https('x.com', '/$handle'),
-    'bluesky' => Uri.https('bsky.app', '/profile/$handle'),
-    'instagram' => Uri.https('instagram.com', '/$handle'),
-    'linkedin' => Uri.https('linkedin.com', '/in/$handle'),
-    'facebook' => Uri.https('facebook.com', '/$handle'),
-    _ => null,
-  };
-}
-
-).hasMatch(handle)) return null;
+  if (!RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(handle)) return null;
   return switch (network) {
     'x' || 'twitter' => Uri.https('x.com', '/$handle'),
     'bluesky' => Uri.https('bsky.app', '/profile/$handle'),
@@ -71,4 +55,3 @@ Uri? socialProfileUri(String network, String rawValue) {
     _ => null,
   };
 }
-
