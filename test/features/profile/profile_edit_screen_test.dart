@@ -37,10 +37,12 @@ void main() {
     expect(find.text('Change cover'), findsOneWidget);
     expect(find.text('Change photo'), findsOneWidget);
     expect(find.text('Display name'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Bio'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Bio'), findsOneWidget);
     expect(find.text('Headline'), findsOneWidget);
     expect(find.text('Pronouns (optional)'), findsOneWidget);
     expect(find.text('Profile category'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Location'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Location'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Website'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Website'), findsOneWidget);
