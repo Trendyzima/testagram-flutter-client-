@@ -359,11 +359,11 @@ void main() {
     expect(find.text('Submit application'), findsNothing);
     expect(find.text('Full name'), findsNothing);
     expect(find.text('Username'), findsOneWidget);
-    expect(find.text('I confirm that I am at least 18 years old.'), findsOneWidget);
+    expect(find.text('Optional: I confirm that I am at least 18 years old.'), findsOneWidget);
     expect(find.textContaining('You do not need an ID document'), findsWidgets);
   });
 
-  testWidgets('application links let applicants inspect Terms and Privacy before consent', (tester) async {
+  testWidgets('application links let applicants inspect Terms and Privacy', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: AuthScreen(authClient: authClient, onSignedIn: () {}, enableIdentityRegistration: true, identityApplicationStore: identityStore),
     ));
