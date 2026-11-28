@@ -30,7 +30,7 @@ void main() {
 
     test('rejects empty and overlong values', () {
       expect(socialProfileUri('x', ' '), isNull);
-      expect(socialProfileUri('x', 'a' * 257), isNull);
+      expect(socialProfileUri('x', List.filled(257, 'a').join()), isNull);
     });
   });
 }
