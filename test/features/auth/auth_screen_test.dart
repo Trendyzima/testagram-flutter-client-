@@ -96,7 +96,7 @@ void main() {
   late IdentityApplicationStore identityStore;
 
   setUp(() {
-    // These screen tests exercise local navigation and registration consent gates;
+    // These screen tests exercise local navigation and optional signup declarations;
     // no network or platform implementation should be constructed.
     authClient = _FakeNativeAuthSession();
     identityStore = IdentityApplicationStore(storage: _MemoryIdentityStorage());
