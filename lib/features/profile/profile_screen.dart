@@ -255,14 +255,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _openSocialLink(String network, String value) async {
     final uri = socialProfileUri(network, value);
-    if (!isSafeSocialProfileUri(uri)) {
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('This social profile link is invalid or unsupported.')),
       );
       return;
     }
     try {
-      final opened = await launchUrl(uri!, mode: LaunchMode.externalApplication);
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!opened && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not open this social profile link.')),
