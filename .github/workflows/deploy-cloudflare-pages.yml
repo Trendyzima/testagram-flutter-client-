@@ -74,7 +74,7 @@ jobs:
             -D "$headers_file" -o "$response_file" -w '%{http_code}' -X POST \
             "$TESTAGRAM_API_URL/api/auth/signup" \
             -H 'Content-Type: application/json' \
-            --data-binary '{"email":"signup-probe@example.invalid","username":"signup_probe","password":"short"}')"
+            --data-binary '{"email":"signup-probe@example.invalid","username":"signup_probe","password":"short","terms_accepted":true,"privacy_accepted":true,"age_confirmed":true}')"
           error_code="$(jq -r '.error.code // empty' "$response_file" 2>/dev/null || true)"
           if [[ "$status" != "400" || "$error_code" != "INVALID_PASSWORD" ]]; then
             location="$(awk 'BEGIN { IGNORECASE=1 } /^Location:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); value=$0 } END { print value }' "$headers_file")"
