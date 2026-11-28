@@ -324,11 +324,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _signUp() async {
     if (!_form.currentState!.validate()) return;
-    if (!_adultConfirmed || !_termsAccepted || !_privacyAccepted) {
-      setState(() => _error =
-          'Confirm that you are at least 18 and accept the Terms and Privacy Notice before creating your account.');
-      return;
-    }
     await _run(() async {
       await widget.authClient.signUp(
         email: _email.text.trim().toLowerCase(),
@@ -947,21 +942,21 @@ class _AuthScreenState extends State<AuthScreen> {
                 value: _adultConfirmed,
                 onChanged: _busy ? null : (value) => setState(() => _adultConfirmed = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('I confirm that I am at least 18 years old.'),
+                title: const Text('Optional: I confirm that I am at least 18 years old.'),
               )),
               Material(color: Colors.transparent, child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _termsAccepted,
                 onChanged: _busy ? null : (value) => setState(() => _termsAccepted = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('I have read and accept the Testagram Terms of Service.'),
+                title: const Text('Optional: I agree to the Testagram Terms of Service.'),
               )),
               Material(color: Colors.transparent, child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _privacyAccepted,
                 onChanged: _busy ? null : (value) => setState(() => _privacyAccepted = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('I have read and accept the Testagram Privacy Notice.'),
+                title: const Text('Optional: I acknowledge the Testagram Privacy Notice.'),
               )),
               Wrap(
                 spacing: 8,
