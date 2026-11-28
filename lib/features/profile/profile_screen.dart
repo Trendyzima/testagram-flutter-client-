@@ -553,7 +553,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                         : Icons.alternate_email_rounded,
                                         size: 16,
                                       ),
-                                      label: Text(entry.key == 'x' ? 'X' : entry.key[0].toUpperCase() + entry.key.substring(1)),
+                                      label: Text(entry.key.isEmpty ? 'Social' : entry.key == 'x' ? 'X' : entry.key[0].toUpperCase() + entry.key.substring(1)),
                                       onPressed: () => _openSocialLink(entry.key, entry.value.toString()),
                                     ),
                               ],
