@@ -2,8 +2,8 @@
 set -euo pipefail
 
 accepted_response() {
-  # The probe deliberately uses a short password. Reaching INVALID_PASSWORD
-  # proves the public native signup route is live and validation is active.
+  # The probe includes explicit legal acceptance and a deliberately short password.
+  # Reaching INVALID_PASSWORD proves the consent schema and public signup route are ready.
   # Identity review is a separate workflow and must never gate ordinary signup.
   case "${1:-}:${2:-}" in
     400:INVALID_PASSWORD)
@@ -30,6 +30,8 @@ if [[ "${1:-}" == "--test" ]]; then
   assert_rejects 503 IDENTITY_REVIEW_REQUIRED
   assert_rejects 503 IDENTITY_REVIEW_MFA_UNAVAILABLE
   assert_rejects 503 REGISTRATION_DISABLED
+  assert_rejects 503 SIGNUP_UNAVAILABLE
+  assert_rejects 400 LEGAL_ACCEPTANCE_REQUIRED
   assert_rejects 503 INTERNAL_ERROR
   assert_rejects 200 OK
   assert_rejects 400 IDENTITY_REVIEW_REQUIRED
