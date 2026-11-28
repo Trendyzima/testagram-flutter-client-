@@ -156,7 +156,7 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Create account'), findsOneWidget);
     expect(find.text('Create your Testagram account'), findsOneWidget);
     expect(find.byType(CheckboxListTile), findsNWidgets(3));
-    expect(find.textContaining('Identity verification is separate'), findsWidgets);
+    expect(find.textContaining('You do not need an ID document'), findsWidgets);
   });
 
   testWidgets('native signup does not restore an old identity application',
@@ -227,7 +227,7 @@ void main() {
     ));
     expect(find.text('Create your Testagram account'), findsOneWidget);
     expect(find.text('Submit application'), findsNothing);
-    expect(find.textContaining('Identity verification is separate'), findsOneWidget);
+    expect(find.textContaining('You do not need an ID document'), findsOneWidget);
   });
 
   testWidgets('basic signup uses native signup and sends user to email verification', (tester) async {
@@ -338,7 +338,7 @@ void main() {
     expect(find.text('Full name'), findsNothing);
     expect(find.text('Username'), findsOneWidget);
     expect(find.text('I confirm that I am at least 18 years old.'), findsOneWidget);
-    expect(find.textContaining('Identity verification is separate'), findsWidgets);
+    expect(find.textContaining('You do not need an ID document'), findsWidgets);
   });
 
   testWidgets('application links let applicants inspect Terms and Privacy before consent', (tester) async {
