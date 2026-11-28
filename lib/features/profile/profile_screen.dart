@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../posts/post_detail_screen.dart';
 
@@ -8,6 +9,7 @@ import '../posts/saved_posts_screen.dart';
 import '../../core/widgets/testagram_app_bar.dart';
 import 'profile_connections_screen.dart';
 import 'profile_edit_screen.dart';
+import 'profile_social_link.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.api, required this.userId, this.initialTab = 0});
@@ -248,6 +250,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openSocialLink(String network, String value) async {
+    final uri = socialProfileUri(network, value);
+    if (!isSafeSocialProfileUri(uri)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This social profile link is invalid or unsupported.')),
+      );
+      return;
+    }
+    try {
+      final opened = await launchUrl(uri!, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open this social profile link.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open this social profile link.')),
+        );
+      }
     }
   }
 
@@ -513,7 +539,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               children: [
                                 for (final entry in socialLinks.entries)
                                   if (entry.value.toString().trim().isNotEmpty)
-                                    Chip(
+                                    ActionChip(
                                       visualDensity: VisualDensity.compact,
                                       avatar: Icon(
                                         entry.key == 'instagram'
@@ -527,7 +553,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                         : Icons.alternate_email_rounded,
                                         size: 16,
                                       ),
-                                      label: Text('${entry.key}: ${entry.value}'),
+                                      label: Text(entry.key == 'x' ? 'X' : entry.key[0].toUpperCase() + entry.key.substring(1)),
+                                      onPressed: () => _openSocialLink(entry.key, entry.value.toString()),
                                     ),
                               ],
                             ),
