@@ -783,6 +783,10 @@ class BackendApi {
     required String avatarKey,
     required String coverKey,
     Map<String, String> socialLinks = const {},
+    String headline = '',
+    String pronouns = '',
+    String profileCategory = '',
+    Map<String, String> profileFields = const {},
   }) =>
       _request(
         'PUT',
@@ -795,6 +799,10 @@ class BackendApi {
           'avatar_key': avatarKey,
           'cover_key': coverKey,
           'social_links': socialLinks,
+          'headline': headline,
+          'pronouns': pronouns,
+          'profile_category': profileCategory,
+          'profile_fields': profileFields,
         },
       );
 
