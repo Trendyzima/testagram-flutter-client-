@@ -328,6 +328,9 @@ class _AuthScreenState extends State<AuthScreen> {
         email: _email.text.trim().toLowerCase(),
         username: _username.text.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase(),
         password: _password.text,
+        termsAccepted: _termsAccepted,
+        privacyAccepted: _privacyAccepted,
+        ageConfirmed: _adultConfirmed,
       );
       if (!mounted) return;
       _password.clear();
@@ -929,7 +932,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Icon(Icons.shield_outlined, color: blue, size: 21),
                   SizedBox(width: 11),
-                  Expanded(child: Text('Email verification is required. Identity verification is optional and may be completed separately if you later need features that require it.', style: TextStyle(height: 1.45, fontSize: 13))),
+                  Expanded(child: Text('Email verification is required. You do not need a government ID document, ID number, selfie or identity approval to create an account.', style: TextStyle(height: 1.45, fontSize: 13))),
                 ]),
               ),
               const SizedBox(height: 10),
