@@ -396,7 +396,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               controller: _mastodon,
               maxLength: 256,
               decoration: const InputDecoration(
-                labelText: 'Mastodon profile URL',
+                labelText: 'Mastodon profile URL or @user@instance',
+                hintText: '@user@mastodon.social',
                 prefixIcon: Icon(Icons.alternate_email_rounded),
               ),
             ),
