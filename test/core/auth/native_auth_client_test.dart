@@ -80,6 +80,9 @@ void main() {
       email: '  New.User@Example.Test ',
       username: '@New_User',
       password: 'native-password-123',
+      termsAccepted: true,
+      privacyAccepted: true,
+      ageConfirmed: true,
     );
     await client.resendVerification(' New.User@Example.Test ');
     await client.verifyEmail('single-use-native-verification-token');
@@ -93,6 +96,9 @@ void main() {
       'email': 'new.user@example.test',
       'username': 'new_user',
       'password': 'native-password-123',
+      'terms_accepted': true,
+      'privacy_accepted': true,
+      'age_confirmed': true,
     });
     expect(jsonDecode(requests[1].body), {'email': 'new.user@example.test'});
     expect(jsonDecode(requests[2].body), {
