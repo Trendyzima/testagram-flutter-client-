@@ -1657,19 +1657,25 @@ class BackendApi {
     Map<String, dynamic>? body,
     Map<String, String> extraHeaders = const {},
   }) async {
-    Future<http.Response> send(Map<String, String> headers) async {
+    Future<http.Response> send(
+      Map<String, String> headers, {
+      Duration timeout = const Duration(seconds: 90),
+    }) async {
       try {
+        // InstaBox can hold the first public-port request while an idle-paused
+        // machine resumes and the app listener becomes ready. Its documented
+        // cold-start window can exceed the old 20-second client timeout.
         switch (method) {
           case 'GET':
-            return await _client.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+            return await _client.get(uri, headers: headers).timeout(timeout);
           case 'POST':
             return await _client.post(uri, headers: headers, body: jsonEncode(body ?? {}))
-                .timeout(const Duration(seconds: 20));
+                .timeout(timeout);
           case 'PUT':
             return await _client.put(uri, headers: headers, body: jsonEncode(body ?? {}))
-                .timeout(const Duration(seconds: 20));
+                .timeout(timeout);
           case 'DELETE':
-            return await _client.delete(uri, headers: headers).timeout(const Duration(seconds: 20));
+            return await _client.delete(uri, headers: headers).timeout(timeout);
           default:
             throw ArgumentError.value(method, 'method', 'Unsupported HTTP method');
         }
