@@ -502,6 +502,10 @@ class _WalletScreenState extends State<WalletScreen> {
       );
       await _load(silent: true);
     } catch (error) {
+      if (_isDefinitiveTransferRejection(error)) {
+        await _transferAttemptStore.clear();
+        if (mounted) setState(() => _pendingTransferAttempt = null);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(error.toString())),
@@ -515,6 +519,14 @@ class _WalletScreenState extends State<WalletScreen> {
       if (mounted) setState(() => _sending = false);
     }
   }
+
+  bool _isDefinitiveTransferRejection(Object error) =>
+      error is BackendApiException &&
+      const {
+        'INVALID_TRANSFER',
+        'RECIPIENT_UNAVAILABLE',
+        'INSUFFICIENT_FUNDS_OR_WALLET_UNAVAILABLE',
+      }.contains(error.code);
 
   Future<void> _resumePendingTransfer() async {
     final attempt = _pendingTransferAttempt ?? await _transferAttemptStore.read();
@@ -547,6 +559,10 @@ class _WalletScreenState extends State<WalletScreen> {
         SnackBar(content: Text('Transfer to @${attempt.recipientUsername} confirmed.')),
       );
     } catch (error) {
+      if (_isDefinitiveTransferRejection(error)) {
+        await _transferAttemptStore.clear();
+        if (mounted) setState(() => _pendingTransferAttempt = null);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Transfer is still unresolved: $error')),
@@ -603,6 +619,7 @@ class _WalletScreenState extends State<WalletScreen> {
                             children: [
                               FilledButton.icon(
                                 onPressed: _sending ||
+                                        _pendingTransferAttempt != null ||
                                         _pendingCheckoutRequestId != null ||
                                         _pendingTopUpIdempotencyKey != null
                                     ? null
