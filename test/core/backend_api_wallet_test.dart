@@ -93,4 +93,74 @@ void main() {
     api.close();
   });
 
+  test('wallet transfer status retries the exact read-only capability after wake readiness', () async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (requests.length == 1) {
+          return http.Response(
+            jsonEncode({'error': 'application_ready_retry_required'}),
+            503,
+            headers: {
+              'x-testagram-recovery': 'ready',
+              'retry-after': '0',
+            },
+          );
+        }
+        return http.Response(jsonEncode({
+          'status': 'completed',
+          'transfer_id': 'transfer-1',
+          'recipient_id': 'recipient-1',
+        }), 200);
+      }),
+    );
+
+    final result = await api.getWalletTransferStatus('wallet-transfer-123');
+
+    expect(result['status'], 'completed');
+    expect(requests, hasLength(2));
+    expect(requests[0].method, 'POST');
+    expect(requests[0].url.path, '/api/capability');
+    expect(requests[1].body, requests[0].body);
+    expect(requests[1].headers['Authorization'], 'Bearer session-jwt');
+    expect(
+      (jsonDecode(requests[1].body) as Map<String, dynamic>)['capability'],
+      'testagram.wallet.transfer.status',
+    );
+    api.close();
+  });
+
+  test('M-Pesa STK Push is never replayed on a wake-ready response', () async {
+    var requests = 0;
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
+      client: MockClient((request) async {
+        requests++;
+        return http.Response(
+          jsonEncode({'error': 'application_ready_retry_required'}),
+          503,
+          headers: {
+            'x-testagram-recovery': 'ready',
+            'retry-after': '0',
+          },
+        );
+      }),
+    );
+
+    await expectLater(
+      api.requestMpesaTopUp(
+        phone: '0712345678',
+        amountKes: 500,
+        idempotencyKey: 'topup-test-123',
+      ),
+      throwsA(isA<BackendApiException>()),
+    );
+    expect(requests, 1);
+    api.close();
+  });
+
 }
