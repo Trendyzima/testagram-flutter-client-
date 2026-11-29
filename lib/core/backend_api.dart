@@ -659,6 +659,51 @@ class BackendApi {
         },
       );
 
+  /// Registers or refreshes this authenticated account's provider token.
+  /// The Backend encrypts the token and never returns it in API responses.
+  Future<Map<String, dynamic>> registerPushDevice({
+    required String platform,
+    required String provider,
+    required String token,
+  }) {
+    final normalizedPlatform = platform.trim().toLowerCase();
+    final normalizedProvider = provider.trim().toLowerCase();
+    final normalizedToken = token;
+    if (!const {'android', 'ios'}.contains(normalizedPlatform) ||
+        (normalizedPlatform == 'android' && normalizedProvider != 'fcm') ||
+        (normalizedPlatform == 'ios' &&
+            !const {'fcm', 'apns'}.contains(normalizedProvider)) ||
+        normalizedToken.length < 32 ||
+        normalizedToken.length > 4096 ||
+        normalizedToken != normalizedToken.trim() ||
+        RegExp(r'\s').hasMatch(normalizedToken)) {
+      throw ArgumentError('Invalid push device registration.');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/me/push-devices'),
+      body: {
+        'platform': normalizedPlatform,
+        'provider': normalizedProvider,
+        'token': normalizedToken,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> listPushDevices() =>
+      _request('GET', baseUri.resolve('/api/me/push-devices'));
+
+  Future<Map<String, dynamic>> revokePushDevice(String deviceId) {
+    final normalizedId = deviceId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(normalizedId)) {
+      throw ArgumentError.value(deviceId, 'deviceId', 'Invalid push device UUID');
+    }
+    return _request(
+      'DELETE',
+      baseUri.resolve('/api/me/push-devices/$normalizedId'),
+    );
+  }
+
   Future<Map<String, dynamic>> listNotifications({
     int limit = 30,
     String? cursor,
