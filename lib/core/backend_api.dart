@@ -1630,7 +1630,7 @@ class BackendApi {
             .timeout(const Duration(seconds: 90));
     var response = await send();
     if (response.statusCode == 401) response = await send(forceRefresh: true);
-    response = await _retrySafeReadDuringWake(() => send());
+    response = await _retrySafeReadDuringWake(() => send(), initialResponse: response);
     return _decodeList(response);
   }
 
@@ -1638,9 +1638,10 @@ class BackendApi {
   // The edge has already attempted the provider wake; these retries allow a
   // slow application/database cold start to finish without replaying writes.
   Future<http.Response> _retrySafeReadDuringWake(
-    Future<http.Response> Function() send,
-  ) async {
-    var response = await send();
+    Future<http.Response> Function() send, {
+    http.Response? initialResponse,
+  }) async {
+    var response = initialResponse ?? await send();
     for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
       if (response.statusCode != 503 ||
           response.headers['x-testagram-recovery'] != 'attempted') {
