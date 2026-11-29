@@ -1631,4 +1631,66 @@ void main() {
     api.close();
   });
 
+
+  test('registers, lists and revokes push devices through native Backend auth', () async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'native-push-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({
+          'ok': true,
+          'data': {'id': '123e4567-e89b-42d3-a456-426614174000'},
+        }), 200);
+      }),
+    );
+
+    await api.registerPushDevice(
+      platform: 'android',
+      provider: 'fcm',
+      token: 'fcm-device-token-012345678901234567890',
+    );
+    await api.listPushDevices();
+    await api.revokePushDevice('123e4567-e89b-42d3-a456-426614174000');
+
+    expect(requests, hasLength(3));
+    expect(requests[0].method, 'POST');
+    expect(requests[0].url.path, '/api/me/push-devices');
+    expect(jsonDecode(requests[0].body), {
+      'platform': 'android',
+      'provider': 'fcm',
+      'token': 'fcm-device-token-012345678901234567890',
+    });
+    expect(requests[1].method, 'GET');
+    expect(requests[1].url.path, '/api/me/push-devices');
+    expect(requests[2].method, 'DELETE');
+    expect(requests[2].url.path,
+        '/api/me/push-devices/123e4567-e89b-42d3-a456-426614174000');
+    expect(requests.every((request) =>
+        request.headers['authorization'] == 'Bearer native-push-token'), isTrue);
+    api.close();
+  });
+
+  test('rejects malformed push registration and device IDs before network access', () {
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+      client: MockClient((_) async => http.Response('{}', 200)),
+    );
+
+    expect(() => api.registerPushDevice(
+      platform: 'android',
+      provider: 'apns',
+      token: '01234567890123456789012345678901',
+    ), throwsArgumentError);
+    expect(() => api.registerPushDevice(
+      platform: 'android',
+      provider: 'fcm',
+      token: 'short',
+    ), throwsArgumentError);
+    expect(() => api.revokePushDevice('not-a-uuid'), throwsArgumentError);
+    api.close();
+  });
+
 }
