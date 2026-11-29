@@ -1778,14 +1778,26 @@ class BackendApi {
     // an endpoint-supported Idempotency-Key; never duplicate an arbitrary POST.
     final hasIdempotencyKey = headers.entries.any((entry) =>
         entry.key.toLowerCase() == 'idempotency-key' && entry.value.trim().isNotEmpty);
-    // Today, post creation is the only mutation endpoint whose backend contract
-    // guarantees idempotent replay. Do not let a future caller accidentally
-    // make an unrelated mutation replayable merely by adding this header.
+    // Keep mutation replay narrowly scoped. A generic Idempotency-Key never
+    // makes an arbitrary write safe to replay at the client or edge.
     final idempotentPostCreate = method == 'POST' &&
         uri.path == '/api/social/posts' &&
         hasIdempotencyKey;
+    // These POST capabilities are read-only lookups. The capability endpoint
+    // uses POST for transport, but these exact names perform no product writes;
+    // replaying the identical body after the edge confirms readiness is safe.
+    final safeReadCapability = method == 'POST' &&
+        uri.path == '/api/capability' &&
+        const {
+          'testagram.wallet.transactions.list',
+          'testagram.wallet.transfer.status',
+          'testagram.wallet.mpesa.status',
+          'testagram.wallet.recipient.resolve',
+        }.contains(body?['capability']);
     final replaySafe =
-        const {'GET', 'HEAD', 'OPTIONS'}.contains(method) || idempotentPostCreate;
+        const {'GET', 'HEAD', 'OPTIONS'}.contains(method) ||
+        idempotentPostCreate ||
+        safeReadCapability;
     if (response.statusCode == 503 &&
         response.headers['x-testagram-recovery'] == 'attempted' &&
         replaySafe) {
@@ -1805,6 +1817,20 @@ class BackendApi {
             response.headers['x-testagram-recovery'] != 'attempted') {
           break;
         }
+      }
+    }
+    // The edge deliberately does not replay POST capabilities. Once it marks
+    // the machine/application ready, retry only the exact read-only capability
+    // allowlist above. Never replay STK Push, transfers, or arbitrary writes.
+    if (response.statusCode == 503 &&
+        response.headers['x-testagram-recovery'] == 'ready' &&
+        safeReadCapability) {
+      final retryAfterSeconds = _retryAfterSeconds(response) ?? 1;
+      if (retryAfterSeconds <= 30) {
+        if (retryAfterSeconds > 0) {
+          await Future<void>.delayed(Duration(seconds: retryAfterSeconds));
+        }
+        response = await send(headers);
       }
     }
     if (response.statusCode == 503 &&
