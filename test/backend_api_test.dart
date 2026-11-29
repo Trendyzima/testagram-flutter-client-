@@ -1689,6 +1689,11 @@ void main() {
       provider: 'fcm',
       token: 'short',
     ), throwsArgumentError);
+    expect(() => api.registerPushDevice(
+      platform: 'android',
+      provider: 'fcm',
+      token: '01234567890123456789012345678901\\n',
+    ), throwsArgumentError);
     expect(() => api.revokePushDevice('not-a-uuid'), throwsArgumentError);
     api.close();
   });
