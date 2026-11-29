@@ -1215,6 +1215,42 @@ void main() {
       api.close();
     });
 
+    test('reports awake-ready for an unsafe write without replaying it', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            jsonEncode({
+              'ok': false,
+              'error': 'application_ready_retry_required',
+              'message': 'Testagram is awake and ready.',
+            }),
+            503,
+            headers: {
+              'x-testagram-recovery': 'ready',
+              'retry-after': '1',
+            },
+          );
+        }),
+      );
+
+      await expectLater(
+        api.callCapability(
+          'testagram.wallet.transfer',
+          input: {'recipient': 'user-123', 'amount_kes': 100},
+        ),
+        throwsA(isA<BackendApiException>()
+            .having((error) => error.code, 'code', 'API_ORIGIN_RETRY_READY')
+            .having((error) => error.statusCode, 'statusCode', 503)),
+      );
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'POST');
+      api.close();
+    });
+
     test('does not wait through a long machine cooldown and exposes Retry-After', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
