@@ -64,7 +64,7 @@ void main() {
       client: client,
     );
 
-    await tester.pumpWidget(MaterialApp(home: WalletScreen(api: api, topUpAttemptStore: _MemoryWalletTopUpAttemptStore())));
+    await tester.pumpWidget(MaterialApp(home: WalletScreen(api: api, topUpAttemptStore: _MemoryWalletTopUpAttemptStore(), transferAttemptStore: _MemoryWalletTransferAttemptStore())));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send money'));
     await tester.pumpAndSettle();
@@ -111,7 +111,7 @@ void main() {
       client: client,
     );
 
-    await tester.pumpWidget(MaterialApp(home: WalletScreen(api: api, topUpAttemptStore: _MemoryWalletTopUpAttemptStore())));
+    await tester.pumpWidget(MaterialApp(home: WalletScreen(api: api, topUpAttemptStore: _MemoryWalletTopUpAttemptStore(), transferAttemptStore: _MemoryWalletTransferAttemptStore())));
     await tester.pumpAndSettle();
 
     expect(find.text('M-Pesa deposit pending · KES 500'), findsOneWidget);
