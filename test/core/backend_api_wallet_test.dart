@@ -67,4 +67,30 @@ void main() {
     expect(requests, 0);
     api.close();
   });
+
+  test('wallet transfer status uses the authenticated sender-scoped capability', () async {
+    http.Request? captured;
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'status': 'completed',
+          'transfer_id': 'transfer-1',
+          'recipient_id': 'recipient-1',
+        }), 200);
+      }),
+    );
+
+    final result = await api.getWalletTransferStatus('wallet-transfer-123');
+
+    expect(result['status'], 'completed');
+    expect(captured!.method, 'POST');
+    final body = jsonDecode(captured!.body) as Map<String, dynamic>;
+    expect(body['capability'], 'testagram.wallet.transfer.status');
+    expect(body['input'], {'idempotency_key': 'wallet-transfer-123'});
+    api.close();
+  });
+
 }
