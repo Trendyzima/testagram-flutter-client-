@@ -98,7 +98,7 @@ class NativeAuthClient implements NativeAuthSession {
           // authenticated PostgreSQL/application readiness. Keep the original
           // request alive long enough to receive the explicit ready marker;
           // this does not replay login credentials or change user intent.
-          .timeout(const Duration(seconds: 90));
+          .timeout(const Duration(seconds: 120));
     } on TimeoutException {
       throw const NativeAuthException(
         'Testagram is taking longer than expected to respond. Wait a moment and retry.',
@@ -304,7 +304,7 @@ class NativeAuthClient implements NativeAuthSession {
         )
         // Sign-out is deliberately never replayed, but its first request must
         // remain alive while the edge wakes InstaBox and verifies readiness.
-        .timeout(const Duration(seconds: 90));
+        .timeout(const Duration(seconds: 120));
     if (response.statusCode == 503 &&
         response.headers['x-testagram-recovery'] == 'ready') {
       throw const NativeAuthException(

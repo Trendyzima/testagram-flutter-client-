@@ -308,7 +308,7 @@ class BackendApi {
       ..headers['Content-Type'] = normalizedType
       ..bodyBytes = bytes;
     try {
-      final streamed = await _client.send(request).timeout(const Duration(seconds: 90));
+      final streamed = await _client.send(request).timeout(const Duration(seconds: 120));
       if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
         final response = await http.Response.fromStream(streamed);
         _decodeObject(response);
@@ -687,7 +687,7 @@ class BackendApi {
       if (lastEventId != null && lastEventId.isNotEmpty) {
         request.headers['Last-Event-ID'] = lastEventId;
       }
-      return _client.send(request).timeout(const Duration(seconds: 90));
+      return _client.send(request).timeout(const Duration(seconds: 120));
     }
     var response = await sendStream();
     for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
@@ -1581,7 +1581,7 @@ class BackendApi {
     final response = await _retrySafeReadDuringWake(() => _client.get(
       baseUri.resolve('/api/video/feed'),
       headers: const {'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 90)));
+    ).timeout(const Duration(seconds: 120)));
     return _decodeList(response);
   }
 
@@ -1604,7 +1604,7 @@ class BackendApi {
         'Accept': 'application/json',
         'X-Playback-Session': session,
       },
-    ).timeout(const Duration(seconds: 90));
+    ).timeout(const Duration(seconds: 120));
     _decodeObject(response);
   }
   Future<bool> likeVideo(String videoId) async {
@@ -1627,7 +1627,7 @@ class BackendApi {
   Future<List<Map<String, dynamic>>> _requestList(Uri uri) async {
     Future<http.Response> send({bool forceRefresh = false}) async =>
         _client.get(uri, headers: await _headers(forceRefresh: forceRefresh))
-            .timeout(const Duration(seconds: 90));
+            .timeout(const Duration(seconds: 120));
     var forceRefresh = false;
     var response = await send();
     if (response.statusCode == 401) {
@@ -1708,7 +1708,7 @@ class BackendApi {
   }) async {
     Future<http.Response> send(
       Map<String, String> headers, {
-      Duration timeout = const Duration(seconds: 90),
+      Duration timeout = const Duration(seconds: 120),
     }) async {
       try {
         // InstaBox can hold the first public-port request while an idle-paused
