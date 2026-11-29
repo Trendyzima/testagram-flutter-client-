@@ -676,7 +676,7 @@ class BackendApi {
         normalizedToken.length < 32 ||
         normalizedToken.length > 4096 ||
         normalizedToken != normalizedToken.trim() ||
-        RegExp(r'\\s').hasMatch(normalizedToken)) {
+        RegExp(r'\s').hasMatch(normalizedToken)) {
       throw ArgumentError('Invalid push device registration.');
     }
     return _request(
