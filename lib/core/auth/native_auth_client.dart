@@ -307,7 +307,7 @@ class NativeAuthClient implements NativeAuthSession {
         .timeout(const Duration(seconds: 90));
     if (response.statusCode == 503 &&
         response.headers['x-testagram-recovery'] == 'ready') {
-      throw NativeAuthException(
+      throw const NativeAuthException(
         'Testagram is awake and ready. Retry signing out to finish revoking this session.',
         statusCode: 503,
         code: 'API_ORIGIN_RETRY_READY',
