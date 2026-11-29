@@ -240,6 +240,42 @@ void main() {
     client.close();
   });
 
+  test('keeps credentials and reports ready when sign-out wakes the machine', () async {
+    final storage = _MemoryNativeAuthStorage();
+    final requests = <http.Request>[];
+    final client = NativeAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path.endsWith('/login')) {
+          return http.Response(jsonEncode(session(accessOne, refreshOne)), 200);
+        }
+        if (request.url.path.endsWith('/logout')) {
+          return http.Response(
+            jsonEncode({'ok': false, 'error': 'application_ready_retry_required'}),
+            503,
+            headers: {'x-testagram-recovery': 'ready', 'retry-after': '1'},
+          );
+        }
+        return http.Response('unexpected route', 404);
+      }),
+    );
+
+    await client.signIn(email: 'user@example.test', password: 'correct-password-123');
+    await expectLater(
+      client.signOut(),
+      throwsA(isA<NativeAuthException>()
+          .having((error) => error.code, 'code', 'API_ORIGIN_RETRY_READY')),
+    );
+    expect(requests.map((request) => request.url.path), [
+      '/api/auth/login',
+      '/api/auth/logout',
+    ]);
+    expect(storage.values['testagram.auth.refresh.v1'], refreshOne);
+    client.close();
+  });
+
   test('revokes with the access token and clears the refresh token on sign out', () async {
     final storage = _MemoryNativeAuthStorage();
     final requests = <http.Request>[];

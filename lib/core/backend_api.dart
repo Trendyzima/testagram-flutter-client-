@@ -677,16 +677,33 @@ class BackendApi {
   /// reads the canonical notification inbox from its own PostgreSQL database;
   /// the client never calls internal services directly. Reconnect with the returned stream_cursor.
   Stream<Map<String, dynamic>> streamNotifications({String? lastEventId}) async* {
-    final request = http.Request(
-      'GET',
-      baseUri.resolve('/api/social/notifications/stream'),
-    );
-    request.headers.addAll(await _headers());
-    request.headers['Accept'] = 'text/event-stream';
-    if (lastEventId != null && lastEventId.isNotEmpty) {
-      request.headers['Last-Event-ID'] = lastEventId;
+    Future<http.StreamedResponse> sendStream() async {
+      final request = http.Request(
+        'GET',
+        baseUri.resolve('/api/social/notifications/stream'),
+      );
+      request.headers.addAll(await _headers());
+      request.headers['Accept'] = 'text/event-stream';
+      if (lastEventId != null && lastEventId.isNotEmpty) {
+        request.headers['Last-Event-ID'] = lastEventId;
+      }
+      return _client.send(request).timeout(const Duration(seconds: 90));
     }
-    final response = await _client.send(request);
+    var response = await sendStream();
+    for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
+      if (response.statusCode != 503 ||
+          response.headers['x-testagram-recovery'] != 'attempted') {
+        break;
+      }
+      final retryAfter = int.tryParse(response.headers['retry-after'] ?? '') ??
+          (2 << retryIndex);
+      if (retryAfter > 30) break;
+      await response.stream.drain<void>();
+      if (retryAfter > 0) {
+        await Future<void>.delayed(Duration(seconds: retryAfter));
+      }
+      response = await sendStream();
+    }
     if (response.statusCode != 200 ||
         !(response.headers['content-type'] ?? '').toLowerCase().startsWith('text/event-stream')) {
       _decodeObject(await http.Response.fromStream(response));
@@ -1561,10 +1578,10 @@ class BackendApi {
   Future<List<Map<String, dynamic>>> getVideoFeed() async {
     // The TV feed is public. Do not make anonymous viewing depend on a
     // native account token; the Backend enforces visibility on the feed.
-    final response = await _client.get(
+    final response = await _retrySafeReadDuringWake(() => _client.get(
       baseUri.resolve('/api/video/feed'),
       headers: const {'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 20));
+    ).timeout(const Duration(seconds: 90)));
     return _decodeList(response);
   }
 
@@ -1587,7 +1604,7 @@ class BackendApi {
         'Accept': 'application/json',
         'X-Playback-Session': session,
       },
-    ).timeout(const Duration(seconds: 20));
+    ).timeout(const Duration(seconds: 90));
     _decodeObject(response);
   }
   Future<bool> likeVideo(String videoId) async {
@@ -1610,10 +1627,42 @@ class BackendApi {
   Future<List<Map<String, dynamic>>> _requestList(Uri uri) async {
     Future<http.Response> send({bool forceRefresh = false}) async =>
         _client.get(uri, headers: await _headers(forceRefresh: forceRefresh))
-            .timeout(const Duration(seconds: 20));
+            .timeout(const Duration(seconds: 90));
+    var forceRefresh = false;
     var response = await send();
-    if (response.statusCode == 401) response = await send(forceRefresh: true);
+    if (response.statusCode == 401) {
+      forceRefresh = true;
+      response = await send(forceRefresh: true);
+    }
+    response = await _retrySafeReadDuringWake(
+      () => send(forceRefresh: forceRefresh),
+      initialResponse: response,
+    );
     return _decodeList(response);
+  }
+
+  // All read-only API surfaces share the same bounded recovery behavior.
+  // The edge has already attempted the provider wake; these retries allow a
+  // slow application/database cold start to finish without replaying writes.
+  Future<http.Response> _retrySafeReadDuringWake(
+    Future<http.Response> Function() send, {
+    http.Response? initialResponse,
+  }) async {
+    var response = initialResponse ?? await send();
+    for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
+      if (response.statusCode != 503 ||
+          response.headers['x-testagram-recovery'] != 'attempted') {
+        break;
+      }
+      final retryAfterSeconds =
+          _retryAfterSeconds(response) ?? (2 << retryIndex);
+      if (retryAfterSeconds > 30) break;
+      if (retryAfterSeconds > 0) {
+        await Future<void>.delayed(Duration(seconds: retryAfterSeconds));
+      }
+      response = await send();
+    }
+    return response;
   }
 
   List<Map<String, dynamic>> _decodeList(http.Response response) {
@@ -1744,6 +1793,15 @@ class BackendApi {
           break;
         }
       }
+    }
+    if (response.statusCode == 503 &&
+        response.headers['x-testagram-recovery'] == 'ready') {
+      throw const BackendApiException(
+        'Testagram is awake and ready. Check whether the action completed before submitting it again.',
+        statusCode: 503,
+        code: 'API_ORIGIN_RETRY_READY',
+        retryAfter: Duration(seconds: 1),
+      );
     }
     return _decodeObject(response);
   }
