@@ -1047,6 +1047,19 @@ class BackendApi {
     });
   }
 
+  /// Looks up a previously submitted transfer by its sender-scoped idempotency key.
+  /// This is read-only and is used to reconcile a lost response after app restart.
+  Future<Map<String, dynamic>> getWalletTransferStatus(String idempotencyKey) {
+    final key = idempotencyKey.trim();
+    if (key.length < 8 || key.length > 128) {
+      throw ArgumentError.value(idempotencyKey, 'idempotencyKey');
+    }
+    return callCapability(
+      'testagram.wallet.transfer.status',
+      input: {'idempotency_key': key},
+    );
+  }
+
   /// Sends a creator tip from the authenticated user's KES wallet.
   /// The Backend records it as a distinct, idempotent ledger transfer.
   Future<Map<String, dynamic>> tipWalletCreator({
