@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:testagram/core/backend_api.dart';
 import 'package:testagram/features/wallet/wallet_screen.dart';
 import 'package:testagram/features/wallet/topup_attempt_store.dart';
+import 'package:testagram/features/wallet/transfer_idempotency.dart';
 
 void main() {
   testWidgets('wallet shows KES balance and M-Pesa deposit action', (tester) async {
@@ -33,7 +34,7 @@ void main() {
       client: client,
     );
 
-    await tester.pumpWidget(MaterialApp(home: WalletScreen(api: api, topUpAttemptStore: _MemoryWalletTopUpAttemptStore())));
+    await tester.pumpWidget(MaterialApp(home: WalletScreen(api: api, topUpAttemptStore: _MemoryWalletTopUpAttemptStore(), transferAttemptStore: _MemoryWalletTransferAttemptStore())));
     await tester.pumpAndSettle();
 
     expect(find.text('KES 250.00'), findsOneWidget);
@@ -125,6 +126,77 @@ void main() {
     api.close();
   });
 
+
+  testWidgets('wallet safely resumes an ambiguous transfer with the same idempotency key', (tester) async {
+    final fingerprint = walletTransferFingerprint(
+      recipientId: 'recipient-uuid',
+      amount: '100.00',
+      currency: 'KES',
+      note: 'Lunch',
+    );
+    final store = _MemoryWalletTransferAttemptStore()
+      ..value = WalletTransferAttemptRecord(
+        fingerprint: fingerprint,
+        idempotencyKey: 'wallet-transfer-123',
+        recipientId: 'recipient-uuid',
+        recipientUsername: 'recipient',
+        amount: '100.00',
+        currency: 'KES',
+        note: 'Lunch',
+      );
+    final transferKeys = <String>[];
+    final client = MockClient((request) async {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      switch (body['capability']) {
+        case 'testagram.wallet.balance':
+          return http.Response(jsonEncode({
+            'id': 'member-1',
+            'balance': '250.00',
+            'currency': 'KES',
+            'status': 'active',
+          }), 200);
+        case 'testagram.wallet.transactions.list':
+          return http.Response(jsonEncode({'items': []}), 200);
+        case 'testagram.wallet.transfer.status':
+          return http.Response(jsonEncode({
+            'error': {'code': 'TRANSFER_NOT_FOUND', 'message': 'Not committed yet'},
+          }), 404);
+        case 'testagram.wallet.transfer':
+          final input = body['input'] as Map<String, dynamic>;
+          transferKeys.add(input['idempotency_key'].toString());
+          return http.Response(jsonEncode({
+            'status': 'completed',
+            'transfer_id': 'transfer-1',
+          }), 200);
+        default:
+          return http.Response('{}', 404);
+      }
+    });
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'test-jwt',
+      client: client,
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: WalletScreen(
+        api: api,
+        topUpAttemptStore: _MemoryWalletTopUpAttemptStore(),
+        transferAttemptStore: store,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Transfer awaiting confirmation'), findsOneWidget);
+    await tester.tap(find.text('Check / retry safely'));
+    await tester.pumpAndSettle();
+
+    expect(transferKeys, ['wallet-transfer-123']);
+    expect(store.value, isNull);
+    expect(find.textContaining('Transfer awaiting confirmation'), findsNothing);
+    api.close();
+  });
+
 }
 
 class _MemoryWalletTopUpAttemptStore implements WalletTopUpAttemptStore {
@@ -135,6 +207,23 @@ class _MemoryWalletTopUpAttemptStore implements WalletTopUpAttemptStore {
 
   @override
   Future<void> save(WalletTopUpAttempt attempt) async {
+    value = attempt;
+  }
+
+  @override
+  Future<void> clear() async {
+    value = null;
+  }
+}
+
+class _MemoryWalletTransferAttemptStore implements WalletTransferAttemptStore {
+  WalletTransferAttemptRecord? value;
+
+  @override
+  Future<WalletTransferAttemptRecord?> read() async => value;
+
+  @override
+  Future<void> save(WalletTransferAttemptRecord attempt) async {
     value = attempt;
   }
 
