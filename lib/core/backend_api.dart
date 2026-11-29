@@ -1628,9 +1628,16 @@ class BackendApi {
     Future<http.Response> send({bool forceRefresh = false}) async =>
         _client.get(uri, headers: await _headers(forceRefresh: forceRefresh))
             .timeout(const Duration(seconds: 90));
+    var forceRefresh = false;
     var response = await send();
-    if (response.statusCode == 401) response = await send(forceRefresh: true);
-    response = await _retrySafeReadDuringWake(() => send(), initialResponse: response);
+    if (response.statusCode == 401) {
+      forceRefresh = true;
+      response = await send(forceRefresh: true);
+    }
+    response = await _retrySafeReadDuringWake(
+      () => send(forceRefresh: forceRefresh),
+      initialResponse: response,
+    );
     return _decodeList(response);
   }
 
