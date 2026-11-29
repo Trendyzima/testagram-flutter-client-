@@ -86,6 +86,48 @@ void main() {
     });
   });
 
+
+  group('WalletTransferAttemptRecord', () {
+    test('round trips the exact confirmed transfer payload', () {
+      final fingerprint = walletTransferFingerprint(
+        recipientId: 'recipient-uuid',
+        amount: '125.50',
+        currency: 'KES',
+        note: 'Lunch',
+      );
+      final attempt = WalletTransferAttemptRecord(
+        fingerprint: fingerprint,
+        idempotencyKey: 'wallet-transfer-123',
+        recipientId: 'recipient-uuid',
+        recipientUsername: 'recipient',
+        amount: '125.50',
+        currency: 'KES',
+        note: 'Lunch',
+      );
+
+      final restored = WalletTransferAttemptRecord.fromJson(attempt.toJson());
+
+      expect(restored?.fingerprint, fingerprint);
+      expect(restored?.idempotencyKey, 'wallet-transfer-123');
+      expect(restored?.recipientId, 'recipient-uuid');
+      expect(restored?.amount, '125.50');
+    });
+
+    test('rejects a stored payload whose fingerprint no longer matches', () {
+      final record = {
+        'fingerprint': 'a' * 64,
+        'idempotency_key': 'wallet-transfer-123',
+        'recipient_id': 'recipient-uuid',
+        'recipient_username': 'recipient',
+        'amount': '125.50',
+        'currency': 'KES',
+        'note': 'Lunch',
+      };
+
+      expect(WalletTransferAttemptRecord.fromJson(record), isNull);
+    });
+  });
+
   group('walletTransferFingerprint', () {
     test('normalizes amount, currency and surrounding whitespace', () {
       final first = walletTransferFingerprint(
