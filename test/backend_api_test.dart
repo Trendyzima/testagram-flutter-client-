@@ -1692,7 +1692,7 @@ void main() {
     expect(() => api.registerPushDevice(
       platform: 'android',
       provider: 'fcm',
-      token: '01234567890123456789012345678901\\n',
+      token: '01234567890123456789012345678901\n',
     ), throwsArgumentError);
     expect(() => api.revokePushDevice('not-a-uuid'), throwsArgumentError);
     api.close();
