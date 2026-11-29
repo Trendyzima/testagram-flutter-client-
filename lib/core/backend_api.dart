@@ -1657,19 +1657,25 @@ class BackendApi {
     Map<String, dynamic>? body,
     Map<String, String> extraHeaders = const {},
   }) async {
-    Future<http.Response> send(Map<String, String> headers) async {
+    Future<http.Response> send(
+      Map<String, String> headers, {
+      Duration timeout = const Duration(seconds: 90),
+    }) async {
       try {
+        // InstaBox can hold the first public-port request while an idle-paused
+        // machine resumes and the app listener becomes ready. Its documented
+        // cold-start window can exceed the old 20-second client timeout.
         switch (method) {
           case 'GET':
-            return await _client.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+            return await _client.get(uri, headers: headers).timeout(timeout);
           case 'POST':
             return await _client.post(uri, headers: headers, body: jsonEncode(body ?? {}))
-                .timeout(const Duration(seconds: 20));
+                .timeout(timeout);
           case 'PUT':
             return await _client.put(uri, headers: headers, body: jsonEncode(body ?? {}))
-                .timeout(const Duration(seconds: 20));
+                .timeout(timeout);
           case 'DELETE':
-            return await _client.delete(uri, headers: headers).timeout(const Duration(seconds: 20));
+            return await _client.delete(uri, headers: headers).timeout(timeout);
           default:
             throw ArgumentError.value(method, 'method', 'Unsupported HTTP method');
         }
@@ -1721,14 +1727,22 @@ class BackendApi {
     if (response.statusCode == 503 &&
         response.headers['x-testagram-recovery'] == 'attempted' &&
         replaySafe) {
-      final retryAfterSeconds = _retryAfterSeconds(response) ?? 5;
-      // Long max-run cooldowns should be shown to the caller, not hold an
-      // interactive request open for minutes.
-      if (retryAfterSeconds <= 30) {
+      // A genuine request is the InstaBox native wake-on-use trigger. Allow a
+      // short, bounded cold-start window for safe reads and the one endpoint
+      // whose POST contract guarantees idempotent replay. Never loop forever
+      // or wait through a provider max-run cooldown.
+      for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
+        final retryAfterSeconds =
+            _retryAfterSeconds(response) ?? (2 << retryIndex);
+        if (retryAfterSeconds > 30) break;
         if (retryAfterSeconds > 0) {
           await Future<void>.delayed(Duration(seconds: retryAfterSeconds));
         }
         response = await send(headers);
+        if (response.statusCode != 503 ||
+            response.headers['x-testagram-recovery'] != 'attempted') {
+          break;
+        }
       }
     }
     return _decodeObject(response);

@@ -1135,6 +1135,34 @@ void main() {
       api.close();
     });
 
+    test('retries safe reads through a bounded InstaBox cold-start window', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (requests.length <= 3) {
+            return http.Response(
+              jsonEncode({'ok': false, 'error': 'machine_waking_or_unavailable'}),
+              503,
+              headers: {
+                'x-testagram-recovery': 'attempted',
+                'retry-after': '0',
+              },
+            );
+          }
+          return http.Response(jsonEncode({'ok': true, 'data': {'items': []}}), 200);
+        }),
+      );
+
+      final result = await api.getHomeFeed();
+      expect(result['ok'], isTrue);
+      expect(requests, hasLength(4));
+      expect(requests.every((request) => request.method == 'GET'), isTrue);
+      api.close();
+    });
+
     test('does not wait through a long machine cooldown and exposes Retry-After', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
