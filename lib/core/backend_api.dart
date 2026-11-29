@@ -1794,6 +1794,15 @@ class BackendApi {
         }
       }
     }
+    if (response.statusCode == 503 &&
+        response.headers['x-testagram-recovery'] == 'ready') {
+      throw const BackendApiException(
+        'Testagram is awake and ready. Check whether the action completed before submitting it again.',
+        statusCode: 503,
+        code: 'API_ORIGIN_RETRY_READY',
+        retryAfter: Duration(seconds: 1),
+      );
+    }
     return _decodeObject(response);
   }
 
