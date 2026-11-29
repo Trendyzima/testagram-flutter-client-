@@ -668,13 +668,15 @@ class BackendApi {
   }) {
     final normalizedPlatform = platform.trim().toLowerCase();
     final normalizedProvider = provider.trim().toLowerCase();
-    final normalizedToken = token.trim();
+    final normalizedToken = token;
     if (!const {'android', 'ios'}.contains(normalizedPlatform) ||
         (normalizedPlatform == 'android' && normalizedProvider != 'fcm') ||
         (normalizedPlatform == 'ios' &&
             !const {'fcm', 'apns'}.contains(normalizedProvider)) ||
         normalizedToken.length < 32 ||
-        normalizedToken.length > 4096) {
+        normalizedToken.length > 4096 ||
+        normalizedToken != normalizedToken.trim() ||
+        RegExp(r'\\s').hasMatch(normalizedToken)) {
       throw ArgumentError('Invalid push device registration.');
     }
     return _request(
