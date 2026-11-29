@@ -13,10 +13,12 @@ class WalletScreen extends StatefulWidget {
     super.key,
     required this.api,
     this.topUpAttemptStore,
+    this.transferAttemptStore,
   });
 
   final BackendApi api;
   final WalletTopUpAttemptStore? topUpAttemptStore;
+  final WalletTransferAttemptStore? transferAttemptStore;
 
   @override
   State<WalletScreen> createState() => _WalletScreenState();
@@ -28,9 +30,11 @@ class _WalletScreenState extends State<WalletScreen> {
   String? _error;
   Map<String, dynamic> _wallet = const {};
   List<Map<String, dynamic>> _transactions = const [];
-  final WalletTransferAttempt _transferAttempt = WalletTransferAttempt();
   late final WalletTopUpAttemptStore _topUpAttemptStore =
       widget.topUpAttemptStore ?? SecureWalletTopUpAttemptStore();
+  late final WalletTransferAttemptStore _transferAttemptStore =
+      widget.transferAttemptStore ?? SecureWalletTransferAttemptStore();
+  WalletTransferAttemptRecord? _pendingTransferAttempt;
   String? _pendingTopUpIdempotencyKey;
   String? _pendingCheckoutRequestId;
   String? _pendingDepositAmount;
@@ -49,10 +53,29 @@ class _WalletScreenState extends State<WalletScreen> {
       });
     }
     try {
-      final values = await Future.wait([
+      var values = await Future.wait([
         widget.api.getWalletBalance(currency: 'KES'),
         widget.api.listWalletTransactions(limit: 50),
       ]);
+      final storedTransfer = await _transferAttemptStore.read();
+      var pendingTransfer = storedTransfer;
+      if (storedTransfer != null) {
+        try {
+          await widget.api.getWalletTransferStatus(storedTransfer.idempotencyKey);
+          await _transferAttemptStore.clear();
+          pendingTransfer = null;
+          values = await Future.wait([
+            widget.api.getWalletBalance(currency: 'KES'),
+            widget.api.listWalletTransactions(limit: 50),
+          ]);
+        } on BackendApiException catch (error) {
+          if (error.code != 'TRANSFER_NOT_FOUND') {
+            // Keep the exact confirmed intent if the status service is unavailable.
+          }
+        } catch (_) {
+          // Network interruption must never discard an ambiguous transfer key.
+        }
+      }
       final items = values[1]['items'];
       final transactions = items is List
           ? items
@@ -88,6 +111,7 @@ class _WalletScreenState extends State<WalletScreen> {
       setState(() {
         _wallet = values[0];
         _transactions = transactions;
+        _pendingTransferAttempt = pendingTransfer;
         // A provider checkout ID is recoverable from the Backend ledger.
         _pendingCheckoutRequestId = pendingDeposit == null
             ? null
@@ -440,20 +464,41 @@ class _WalletScreenState extends State<WalletScreen> {
         currency: currency,
         note: form['note']!,
       );
-      final idempotencyKey = _transferAttempt.keyFor(
-        fingerprint: fingerprint,
-        generateKey: _newIdempotencyKey,
-      );
+      final existingAttempt = await _transferAttemptStore.read();
+      late final WalletTransferAttemptRecord attempt;
+      if (existingAttempt != null) {
+        if (existingAttempt.fingerprint != fingerprint) {
+          throw const BackendApiException(
+            'An earlier transfer has an unknown result. Check or safely retry that exact transfer before starting another.',
+          );
+        }
+        attempt = existingAttempt;
+      } else {
+        attempt = WalletTransferAttemptRecord(
+          fingerprint: fingerprint,
+          idempotencyKey: _newIdempotencyKey(),
+          recipientId: recipientId,
+          recipientUsername: canonicalUsername,
+          amount: form['amount']!,
+          currency: currency,
+          note: form['note']!,
+        );
+        // Persist the confirmed intent before the request. If the app is killed
+        // after the Backend commits, the next launch can query/replay this key.
+        await _transferAttemptStore.save(attempt);
+      }
+      if (mounted) setState(() => _pendingTransferAttempt = attempt);
       await widget.api.transferWalletFunds(
-        recipientId: recipientId,
-        amount: form['amount']!,
-        note: form['note']!,
-        idempotencyKey: idempotencyKey,
+        recipientId: attempt.recipientId,
+        amount: attempt.amount,
+        note: attempt.note,
+        idempotencyKey: attempt.idempotencyKey,
       );
-      _transferAttempt.complete(fingerprint);
+      await _transferAttemptStore.clear();
       if (!mounted) return;
+      setState(() => _pendingTransferAttempt = null);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Transfer to @$canonicalUsername completed.')),
+        SnackBar(content: Text('Transfer to @${attempt.recipientUsername} completed.')),
       );
       await _load(silent: true);
     } catch (error) {
@@ -461,6 +506,7 @@ class _WalletScreenState extends State<WalletScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(error.toString())),
         );
+        await _load(silent: true);
       }
     } finally {
       username.dispose();
@@ -470,6 +516,46 @@ class _WalletScreenState extends State<WalletScreen> {
     }
   }
 
+  Future<void> _resumePendingTransfer() async {
+    final attempt = _pendingTransferAttempt ?? await _transferAttemptStore.read();
+    if (attempt == null || _sending) return;
+    setState(() => _sending = true);
+    try {
+      var alreadyCommitted = false;
+      try {
+        await widget.api.getWalletTransferStatus(attempt.idempotencyKey);
+        alreadyCommitted = true;
+      } on BackendApiException catch (error) {
+        if (error.code != 'TRANSFER_NOT_FOUND') rethrow;
+      }
+      if (!alreadyCommitted) {
+        // Replay the exact confirmed payload with the same key. Backend locking
+        // makes this safe even if the original request is still completing.
+        await widget.api.transferWalletFunds(
+          recipientId: attempt.recipientId,
+          amount: attempt.amount,
+          note: attempt.note,
+          idempotencyKey: attempt.idempotencyKey,
+        );
+      }
+      await _transferAttemptStore.clear();
+      if (!mounted) return;
+      setState(() => _pendingTransferAttempt = null);
+      await _load(silent: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Transfer to @${attempt.recipientUsername} confirmed.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Transfer is still unresolved: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
   String _newIdempotencyKey() {
     final random = Random.secure();
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
@@ -529,7 +615,7 @@ class _WalletScreenState extends State<WalletScreen> {
                                 ),
                               ),
                               OutlinedButton.icon(
-                                onPressed: _sending ? null : _transfer,
+                                onPressed: _sending || _pendingTransferAttempt != null ? null : _transfer,
                                 icon: _sending
                                     ? const SizedBox(
                                         width: 16,
@@ -570,6 +656,24 @@ class _WalletScreenState extends State<WalletScreen> {
                         trailing: TextButton(
                           onPressed: _sending ? null : _checkPendingDeposit,
                           child: const Text('Check status'),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_pendingTransferAttempt != null) ...[
+                    const SizedBox(height: 12),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.hourglass_top_rounded),
+                        title: Text(
+                          'Transfer awaiting confirmation · ${_pendingTransferAttempt!.currency} ${_pendingTransferAttempt!.amount}',
+                        ),
+                        subtitle: Text(
+                          'To @${_pendingTransferAttempt!.recipientUsername}. The original request is preserved; no new transfer will be created.',
+                        ),
+                        trailing: TextButton(
+                          onPressed: _sending ? null : _resumePendingTransfer,
+                          child: const Text('Check / retry safely'),
                         ),
                       ),
                     ),
