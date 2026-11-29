@@ -1721,14 +1721,22 @@ class BackendApi {
     if (response.statusCode == 503 &&
         response.headers['x-testagram-recovery'] == 'attempted' &&
         replaySafe) {
-      final retryAfterSeconds = _retryAfterSeconds(response) ?? 5;
-      // Long max-run cooldowns should be shown to the caller, not hold an
-      // interactive request open for minutes.
-      if (retryAfterSeconds <= 30) {
+      // A genuine request is the InstaBox native wake-on-use trigger. Allow a
+      // short, bounded cold-start window for safe reads and the one endpoint
+      // whose POST contract guarantees idempotent replay. Never loop forever
+      // or wait through a provider max-run cooldown.
+      for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
+        final retryAfterSeconds =
+            _retryAfterSeconds(response) ?? (2 << retryIndex);
+        if (retryAfterSeconds > 30) break;
         if (retryAfterSeconds > 0) {
           await Future<void>.delayed(Duration(seconds: retryAfterSeconds));
         }
         response = await send(headers);
+        if (response.statusCode != 503 ||
+            response.headers['x-testagram-recovery'] != 'attempted') {
+          break;
+        }
       }
     }
     return _decodeObject(response);
