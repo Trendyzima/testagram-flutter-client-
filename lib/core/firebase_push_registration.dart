@@ -1,0 +1,187 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+
+import 'app_config.dart';
+import 'backend_api.dart';
+
+/// Registers the native FCM token only after the user has an authenticated
+/// Backend API session. The Backend stores the token encrypted and returns
+/// only an opaque device ID; provider credentials never enter the client.
+class FirebasePushRegistration {
+  FirebasePushRegistration._({
+    required BackendApi api,
+    required String platform,
+    required FirebaseMessaging messaging,
+    required VoidCallback onNotificationTap,
+  })  : _api = api,
+        _platform = platform,
+        _messaging = messaging,
+        _onNotificationTap = onNotificationTap;
+
+  final BackendApi _api;
+  final String _platform;
+  final FirebaseMessaging _messaging;
+  final VoidCallback _onNotificationTap;
+  StreamSubscription<String>? _tokenSubscription;
+  StreamSubscription<RemoteMessage>? _openedSubscription;
+  Future<void> _registrationQueue = Future<void>.value();
+  String? _deviceId;
+  bool _disposed = false;
+
+  static FirebaseOptions? _optionsForCurrentPlatform() {
+    final projectId = AppConfig.firebaseProjectId.trim();
+    final senderId = AppConfig.firebaseMessagingSenderId.trim();
+    if (projectId.isEmpty || senderId.isEmpty) return null;
+
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        if (AppConfig.firebaseAndroidApiKey.isEmpty ||
+            AppConfig.firebaseAndroidAppId.isEmpty) {
+          return null;
+        }
+        return FirebaseOptions(
+          apiKey: AppConfig.firebaseAndroidApiKey,
+          appId: AppConfig.firebaseAndroidAppId,
+          messagingSenderId: senderId,
+          projectId: projectId,
+        );
+      case TargetPlatform.iOS:
+        if (AppConfig.firebaseIosApiKey.isEmpty ||
+            AppConfig.firebaseIosAppId.isEmpty ||
+            AppConfig.firebaseIosBundleId.isEmpty) {
+          return null;
+        }
+        return FirebaseOptions(
+          apiKey: AppConfig.firebaseIosApiKey,
+          appId: AppConfig.firebaseIosAppId,
+          messagingSenderId: senderId,
+          projectId: projectId,
+          iosBundleId: AppConfig.firebaseIosBundleId,
+        );
+      default:
+        return null;
+    }
+  }
+
+  static Future<FirebasePushRegistration?> start({
+    required BackendApi api,
+    required VoidCallback onNotificationTap,
+  }) async {
+    if (kIsWeb) return null;
+    final platform = switch (defaultTargetPlatform) {
+      TargetPlatform.android => 'android',
+      TargetPlatform.iOS => 'ios',
+      _ => '',
+    };
+    if (platform.isEmpty) return null;
+
+    final options = _optionsForCurrentPlatform();
+    if (options == null) return null;
+
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(options: options);
+      } else {
+        Firebase.app();
+      }
+      final messaging = FirebaseMessaging.instance;
+      final settings = await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: true,
+      );
+      if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+          settings.authorizationStatus != AuthorizationStatus.provisional) {
+        return null;
+      }
+
+      await messaging.setForegroundNotificationPresentationOptions(
+        alert: false,
+        badge: false,
+        sound: false,
+      );
+      final registration = FirebasePushRegistration._(
+        api: api,
+        platform: platform,
+        messaging: messaging,
+        onNotificationTap: onNotificationTap,
+      );
+      registration._tokenSubscription =
+          messaging.onTokenRefresh.listen(registration._enqueueRegistration);
+      registration._openedSubscription =
+          FirebaseMessaging.onMessageOpenedApp.listen(registration._handleOpenedMessage);
+
+      try {
+        final initialMessage = await messaging.getInitialMessage();
+        if (initialMessage != null) {
+          registration._handleOpenedMessage(initialMessage);
+        }
+        final token = await messaging.getToken();
+        if (token != null && token.isNotEmpty) {
+          registration._enqueueRegistration(token);
+          await registration._registrationQueue;
+        }
+      } catch (_) {
+        // A later token refresh or next authenticated app start retries
+        // registration. A provider outage must not block account access.
+      }
+      return registration;
+    } catch (_) {
+      // Firebase is optional until the matching native app configuration and
+      // provider credentials have been provisioned.
+      return null;
+    }
+  }
+
+  void _handleOpenedMessage(RemoteMessage message) {
+    if (_disposed || message.data['route'] != '/notifications') return;
+    if ((message.data['event_id'] ?? '').toString().isEmpty) return;
+    _onNotificationTap();
+  }
+
+  void _enqueueRegistration(String token) {
+    if (_disposed || token.isEmpty) return;
+    _registrationQueue = _registrationQueue.then((_) async {
+      if (_disposed) return;
+      final response = await _api.registerPushDevice(
+        platform: _platform,
+        provider: 'fcm',
+        token: token,
+      );
+      if (_disposed) return;
+      final raw = response['data'];
+      final data = raw is Map ? Map<String, dynamic>.from(raw) : response;
+      final id = data['id'];
+      if (id is String && id.isNotEmpty) _deviceId = id;
+    }).catchError((_) {
+      // The next token refresh or authenticated app start retries. Never log
+      // the raw FCM token or include it in an exception message.
+    });
+  }
+
+  /// Revokes this app installation before account sign-out when possible.
+  /// The server remains authoritative; a failed revoke leaves the device ID
+  /// available so the caller can retry while its session is still valid.
+  Future<void> revokeCurrentDevice() async {
+    await _tokenSubscription?.cancel();
+    _tokenSubscription = null;
+    await _registrationQueue;
+    final id = _deviceId;
+    if (id == null) return;
+    await _api.revokePushDevice(id);
+    _deviceId = null;
+  }
+
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    await _tokenSubscription?.cancel();
+    await _openedSubscription?.cancel();
+    _tokenSubscription = null;
+    _openedSubscription = null;
+  }
+}
