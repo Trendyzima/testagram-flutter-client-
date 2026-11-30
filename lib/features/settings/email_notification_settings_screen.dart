@@ -341,6 +341,14 @@ class _EmailNotificationSettingsScreenState
                           : const Text('Save push preferences'),
                     ),
                   ),
+                  if (_pushPreferencesError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _pushPreferencesError!,
+                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      ),
+                    ),
                 ],
               ],
             ),
