@@ -120,15 +120,20 @@ abstract interface class WalletTransferAttemptStore {
 /// Stores the confirmed transfer intent before the network request. The key
 /// survives process death so a retry cannot accidentally create a second debit.
 class SecureWalletTransferAttemptStore implements WalletTransferAttemptStore {
-  SecureWalletTransferAttemptStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+  SecureWalletTransferAttemptStore({
+    FlutterSecureStorage? storage,
+    String key = storageKey,
+  })  : _storage = storage ?? const FlutterSecureStorage(),
+        _key = key;
 
   static const storageKey = 'testagram.wallet.transfer-attempt.v1';
+  static const creatorTipStorageKey = 'testagram.wallet.tip-attempt.v1';
   final FlutterSecureStorage _storage;
+  final String _key;
 
   @override
   Future<WalletTransferAttemptRecord?> read() async {
-    final raw = await _storage.read(key: storageKey);
+    final raw = await _storage.read(key: _key);
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);
@@ -145,8 +150,8 @@ class SecureWalletTransferAttemptStore implements WalletTransferAttemptStore {
 
   @override
   Future<void> save(WalletTransferAttemptRecord attempt) =>
-      _storage.write(key: storageKey, value: jsonEncode(attempt.toJson()));
+      _storage.write(key: _key, value: jsonEncode(attempt.toJson()));
 
   @override
-  Future<void> clear() => _storage.delete(key: storageKey);
+  Future<void> clear() => _storage.delete(key: _key);
 }

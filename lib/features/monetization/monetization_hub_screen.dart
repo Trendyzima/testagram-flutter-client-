@@ -2,12 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
 import '../wallet/wallet_screen.dart';
+import '../wallet/transfer_idempotency.dart';
 import 'creator_tip_screen.dart';
 
 class MonetizationHubScreen extends StatelessWidget {
-  const MonetizationHubScreen({super.key, required this.api});
+  const MonetizationHubScreen({
+    super.key,
+    required this.api,
+    this.creatorTipAttemptStore,
+  });
 
   final BackendApi api;
+  final WalletTransferAttemptStore? creatorTipAttemptStore;
 
   static const _features = <_MonetizationFeature>[
     _MonetizationFeature(
@@ -57,7 +63,7 @@ class MonetizationHubScreen extends StatelessWidget {
       subtitle: 'Send one-time KES tips to creators from your wallet',
       icon: Icons.card_giftcard_outlined,
       detail:
-          'Gifts and tips need recipient consent, idempotent transfers, fee disclosure, refund handling and ledger-backed receipts.',
+          'One-time KES wallet tips use recipient resolution, explicit confirmation and idempotent ledger transfers. Recipient opt-in, fee disclosure, refunds and live financial acceptance remain outstanding.',
     ),
   ];
 
@@ -73,7 +79,10 @@ class MonetizationHubScreen extends StatelessWidget {
     if (feature.title == 'Gifts and tips') {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => CreatorTipScreen(api: api),
+          builder: (_) => CreatorTipScreen(
+            api: api,
+            attemptStore: creatorTipAttemptStore,
+          ),
         ),
       );
       return;
