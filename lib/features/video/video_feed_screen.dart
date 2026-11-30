@@ -73,6 +73,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           final player = _player;
           if (player != null && player.value.isInitialized) {
             _resumePlayer();
+          } else if (_videos.isNotEmpty) {
+            _activate(_active);
           }
         }
       } else {
