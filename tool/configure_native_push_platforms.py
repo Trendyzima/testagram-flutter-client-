@@ -50,7 +50,7 @@ def configure_android(root: Path) -> None:
     if not manifest.is_file():
         raise FileNotFoundError("Generated Android app manifest was not found.")
     manifest_source = manifest.read_text(encoding="utf-8")
-    manifest_tag = re.search(r"<manifest\\b[^>]*>", manifest_source)
+    manifest_tag = re.search(r"<manifest\b[^>]*>", manifest_source)
     if manifest_tag is None:
         raise ValueError("Generated Android manifest root element was not found.")
     for permission in (
@@ -63,10 +63,10 @@ def configure_android(root: Path) -> None:
         if declaration not in manifest_source:
             manifest_source = manifest_source.replace(
                 manifest_tag.group(0),
-                manifest_tag.group(0) + "\\n    " + declaration,
+                manifest_tag.group(0) + "\n    " + declaration,
                 1,
             )
-            manifest_tag = re.search(r"<manifest\\b[^>]*>", manifest_source)
+            manifest_tag = re.search(r"<manifest\b[^>]*>", manifest_source)
     manifest.write_text(manifest_source, encoding="utf-8")
 
 
