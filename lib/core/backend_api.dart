@@ -1274,6 +1274,13 @@ class BackendApi {
     return callCapability('testagram.calls.join', input: {'call_id': callId.trim()});
   }
 
+  /// Renews the short-lived signaling ticket for an active call participant.
+  /// The Backend rechecks call membership and issues fresh TURN credentials.
+  Future<Map<String, dynamic>> getCallMediaToken(String callId) {
+    if (callId.trim().isEmpty) throw ArgumentError.value(callId, 'callId');
+    return callCapability('testagram.media.token', input: {'call_id': callId.trim()});
+  }
+
   Future<Map<String, dynamic>> endCallSession(String callId) {
     if (callId.trim().isEmpty) throw ArgumentError.value(callId, 'callId');
     return callCapability('testagram.calls.end', input: {'call_id': callId.trim()});

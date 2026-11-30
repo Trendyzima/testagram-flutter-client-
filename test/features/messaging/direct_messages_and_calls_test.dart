@@ -17,6 +17,18 @@ class _CommunicationApi extends BackendApi {
   int callListCalls = 0;
   int markReadCalls = 0;
   List<String> createdMembers = [];
+  String? lastCapability;
+  Map<String, dynamic> lastCapabilityInput = const {};
+
+  @override
+  Future<Map<String, dynamic>> callCapability(
+    String capability, {
+    Map<String, dynamic> input = const {},
+  }) async {
+    lastCapability = capability;
+    lastCapabilityInput = Map<String, dynamic>.from(input);
+    return {'data': {'call_id': 'call-1', 'ticket': 'fresh-ticket'}};
+  }
 
   @override
   Future<Map<String, dynamic>> listConversations({int limit = 50}) async {
@@ -135,6 +147,29 @@ class _PlaintextCommunicationApi extends _CommunicationApi {
 }
 
 void main() {
+  test('requests a renewed Backend call media ticket for the selected call', () async {
+    final api = _CommunicationApi();
+    await api.getCallMediaToken('call-123');
+    expect(api.lastCapability, 'testagram.media.token');
+    expect(api.lastCapabilityInput, {'call_id': 'call-123'});
+  });
+
+  test('recognizes only the canonical remote call-ended event envelope', () {
+    expect(isCallEndedRealtimeEvent({
+      'type': 'event',
+      'event_type': 'call.ended',
+      'payload': {'call_id': 'call-1'},
+    }), isTrue);
+    expect(isCallEndedRealtimeEvent({
+      'type': 'event',
+      'event_type': 'call.created',
+    }), isFalse);
+    expect(isCallEndedRealtimeEvent({
+      'type': 'presence',
+      'event_type': 'call.ended',
+    }), isFalse);
+  });
+
   testWidgets('direct messages page loads real conversation rows', (tester) async {
     final api = _CommunicationApi();
     await tester.pumpWidget(MaterialApp(home: DirectMessagesScreen(api: api)));
