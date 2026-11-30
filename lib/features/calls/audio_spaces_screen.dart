@@ -76,15 +76,11 @@ class _AudioSpacesScreenState extends State<AudioSpacesScreen> {
     try {
       var alreadyCommitted = false;
       try {
-        final status = _payload(
-          await widget.api.getWalletTransferStatus(attempt.idempotencyKey),
-        );
-        final statusAmount = normalizeKesAmount((status['amount'] ?? '').toString());
-        if (status['kind'] != 'superchat' || statusAmount != attempt.amount) {
-          throw const BackendApiException(
-            'The stored Super Chat key resolved to a different wallet operation. The intent has been retained for review.',
-          );
-        }
+        // The canonical status capability returns the transfer record when
+        // the sender-scoped idempotency key exists. Its current response does
+        // not promise kind/amount fields; the exact persisted payload is
+        // replayed only when Backend explicitly returns TRANSFER_NOT_FOUND.
+        await widget.api.getWalletTransferStatus(attempt.idempotencyKey);
         alreadyCommitted = true;
       } on BackendApiException catch (error) {
         if (error.code != 'TRANSFER_NOT_FOUND') rethrow;
