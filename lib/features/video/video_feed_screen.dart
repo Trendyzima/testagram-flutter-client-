@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/backend_api.dart';
 import 'creator_video_screen.dart';
+import 'creator_video_channel_screen.dart';
 
 class VideoFeedScreen extends StatefulWidget {
   const VideoFeedScreen({super.key, required this.api, required this.videoApiBaseUri, this.isActive = true});
@@ -376,6 +377,20 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       ),
                       if ((video['channel_id'] ?? '').toString().isNotEmpty) ...[
                         const SizedBox(height: 10),
+                        TextButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => CreatorVideoChannelScreen(
+                                api: widget.api,
+                                channelId: (video['channel_id'] ?? '').toString(),
+                              ),
+                            ),
+                          ),
+                          style: TextButton.styleFrom(foregroundColor: Colors.white),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                          label: const Text('View channel'),
+                        ),
+                        const SizedBox(height: 4),
                         OutlinedButton.icon(
                           onPressed: _busyChannels.contains((video['channel_id'] ?? '').toString())
                               ? null
