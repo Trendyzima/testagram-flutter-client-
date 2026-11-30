@@ -165,6 +165,9 @@ void main() {
         if (request.method == 'PUT' &&
             request.url.path == '/api/me/notification-preferences') {
           pushWrites++;
+          if (pushWrites == 1) {
+            return http.Response('temporarily unavailable', 503);
+          }
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           return http.Response(jsonEncode({
             'ok': true,
@@ -208,6 +211,18 @@ void main() {
     await tester.tap(find.text('Save push preferences'));
     await tester.pumpAndSettle();
     expect(pushWrites, 1);
+    expect(
+      find.textContaining('Push notification preferences could not be saved'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Save push preferences'));
+    await tester.pumpAndSettle();
+    expect(pushWrites, 2);
+    expect(
+      find.textContaining('Push notification preferences could not be saved'),
+      findsNothing,
+    );
   });
 
 }
