@@ -439,12 +439,12 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
           const SizedBox(height: 12),
           Center(child: Text(_transportState)),
           if (_activeCall != null)
-            Card(
+            const Card(
               child: ListTile(
-                leading: const Icon(Icons.shield_outlined),
-                title: const Text('Transport security'),
-                subtitle: const Text('DTLS-SRTP in transit · Not end-to-end encrypted'),
-                trailing: const Icon(Icons.info_outline),
+                leading: Icon(Icons.shield_outlined),
+                title: Text('Transport security'),
+                subtitle: Text('DTLS-SRTP in transit · Not end-to-end encrypted'),
+                trailing: Icon(Icons.info_outline),
               ),
             ),
           if (_error != null) ...[
