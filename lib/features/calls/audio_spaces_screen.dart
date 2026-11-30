@@ -1,10 +1,15 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
+import '../../core/money/kes_amount.dart';
+import '../wallet/transfer_idempotency.dart';
 
 class AudioSpacesScreen extends StatefulWidget {
-  const AudioSpacesScreen({super.key, required this.api});
+  const AudioSpacesScreen({super.key, required this.api, this.superchatAttemptStore});
   final BackendApi api;
+  final WalletTransferAttemptStore? superchatAttemptStore;
 
   @override
   State<AudioSpacesScreen> createState() => _AudioSpacesScreenState();
@@ -14,12 +19,104 @@ class _AudioSpacesScreenState extends State<AudioSpacesScreen> {
   List<Map<String, dynamic>> _spaces = [];
   bool _loading = true;
   bool _creating = false;
-  final Map<String, String> _pendingSuperchatKeys = {};
+  bool _restoringSuperchatAttempt = true;
+  bool _superchatStoreUnavailable = false;
+  bool _sendingSuperchat = false;
+  WalletTransferAttemptRecord? _pendingSuperchatAttempt;
+  late final WalletTransferAttemptStore _superchatAttemptStore =
+      widget.superchatAttemptStore ??
+      SecureWalletTransferAttemptStore(key: 'testagram.wallet.superchat-attempt.v1');
+  String? _superchatRecoveryError;
   String? _error;
 
   Map<String, dynamic> _payload(Map<String, dynamic> response) {
     final data = response['data'];
     return data is Map ? Map<String, dynamic>.from(data) : response;
+  }
+
+  Future<void> _restoreSuperchatAttempt() async {
+    try {
+      final attempt = await _superchatAttemptStore.read();
+      if (!mounted) return;
+      setState(() {
+        _pendingSuperchatAttempt = attempt;
+        _restoringSuperchatAttempt = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _superchatStoreUnavailable = true;
+        _restoringSuperchatAttempt = false;
+        _superchatRecoveryError =
+            'A previous Super Chat could not be read safely. New Super Chats are blocked until recovery storage is available. $error';
+      });
+    }
+  }
+
+  String _newSuperchatIdempotencyKey() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+
+  bool _isDefinitiveSuperchatRejection(Object error) =>
+      error is BackendApiException &&
+      const {
+        'INVALID_SUPERCHAT',
+        'SPACE_NOT_AVAILABLE',
+        'SUPERCHAT_PAYMENT_FAILED',
+      }.contains(error.code);
+
+  Future<void> _resumePendingSuperchat() async {
+    final attempt = _pendingSuperchatAttempt;
+    if (attempt == null || _sendingSuperchat || _superchatStoreUnavailable) return;
+    setState(() {
+      _sendingSuperchat = true;
+      _superchatRecoveryError = null;
+    });
+    try {
+      var alreadyCommitted = false;
+      try {
+        final status = _payload(
+          await widget.api.getWalletTransferStatus(attempt.idempotencyKey),
+        );
+        final statusAmount = normalizeKesAmount((status['amount'] ?? '').toString());
+        if (status['kind'] != 'superchat' || statusAmount != attempt.amount) {
+          throw const BackendApiException(
+            'The stored Super Chat key resolved to a different wallet operation. The intent has been retained for review.',
+          );
+        }
+        alreadyCommitted = true;
+      } on BackendApiException catch (error) {
+        if (error.code != 'TRANSFER_NOT_FOUND') rethrow;
+      }
+      if (!alreadyCommitted) {
+        await widget.api.sendAudioSpaceSuperchat(
+          spaceId: attempt.recipientId,
+          message: attempt.note,
+          amount: attempt.amount,
+          idempotencyKey: attempt.idempotencyKey,
+        );
+      }
+      await _superchatAttemptStore.clear();
+      if (!mounted) return;
+      setState(() => _pendingSuperchatAttempt = null);
+      _toast('Your Super Chat was confirmed.');
+    } catch (error) {
+      if (_isDefinitiveSuperchatRejection(error)) {
+        try {
+          await _superchatAttemptStore.clear();
+          if (mounted) setState(() => _pendingSuperchatAttempt = null);
+        } catch (_) {
+          if (mounted) setState(() => _superchatStoreUnavailable = true);
+        }
+      }
+      if (mounted) {
+        setState(() => _superchatRecoveryError =
+            'The Super Chat is still unresolved. Its original idempotency key has been retained. $error');
+      }
+    } finally {
+      if (mounted) setState(() => _sendingSuperchat = false);
+    }
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -154,11 +251,13 @@ class _AudioSpacesScreenState extends State<AudioSpacesScreen> {
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                   await _editSpace(id, (details['title'] ?? '').toString(), (details['description'] ?? '').toString());
                 }, child: const Text('Edit details')),
-              if (joined && !isHost)
+              if (joined && !isHost && !_restoringSuperchatAttempt && !_superchatStoreUnavailable && _pendingSuperchatAttempt == null)
                 OutlinedButton(onPressed: () async {
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                   await _sendSuperchat(id);
                 }, child: const Text('Super Chat')),
+              if (joined && !isHost && _pendingSuperchatAttempt != null)
+                const Text('A previous Super Chat must be reconciled before another payment can be sent.'),
               if (isHost)
                 FilledButton.tonal(onPressed: () async {
                   try {
@@ -217,6 +316,11 @@ class _AudioSpacesScreenState extends State<AudioSpacesScreen> {
   }
 
   Future<void> _sendSuperchat(String spaceId) async {
+    if (_restoringSuperchatAttempt || _superchatStoreUnavailable ||
+        _pendingSuperchatAttempt != null || _sendingSuperchat) {
+      _toast('Resolve the previous Super Chat before sending another one.');
+      return;
+    }
     final amount = TextEditingController(text: '100');
     final message = TextEditingController();
     final input = await showDialog<Map<String, String>>(
@@ -224,55 +328,125 @@ class _AudioSpacesScreenState extends State<AudioSpacesScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Send a Super Chat'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Amount in your wallet currency')),
-          TextField(controller: message, maxLength: 280, maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Message')),
+          TextField(
+            controller: amount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Amount in KES'),
+          ),
+          TextField(
+            controller: message,
+            maxLength: 280,
+            maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Message'),
+          ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, {
-            'amount': amount.text.trim(), 'message': message.text.trim(),
-          }), child: const Text('Continue')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, {
+              'amount': amount.text.trim(),
+              'message': message.text.trim(),
+            }),
+            child: const Text('Continue'),
+          ),
         ],
       ),
     );
     amount.dispose();
     message.dispose();
     if (input == null || !mounted) return;
-    final value = double.tryParse(input['amount'] ?? '');
-    if (value == null || value <= 0 || (input['message'] ?? '').isEmpty) {
-      if (mounted) _toast('Enter a positive amount and a message.');
+    final normalizedAmount = normalizeKesAmount(input['amount'] ?? '');
+    final note = (input['message'] ?? '').trim();
+    if (normalizedAmount == null || note.isEmpty || note.length > 280) {
+      _toast('Enter a valid KES amount from 0.01 to 10,000.00 and a message.');
       return;
     }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Confirm Super Chat'),
-        content: Text('Send ${input['amount'] ?? ''} from your wallet with this message?'),
+        content: Text('Send KES $normalizedAmount from your wallet with this message?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Send')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Send'),
+          ),
         ],
       ),
     );
     if (!mounted || confirmed != true) return;
+    setState(() {
+      _sendingSuperchat = true;
+      _superchatRecoveryError = null;
+    });
     try {
-      final fingerprint = [spaceId, input['amount'] ?? '', input['message'] ?? ''].join('|');
-      final key = _pendingSuperchatKeys.putIfAbsent(
-        fingerprint,
-        () => 'space-$spaceId-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+      final fingerprint = walletTransferFingerprint(
+        recipientId: spaceId,
+        amount: normalizedAmount,
+        currency: 'KES',
+        note: note,
       );
+      final existing = await _superchatAttemptStore.read();
+      if (existing != null && existing.fingerprint != fingerprint) {
+        throw const BackendApiException(
+          'An earlier Super Chat has an unknown result. Reconcile that exact payment before starting another.',
+        );
+      }
+      final attempt = existing ??
+          WalletTransferAttemptRecord(
+            fingerprint: fingerprint,
+            idempotencyKey: _newSuperchatIdempotencyKey(),
+            recipientId: spaceId,
+            recipientUsername: 'Audio Space',
+            amount: normalizedAmount,
+            currency: 'KES',
+            note: note,
+          );
+      if (existing == null) {
+        // Persist the exact KES amount, message, space and idempotency key
+        // before the wallet transaction can be submitted.
+        await _superchatAttemptStore.save(attempt);
+      }
+      if (mounted) setState(() => _pendingSuperchatAttempt = attempt);
       await widget.api.sendAudioSpaceSuperchat(
-        spaceId: spaceId,
-        message: input['message'] ?? '',
-        amount: input['amount'] ?? '',
-        idempotencyKey: key,
+        spaceId: attempt.recipientId,
+        message: attempt.note,
+        amount: attempt.amount,
+        idempotencyKey: attempt.idempotencyKey,
       );
-      _pendingSuperchatKeys.remove(fingerprint);
-      if (mounted) _toast('Super Chat sent.');
+      await _superchatAttemptStore.clear();
+      if (mounted) {
+        setState(() => _pendingSuperchatAttempt = null);
+        _toast('Super Chat sent.');
+      }
     } catch (error) {
-      if (mounted) _toast(error.toString());
+      if (_isDefinitiveSuperchatRejection(error)) {
+        try {
+          await _superchatAttemptStore.clear();
+          if (mounted) setState(() => _pendingSuperchatAttempt = null);
+        } catch (_) {
+          if (mounted) setState(() => _superchatStoreUnavailable = true);
+        }
+      } else if (_pendingSuperchatAttempt == null) {
+        // A storage failure occurs before the request and therefore before
+        // any debit; block further attempts until secure storage recovers.
+        if (mounted) setState(() => _superchatStoreUnavailable = true);
+      }
+      if (mounted) {
+        setState(() => _superchatRecoveryError =
+            _pendingSuperchatAttempt == null
+                ? 'The Super Chat was not sent because its recovery intent could not be saved. $error'
+                : 'The Super Chat result is unresolved. Keep the original attempt and reconcile it before retrying. $error');
+      }
+    } finally {
+      if (mounted) setState(() => _sendingSuperchat = false);
     }
   }
 
@@ -345,6 +519,7 @@ class _AudioSpacesScreenState extends State<AudioSpacesScreen> {
   void initState() {
     super.initState();
     _load();
+    _restoreSuperchatAttempt();
   }
 
   @override
@@ -367,6 +542,40 @@ class _AudioSpacesScreenState extends State<AudioSpacesScreen> {
       ],
     ),
     body: Column(children: [
+      if (_restoringSuperchatAttempt)
+        const LinearProgressIndicator(),
+      if (_superchatStoreUnavailable || _pendingSuperchatAttempt != null)
+        Card(
+          margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _superchatStoreUnavailable
+                      ? 'Super Chat recovery storage unavailable'
+                      : 'Unfinished Super Chat needs reconciliation',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _superchatRecoveryError ??
+                      'KES ${_pendingSuperchatAttempt?.amount ?? ''} · ${_pendingSuperchatAttempt?.note ?? ''}. Testagram will check the original wallet transfer before retrying it.',
+                ),
+                if (_pendingSuperchatAttempt != null) ...[
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: _sendingSuperchat ? null : _resumePendingSuperchat,
+                    child: Text(_sendingSuperchat
+                        ? 'Reconciling…'
+                        : 'Check or safely retry Super Chat'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       Material(
         color: Theme.of(context).colorScheme.secondaryContainer,
         child: const Padding(
