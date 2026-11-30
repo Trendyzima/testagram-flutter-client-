@@ -1214,6 +1214,29 @@ void main() {
       api.close();
     });
 
+    test('unsubscribes from creator channels through the authenticated Backend route', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'native-access-token',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'subscribed': false}), 200);
+        }),
+      );
+
+      final result = await api.unsubscribeFromCreatorVideoChannel(
+        '00000000-0000-4000-8000-000000000001',
+      );
+      expect(result['subscribed'], isFalse);
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'DELETE');
+      expect(requests.single.url.path,
+          '/api/video/channels/00000000-0000-4000-8000-000000000001/subscribe');
+      expect(requests.single.headers['authorization'], 'Bearer native-access-token');
+      api.close();
+    });
+
     test('rejects malformed creator channel IDs before issuing a request', () async {
       var requestCount = 0;
       final api = BackendApi(
