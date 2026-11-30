@@ -1,0 +1,92 @@
+import plistlib
+import tempfile
+import unittest
+from pathlib import Path
+
+from configure_native_push_platforms import configure
+
+
+class NativePushPlatformConfigurationTests(unittest.TestCase):
+    def _fixture(self, root: Path) -> None:
+        android = root / "android" / "app"
+        android.mkdir(parents=True)
+        (android / "build.gradle.kts").write_text(
+            "android {\n    defaultConfig {\n        minSdk = flutter.minSdkVersion\n    }\n}\n",
+            encoding="utf-8",
+        )
+
+        runner = root / "ios" / "Runner"
+        runner.mkdir(parents=True)
+        project = root / "ios" / "Runner.xcodeproj"
+        project.mkdir(parents=True)
+        (project / "project.pbxproj").write_text(
+            """
+A00000000000000000000001 /* Debug */ = {
+  isa = XCBuildConfiguration;
+  buildSettings = {
+    IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+    PRODUCT_BUNDLE_IDENTIFIER = com.testagram.app;
+  };
+  name = Debug;
+};
+A00000000000000000000002 /* Release */ = {
+  isa = XCBuildConfiguration;
+  buildSettings = {
+    IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+    PRODUCT_BUNDLE_IDENTIFIER = com.testagram.app;
+  };
+  name = Release;
+};
+A00000000000000000000003 /* Profile */ = {
+  isa = XCBuildConfiguration;
+  buildSettings = {
+    IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+    PRODUCT_BUNDLE_IDENTIFIER = com.testagram.app;
+  };
+  name = Profile;
+};
+""",
+            encoding="utf-8",
+        )
+        with (runner / "Info.plist").open("wb") as stream:
+            plistlib.dump({"CFBundleIdentifier": "com.testagram.app"}, stream)
+
+    def test_configures_android_and_platform_specific_ios_entitlements(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._fixture(root)
+            configure(root)
+
+            gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+            self.assertIn("minSdk = 24", gradle)
+
+            project = (root / "ios/Runner.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+            self.assertEqual(project.count("IPHONEOS_DEPLOYMENT_TARGET = 15.0;"), 3)
+            self.assertIn("CODE_SIGN_ENTITLEMENTS = Runner/RunnerDebug.entitlements;", project)
+            self.assertIn("CODE_SIGN_ENTITLEMENTS = Runner/RunnerRelease.entitlements;", project)
+            self.assertIn("CODE_SIGN_ENTITLEMENTS = Runner/RunnerProfile.entitlements;", project)
+
+            for name, expected in (
+                ("RunnerDebug.entitlements", "development"),
+                ("RunnerRelease.entitlements", "production"),
+                ("RunnerProfile.entitlements", "development"),
+            ):
+                with (root / "ios/Runner" / name).open("rb") as stream:
+                    self.assertEqual(plistlib.load(stream)["aps-environment"], expected)
+
+            with (root / "ios/Runner/Info.plist").open("rb") as stream:
+                self.assertIn("remote-notification", plistlib.load(stream)["UIBackgroundModes"])
+
+    def test_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._fixture(root)
+            configure(root)
+            first = (root / "ios/Runner.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+            configure(root)
+            second = (root / "ios/Runner.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+            self.assertEqual(first, second)
+
+
+if __name__ == "__main__":
+    unittest.main()
