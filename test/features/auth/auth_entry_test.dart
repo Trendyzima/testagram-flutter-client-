@@ -39,6 +39,16 @@ void main() {
       expect(entry.hasCompleteCallback, isTrue);
     });
 
+    test('recognizes the production www verification link opened from Gmail', () {
+      final entry = AuthEntry.fromUri(Uri.parse(
+        'https://www.testagram.site/verify-email?token=gmail-link-token',
+      ));
+      expect(entry.mode, AuthEntryMode.verifyEmail);
+      expect(entry.isNativeVerification, isTrue);
+      expect(entry.token, 'gmail-link-token');
+      expect(entry.hasCompleteCallback, isTrue);
+    });
+
     test('accepts a path-only native route supplied by the mobile platform', () {
       final entry = AuthEntry.fromUri(
         Uri.parse('/verify-email?token=mobile-one-time-token'),
