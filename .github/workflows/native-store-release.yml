@@ -249,7 +249,6 @@ jobs:
           identity="$(security find-identity -v -p codesigning "$keychain" | grep -c 'Apple Distribution:')"
           [[ "$identity" -ge 1 ]] || { echo "::error::No Apple Distribution signing identity was imported."; exit 1; }
           echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
-          echo "keychain_password=$keychain_password" >> "$GITHUB_OUTPUT"
       - name: Configure manual App Store signing and export
         run: python3 tool/configure_ios_signing.py --team-id "$IOS_TEAM_ID" --bundle-id "$IOS_BUNDLE_ID" --profile-name "${{ steps.signing.outputs.profile_name }}"
       - name: Build and verify signed App Store IPA
