@@ -64,8 +64,7 @@ jobs:
           set -euo pipefail
           [[ "$BUILD_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || { echo "::error::Invalid build_name."; exit 1; }
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build_number must be a positive integer."; exit 1; }
-          [[ "$IOS_BUNDLE_ID" == "$FIREBASE_IOS_BUNDLE_ID" ]] || { echo "::error::iOS Firebase bundle ID must match the signed app bundle ID."; exit 1; }
-          required=(ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD IOS_CERTIFICATE_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROFILE_BASE64 IOS_TEAM_ID FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID FIREBASE_IOS_API_KEY FIREBASE_IOS_APP_ID)
+          required=(ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID)
           missing=()
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || missing+=("$name")
@@ -75,7 +74,6 @@ jobs:
             exit 1
           fi
           [[ "$TESTAGRAM_API_URL" == "https://api.testagram.site" ]]
-          [[ "$IOS_BUNDLE_ID" == "com.testagram.app" ]] || { echo "::error::Generated Flutter project identity is com.testagram.app; review the bundle-ID migration before changing it."; exit 1; }
           if [[ -n "${TESTAGRAM_IDENTITY_REGISTRATION_UI_ENABLED:-}" ]]; then
             echo "::error::Retired identity-enrollment build override is forbidden."
             exit 1
@@ -184,6 +182,21 @@ jobs:
       FIREBASE_API_KEY: ${{ vars.TESTAGRAM_FIREBASE_IOS_API_KEY }}
       FIREBASE_APP_ID: ${{ vars.TESTAGRAM_FIREBASE_IOS_APP_ID }}
     steps:
+      - name: Validate iOS-only signing and Firebase configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(IOS_TEAM_ID FIREBASE_IOS_API_KEY FIREBASE_IOS_APP_ID)
+          missing=()
+          for name in "${required[@]}"; do
+            [[ -n "${!name:-}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "Missing iOS release configuration: ${missing[*]}"
+            exit 1
+          fi
+          [[ "$IOS_BUNDLE_ID" == "$FIREBASE_IOS_BUNDLE_ID" ]] || { echo "iOS Firebase bundle ID must match the signed app bundle ID."; exit 1; }
+          [[ "$IOS_BUNDLE_ID" == "com.testagram.app" ]] || { echo "Generated Flutter project identity is com.testagram.app; review the bundle-ID migration before changing it."; exit 1; }
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
