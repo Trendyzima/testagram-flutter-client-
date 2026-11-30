@@ -1527,6 +1527,17 @@ class BackendApi {
         .toList();
   }
 
+  Future<Map<String, dynamic>> subscribeToCreatorVideoChannel(String channelId) {
+    final id = channelId.trim();
+    if (!_isCanonicalAccountId(id)) {
+      throw ArgumentError.value(channelId, 'channelId', 'A valid Testagram channel UUID is required.');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/video/channels/$id/subscribe'),
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getCreatorVideos() async {
     final result = await _request('GET', baseUri.resolve('/api/video/uploads'));
     final raw = result['items'];
