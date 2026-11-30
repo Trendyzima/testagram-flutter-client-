@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import 'app_config.dart';
 import 'backend_api.dart';
@@ -10,7 +11,7 @@ import 'backend_api.dart';
 /// Registers the native FCM token only after the user has an authenticated
 /// Backend API session. The Backend stores the token encrypted and returns
 /// only an opaque device ID; provider credentials never enter the client.
-class FirebasePushRegistration with WidgetsBindingObserver {
+class FirebasePushRegistration extends WidgetsBindingObserver {
   FirebasePushRegistration._({
     required this._api,
     required this._platform,
