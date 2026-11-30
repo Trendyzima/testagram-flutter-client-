@@ -195,6 +195,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         } else {
           _subscribedChannels.add(channelId);
         }
+        for (final item in _videos) {
+          if ((item['channel_id'] ?? '').toString() != channelId) continue;
+          final count = (item['subscriber_count'] as num?)?.toInt() ?? 0;
+          item['subscriber_count'] = max(0, count + (wasSubscribed ? -1 : 1));
+        }
       });
       _toast(wasSubscribed ? 'Unsubscribed from creator channel.' : 'Subscribed to creator channel.');
     } catch (error) {
