@@ -79,6 +79,7 @@ class _AuthGateState extends State<AuthGate> {
   String? _restoreError;
   BackendApi? _api;
   FirebasePushRegistration? _pushRegistration;
+  Future<void>? _pushRegistrationStart;
   bool _consentPromptChecked = false;
 
   @override
@@ -144,7 +145,20 @@ class _AuthGateState extends State<AuthGate> {
     });
   }
 
-  Future<void> _startPushRegistration() async {
+  Future<void> _startPushRegistration() {
+    final existing = _pushRegistrationStart;
+    if (existing != null) return existing;
+    late final Future<void> operation;
+    operation = _startPushRegistrationOnce().whenComplete(() {
+      if (identical(_pushRegistrationStart, operation)) {
+        _pushRegistrationStart = null;
+      }
+    });
+    _pushRegistrationStart = operation;
+    return operation;
+  }
+
+  Future<void> _startPushRegistrationOnce() async {
     final api = _api;
     if (!mounted || !_signedIn || api == null) return;
     final registration = await FirebasePushRegistration.start(
@@ -152,7 +166,17 @@ class _AuthGateState extends State<AuthGate> {
       onNotificationTap: _openNotificationsFromPush,
     );
     if (!mounted || !_signedIn || !identical(_api, api)) {
-      await registration?.dispose();
+      // Sign-out may race Firebase initialization. If token registration
+      // completed after the auth state changed, revoke it before disposal.
+      if (registration != null) {
+        try {
+          await registration.revokeCurrentDevice();
+        } catch (_) {
+          // Generic push payloads expose no private content; retry on next
+          // authenticated startup if the Backend was temporarily unavailable.
+        }
+        await registration.dispose();
+      }
       return;
     }
     final previous = _pushRegistration;
@@ -223,6 +247,10 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _signOut() async {
+    // Wait for a token registration already in flight so a successful
+    // registration cannot race past the sign-out revocation step.
+    final registrationStart = _pushRegistrationStart;
+    if (registrationStart != null) await registrationStart;
     final pushRegistration = _pushRegistration;
     if (pushRegistration != null) {
       try {
