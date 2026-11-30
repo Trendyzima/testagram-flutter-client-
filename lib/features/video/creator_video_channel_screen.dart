@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
+import 'video_feed_screen.dart';
 
 class CreatorVideoChannelScreen extends StatefulWidget {
   const CreatorVideoChannelScreen({
@@ -136,17 +137,31 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
                               child: Center(child: Text('This channel has no public videos yet.')),
                             )
                           else
-                            ..._videos.map((video) => Card(
-                                  child: ListTile(
-                                    leading: const CircleAvatar(
-                                      child: Icon(Icons.play_arrow_rounded),
-                                    ),
-                                    title: Text(video['title']?.toString() ?? 'Untitled video'),
-                                    subtitle: Text(
-                                      '${_duration(video['duration_ms'])}  •  ${_count(video['views'])} views  •  ${_count(video['likes'])} likes',
+                            ..._videos.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final video = entry.value;
+                              return Card(
+                                child: ListTile(
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => VideoFeedScreen(
+                                        api: widget.api,
+                                        videoApiBaseUri: null,
+                                        initialVideos: _videos,
+                                        initialIndex: index,
+                                      ),
                                     ),
                                   ),
-                                )),
+                                  leading: const CircleAvatar(
+                                    child: Icon(Icons.play_arrow_rounded),
+                                  ),
+                                  title: Text(video['title']?.toString() ?? 'Untitled video'),
+                                  subtitle: Text(
+                                    '${_duration(video['duration_ms'])}  •  ${_count(video['views'])} views  •  ${_count(video['likes'])} likes',
+                                  ),
+                                ),
+                              );
+                            }),
                         ],
                       ),
                     ),
