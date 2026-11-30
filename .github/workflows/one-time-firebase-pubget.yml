@@ -4,6 +4,7 @@ on:
     branches:
       - feat/firebase-push-registration-20261130
 permissions:
+  # Temporary branch-only dependency lock updater; removed after this run.
   contents: write
 jobs:
   resolve:
