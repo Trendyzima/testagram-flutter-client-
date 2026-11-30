@@ -72,6 +72,11 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
         title: Text(channel?['name']?.toString() ?? 'Creator channel'),
         actions: [
           IconButton(
+            tooltip: 'Copy channel link',
+            onPressed: _copyChannelLink,
+            icon: const Icon(Icons.share_rounded),
+          ),
+          IconButton(
             tooltip: 'Refresh channel',
             onPressed: _loading ? null : _load,
             icon: const Icon(Icons.refresh_rounded),
