@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from configure_native_push_platforms import configure
+from tool.configure_native_push_platforms import configure
 
 
 class NativePushPlatformConfigurationTests(unittest.TestCase):
