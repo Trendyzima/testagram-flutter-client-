@@ -17,6 +17,23 @@ BackendApi _api(http.Client client) => BackendApi(
 );
 
 void main() {
+
+  test('Audio Space Super Chat enforces the Backend UTF-8 message byte limit', () {
+    final api = _api(MockClient((request) async {
+      fail('Invalid UTF-8 message must be rejected before any Backend request');
+    }));
+    expect(
+      () => api.sendAudioSpaceSuperchat(
+        spaceId: '22222222-2222-4222-8222-222222222222',
+        message: List.filled(71, '😀').join(),
+        amount: '100.00',
+        idempotencyKey: '0123456789abcdef',
+      ),
+      throwsArgumentError,
+    );
+    api.close();
+  });
+
   testWidgets('inbox lists conversations without exposing ciphertext previews', (tester) async {
     final api = _api(MockClient((request) async {
       final body = jsonDecode(request.body) as Map<String, dynamic>;

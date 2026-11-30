@@ -1358,7 +1358,7 @@ class BackendApi {
     required String amount,
     required String idempotencyKey,
   }) {
-    if (message.trim().isEmpty || message.trim().length > 280 ||
+    if (message.trim().isEmpty || utf8.encode(message.trim()).length > 280 ||
         amount.trim().isEmpty || idempotencyKey.trim().length < 8 ||
         idempotencyKey.trim().length > 128) {
       throw ArgumentError('Audio Space Super Chat details are invalid');
