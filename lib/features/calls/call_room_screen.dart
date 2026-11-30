@@ -243,6 +243,19 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
       if (decoded is! Map) return;
       final message = Map<String, dynamic>.from(decoded);
       switch (message['type']) {
+        case 'event':
+          if (message['event_type'] == 'call.ended') {
+            await _cleanupTransport();
+            if (mounted) {
+              setState(() {
+                _connected = false;
+                _connecting = false;
+                _transportState = 'Call ended';
+                _activeCall = {...?_activeCall, 'status': 'ended'};
+              });
+            }
+          }
+          break;
         case 'presence':
           final count = (message['participant_count'] as num?)?.toInt() ?? 0;
           if (_isCaller && count >= 2 && !_offerSent) await _createOffer();
