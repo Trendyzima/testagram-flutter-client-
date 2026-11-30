@@ -17,14 +17,17 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
     required this._platform,
     required this._messaging,
     required this._onNotificationTap,
+    required this._onForegroundMessage,
   });
 
   final BackendApi _api;
   final String _platform;
   final FirebaseMessaging _messaging;
   final VoidCallback _onNotificationTap;
+  final VoidCallback _onForegroundMessage;
   StreamSubscription<String>? _tokenSubscription;
   StreamSubscription<RemoteMessage>? _openedSubscription;
+  StreamSubscription<RemoteMessage>? _foregroundSubscription;
   Future<void> _registrationQueue = Future<void>.value();
   String? _deviceId;
   bool _disposed = false;
@@ -67,6 +70,7 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
   static Future<FirebasePushRegistration?> start({
     required BackendApi api,
     required VoidCallback onNotificationTap,
+    required VoidCallback onForegroundMessage,
   }) async {
     if (kIsWeb) return null;
     final platform = switch (defaultTargetPlatform) {
@@ -90,7 +94,7 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
         alert: true,
         badge: true,
         sound: true,
-        provisional: true,
+        provisional: false,
       );
       if (settings.authorizationStatus != AuthorizationStatus.authorized &&
           settings.authorizationStatus != AuthorizationStatus.provisional) {
@@ -107,6 +111,7 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
         platform: platform,
         messaging: messaging,
         onNotificationTap: onNotificationTap,
+        onForegroundMessage: onForegroundMessage,
       );
       WidgetsBinding.instance.addObserver(registration);
       // Firebase Messaging 17 still exposes the FCM registration token API,
@@ -119,6 +124,9 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
       );
       registration._openedSubscription =
           FirebaseMessaging.onMessageOpenedApp.listen(registration._handleOpenedMessage);
+      registration._foregroundSubscription = FirebaseMessaging.onMessage.listen((_) {
+        if (!registration._disposed) registration._onForegroundMessage();
+      });
 
       try {
         final initialMessage = await messaging.getInitialMessage();
@@ -211,7 +219,9 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     await _tokenSubscription?.cancel();
     await _openedSubscription?.cancel();
+    await _foregroundSubscription?.cancel();
     _tokenSubscription = null;
     _openedSubscription = null;
+    _foregroundSubscription = null;
   }
 }
