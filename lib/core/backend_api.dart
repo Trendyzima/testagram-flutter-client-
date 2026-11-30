@@ -1538,6 +1538,17 @@ class BackendApi {
     );
   }
 
+  Future<Map<String, dynamic>> unsubscribeFromCreatorVideoChannel(String channelId) {
+    final id = channelId.trim();
+    if (!_isCanonicalAccountId(id)) {
+      throw ArgumentError.value(channelId, 'channelId', 'A valid Testagram channel UUID is required.');
+    }
+    return _request(
+      'DELETE',
+      baseUri.resolve('/api/video/channels/$id/subscribe'),
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getCreatorVideos() async {
     final result = await _request('GET', baseUri.resolve('/api/video/uploads'));
     final raw = result['items'];
