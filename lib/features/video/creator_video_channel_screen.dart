@@ -20,6 +20,8 @@ class CreatorVideoChannelScreen extends StatefulWidget {
 class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
   Map<String, dynamic>? _channel;
   bool _loading = true;
+  bool _subscribed = false;
+  bool _subscriptionBusy = false;
   String? _error;
 
   @override
@@ -37,11 +39,46 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
       final channel = await widget.api.getPublicVideoChannel(widget.channelId);
       if (!mounted) return;
       setState(() => _channel = channel);
+      try {
+        final subscriptions = await widget.api.getCreatorVideoChannelSubscriptions();
+        if (mounted) setState(() => _subscribed = subscriptions.contains(widget.channelId));
+      } catch (_) {
+        // Public channel detail remains available to signed-out viewers.
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _toggleSubscription() async {
+    if (_subscriptionBusy || _channel == null) return;
+    final wasSubscribed = _subscribed;
+    setState(() => _subscriptionBusy = true);
+    try {
+      if (wasSubscribed) {
+        await widget.api.unsubscribeFromCreatorVideoChannel(widget.channelId);
+      } else {
+        await widget.api.subscribeToCreatorVideoChannel(widget.channelId);
+      }
+      if (!mounted) return;
+      setState(() {
+        _subscribed = !wasSubscribed;
+        final current = (_channel?['subscriber_count'] as num?)?.toInt() ?? 0;
+        final next = current + (wasSubscribed ? -1 : 1);
+        _channel?['subscriber_count'] = next < 0 ? 0 : next;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(wasSubscribed ? 'Unsubscribed from channel.' : 'Subscribed to channel.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _subscriptionBusy = false);
     }
   }
 
@@ -122,6 +159,14 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
                                         label: 'Videos',
                                       ),
                                     ],
+                                  ),
+                                  const SizedBox(height: 14),
+                                  FilledButton.icon(
+                                    onPressed: _subscriptionBusy ? null : _toggleSubscription,
+                                    icon: Icon(_subscribed ? Icons.check_rounded : Icons.add_rounded),
+                                    label: Text(_subscriptionBusy
+                                        ? 'Please wait'
+                                        : _subscribed ? 'Subscribed' : 'Subscribe'),
                                   ),
                                 ],
                               ),
