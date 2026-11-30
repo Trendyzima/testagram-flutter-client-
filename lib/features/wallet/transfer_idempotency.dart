@@ -122,9 +122,8 @@ abstract interface class WalletTransferAttemptStore {
 class SecureWalletTransferAttemptStore implements WalletTransferAttemptStore {
   SecureWalletTransferAttemptStore({
     FlutterSecureStorage? storage,
-    String key = storageKey,
-  })  : _storage = storage ?? const FlutterSecureStorage(),
-        _key = key;
+    String this._key = storageKey,
+  }) : _storage = storage ?? const FlutterSecureStorage();
 
   static const storageKey = 'testagram.wallet.transfer-attempt.v1';
   static const creatorTipStorageKey = 'testagram.wallet.tip-attempt.v1';
