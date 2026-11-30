@@ -135,6 +135,22 @@ class _PlaintextCommunicationApi extends _CommunicationApi {
 }
 
 void main() {
+  test('recognizes only the canonical remote call-ended event envelope', () {
+    expect(isCallEndedRealtimeEvent({
+      'type': 'event',
+      'event_type': 'call.ended',
+      'payload': {'call_id': 'call-1'},
+    }), isTrue);
+    expect(isCallEndedRealtimeEvent({
+      'type': 'event',
+      'event_type': 'call.created',
+    }), isFalse);
+    expect(isCallEndedRealtimeEvent({
+      'type': 'presence',
+      'event_type': 'call.ended',
+    }), isFalse);
+  });
+
   testWidgets('direct messages page loads real conversation rows', (tester) async {
     final api = _CommunicationApi();
     await tester.pumpWidget(MaterialApp(home: DirectMessagesScreen(api: api)));
