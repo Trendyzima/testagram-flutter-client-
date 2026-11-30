@@ -230,7 +230,7 @@ void main() {
       client: MockClient((request) async {
         requests.add(request);
         if (request.url.path == '/api/video/feed') {
-          return http.Response(jsonEncode([{'id': 'video-1', 'status': 'ready', 'visibility': 'public'}]), 200);
+          return http.Response(jsonEncode([{'id': 'video-1', 'status': 'ready', 'visibility': 'public', 'poster_url': '/api/video/uploads/video-1/poster'}]), 200);
         }
         if (request.url.path.endsWith('/view')) {
           return http.Response(jsonEncode({'counted': true}), 202);
@@ -248,7 +248,9 @@ void main() {
       }),
     );
 
-    expect((await api.getVideoFeed()).single['id'], 'video-1');
+    final feedItem = (await api.getVideoFeed()).single;
+    expect(feedItem['id'], 'video-1');
+    expect(feedItem['poster_url'], '/api/video/uploads/video-1/poster');
     expect(api.videoManifestUri('video-1').path, '/api/video/uploads/video-1/manifest');
     await api.recordVideoView('video-1', 'session-123');
     expect(await api.likeVideo('video-1'), isTrue);
