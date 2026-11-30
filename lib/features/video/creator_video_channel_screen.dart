@@ -66,9 +66,12 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
       if (!mounted) return;
       setState(() {
         _subscribed = !wasSubscribed;
-        final current = (_channel?['subscriber_count'] as num?)?.toInt() ?? 0;
-        final next = current + (wasSubscribed ? -1 : 1);
-        _channel?['subscriber_count'] = next < 0 ? 0 : next;
+        final currentChannel = _channel;
+        if (currentChannel != null) {
+          final current = (currentChannel['subscriber_count'] as num?)?.toInt() ?? 0;
+          final next = current + (wasSubscribed ? -1 : 1);
+          currentChannel['subscriber_count'] = next < 0 ? 0 : next;
+        }
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(wasSubscribed ? 'Unsubscribed from channel.' : 'Subscribed to channel.')),
