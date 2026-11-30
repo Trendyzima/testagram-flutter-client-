@@ -10,16 +10,13 @@ import 'backend_api.dart';
 /// Registers the native FCM token only after the user has an authenticated
 /// Backend API session. The Backend stores the token encrypted and returns
 /// only an opaque device ID; provider credentials never enter the client.
-class FirebasePushRegistration {
+class FirebasePushRegistration with WidgetsBindingObserver {
   FirebasePushRegistration._({
-    required BackendApi api,
-    required String platform,
-    required FirebaseMessaging messaging,
-    required VoidCallback onNotificationTap,
-  })  : _api = api,
-        _platform = platform,
-        _messaging = messaging,
-        _onNotificationTap = onNotificationTap;
+    required this._api,
+    required this._platform,
+    required this._messaging,
+    required this._onNotificationTap,
+  });
 
   final BackendApi _api;
   final String _platform;
@@ -110,6 +107,11 @@ class FirebasePushRegistration {
         messaging: messaging,
         onNotificationTap: onNotificationTap,
       );
+      WidgetsBinding.instance.addObserver(registration);
+      // Firebase Messaging 17 still exposes the FCM registration token API,
+      // which the Backend must use with FCM HTTP v1. onRegistered emits a
+      // Firebase Installation ID, not an FCM send token.
+      // ignore: deprecated_member_use
       registration._tokenSubscription = messaging.onTokenRefresh.listen(
         registration._enqueueRegistration,
         onError: (_) {},
@@ -122,6 +124,7 @@ class FirebasePushRegistration {
         if (initialMessage != null) {
           registration._handleOpenedMessage(initialMessage);
         }
+        // ignore: deprecated_member_use
         final token = await messaging.getToken();
         if (token != null && token.isNotEmpty) {
           registration._enqueueRegistration(token);
@@ -145,10 +148,12 @@ class FirebasePushRegistration {
     _onNotificationTap();
   }
 
+  String? _lastRegisteredToken;
+
   void _enqueueRegistration(String token) {
-    if (_disposed || token.isEmpty) return;
+    if (_disposed || token.isEmpty || token == _lastRegisteredToken) return;
     _registrationQueue = _registrationQueue.then((_) async {
-      if (_disposed) return;
+      if (_disposed || token == _lastRegisteredToken) return;
       final response = await _api.registerPushDevice(
         platform: _platform,
         provider: 'fcm',
@@ -158,11 +163,32 @@ class FirebasePushRegistration {
       final raw = response['data'];
       final data = raw is Map ? Map<String, dynamic>.from(raw) : response;
       final id = data['id'];
-      if (id is String && id.isNotEmpty) _deviceId = id;
+      if (id is String && id.isNotEmpty) {
+        _deviceId = id;
+        _lastRegisteredToken = token;
+      }
     }).catchError((_) {
-      // The next token refresh or authenticated app start retries. Never log
-      // the raw FCM token or include it in an exception message.
+      // Leave the token eligible for retry on the next app resume or token
+      // refresh. Never log the raw FCM token or include it in an exception.
     });
+  }
+
+  Future<void> _refreshTokenAndRegister() async {
+    if (_disposed) return;
+    try {
+      // ignore: deprecated_member_use
+      final token = await _messaging.getToken();
+      if (token != null && token.isNotEmpty) _enqueueRegistration(token);
+    } catch (_) {
+      // A temporary FCM outage is retried on the next foreground transition.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshTokenAndRegister());
+    }
   }
 
   /// Revokes this app installation before account sign-out when possible.
@@ -181,6 +207,7 @@ class FirebasePushRegistration {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
     await _tokenSubscription?.cancel();
     await _openedSubscription?.cancel();
     _tokenSubscription = null;
