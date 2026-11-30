@@ -31,6 +31,7 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
   Future<void> _registrationQueue = Future<void>.value();
   String? _deviceId;
   bool _disposed = false;
+  bool _revoking = false;
 
   static FirebaseOptions? _optionsForCurrentPlatform() {
     final projectId = AppConfig.firebaseProjectId.trim();
@@ -160,9 +161,9 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
   String? _lastRegisteredToken;
 
   void _enqueueRegistration(String token) {
-    if (_disposed || token.isEmpty || token == _lastRegisteredToken) return;
+    if (_disposed || _revoking || token.isEmpty || token == _lastRegisteredToken) return;
     _registrationQueue = _registrationQueue.then((_) async {
-      if (_disposed || token == _lastRegisteredToken) return;
+      if (_disposed || _revoking || token == _lastRegisteredToken) return;
       final response = await _api.registerPushDevice(
         platform: _platform,
         provider: 'fcm',
@@ -183,11 +184,13 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
   }
 
   Future<void> _refreshTokenAndRegister() async {
-    if (_disposed) return;
+    if (_disposed || _revoking) return;
     try {
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
-      if (token != null && token.isNotEmpty) _enqueueRegistration(token);
+      if (!_disposed && !_revoking && token != null && token.isNotEmpty) {
+        _enqueueRegistration(token);
+      }
     } catch (_) {
       // A temporary FCM outage is retried on the next foreground transition.
     }
@@ -204,6 +207,10 @@ class FirebasePushRegistration extends WidgetsBindingObserver {
   /// The server remains authoritative; a failed revoke leaves the device ID
   /// available so the caller can retry while its session is still valid.
   Future<void> revokeCurrentDevice() async {
+    // Stop lifecycle and token-refresh callbacks before draining the queue.
+    // Otherwise an app-resume callback could re-register the token after the
+    // old device ID has been revoked but before sign-out completes.
+    _revoking = true;
     await _tokenSubscription?.cancel();
     _tokenSubscription = null;
     await _registrationQueue;
