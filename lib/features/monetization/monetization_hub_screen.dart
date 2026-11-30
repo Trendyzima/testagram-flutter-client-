@@ -2,12 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
 import '../wallet/wallet_screen.dart';
+import '../wallet/transfer_idempotency.dart';
 import 'creator_tip_screen.dart';
 
 class MonetizationHubScreen extends StatelessWidget {
-  const MonetizationHubScreen({super.key, required this.api});
+  const MonetizationHubScreen({
+    super.key,
+    required this.api,
+    this.creatorTipAttemptStore,
+  });
 
   final BackendApi api;
+  final WalletTransferAttemptStore? creatorTipAttemptStore;
 
   static const _features = <_MonetizationFeature>[
     _MonetizationFeature(
@@ -73,7 +79,10 @@ class MonetizationHubScreen extends StatelessWidget {
     if (feature.title == 'Gifts and tips') {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => CreatorTipScreen(api: api),
+          builder: (_) => CreatorTipScreen(
+            api: api,
+            attemptStore: creatorTipAttemptStore,
+          ),
         ),
       );
       return;
