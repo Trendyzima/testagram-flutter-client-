@@ -15,6 +15,49 @@ permissions:
   contents: read
 
 jobs:
+  ios-build:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    env:
+      TESTAGRAM_API_URL: ${{ vars.TESTAGRAM_API_URL || 'https://api.testagram.site' }}
+      TESTAGRAM_FIREBASE_PROJECT_ID: ${{ vars.TESTAGRAM_FIREBASE_PROJECT_ID }}
+      TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}
+      TESTAGRAM_FIREBASE_IOS_API_KEY: ${{ vars.TESTAGRAM_FIREBASE_IOS_API_KEY }}
+      TESTAGRAM_FIREBASE_IOS_APP_ID: ${{ vars.TESTAGRAM_FIREBASE_IOS_APP_ID }}
+      TESTAGRAM_FIREBASE_IOS_BUNDLE_ID: ${{ vars.TESTAGRAM_FIREBASE_IOS_BUNDLE_ID || 'com.testagram.app' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate iOS platform scaffolding
+        run: flutter create --org com.testagram --project-name app --platforms=ios .
+      - name: Configure APNs entitlements and background notification mode
+        run: python3 tool/configure_native_push_platforms.py
+      - name: Test native push platform configuration
+        run: python3 -m unittest tool/test_configure_native_push_platforms.py
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Build unsigned iOS release QA app
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
+            --dart-define="TESTAGRAM_FIREBASE_PROJECT_ID=$TESTAGRAM_FIREBASE_PROJECT_ID" \
+            --dart-define="TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define="TESTAGRAM_FIREBASE_IOS_API_KEY=$TESTAGRAM_FIREBASE_IOS_API_KEY" \
+            --dart-define="TESTAGRAM_FIREBASE_IOS_APP_ID=$TESTAGRAM_FIREBASE_IOS_APP_ID" \
+            --dart-define="TESTAGRAM_FIREBASE_IOS_BUNDLE_ID=$TESTAGRAM_FIREBASE_IOS_BUNDLE_ID"
+      - name: Upload unsigned iOS QA app
+        uses: actions/upload-artifact@v6
+        with:
+          name: testagram-ios-release-qa
+          path: build/ios/iphoneos/Runner.app
+          if-no-files-found: error
+          retention-days: 14
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
