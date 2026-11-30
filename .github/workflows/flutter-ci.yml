@@ -32,7 +32,7 @@ jobs:
           channel: stable
           cache: true
       - name: Generate iOS platform scaffolding
-        run: flutter create --org com.testagram --project-name app --platforms=ios .
+        run: flutter create --org com.testagram --project-name app --platforms=android,ios .
       - name: Configure APNs entitlements and background notification mode
         run: python3 tool/configure_native_push_platforms.py
       - name: Test native push platform configuration
