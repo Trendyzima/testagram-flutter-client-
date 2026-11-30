@@ -1191,6 +1191,37 @@ void main() {
       api.close();
     });
 
+    test('loads public creator channel details through the canonical Backend route', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => null,
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({
+            'id': '00000000-0000-4000-8000-000000000001',
+            'handle': 'creator',
+            'name': 'Creator Channel',
+            'subscriber_count': 12,
+            'video_count': 1,
+            'videos': [{'id': 'video-1', 'title': 'Public video'}],
+          }), 200);
+        }),
+      );
+
+      final result = await api.getPublicVideoChannel(
+        '00000000-0000-4000-8000-000000000001',
+      );
+      expect(result['name'], 'Creator Channel');
+      expect(result['subscriber_count'], 12);
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'GET');
+      expect(requests.single.url.path,
+          '/api/video/channels/00000000-0000-4000-8000-000000000001');
+      expect(requests.single.headers.containsKey('authorization'), isFalse);
+      api.close();
+    });
+
     test('loads channel subscriptions from the authenticated Backend route', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
