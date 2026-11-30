@@ -40,6 +40,8 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
   MediaStream? _localStream;
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _signalSubscription;
+  Timer? _ticketRenewalTimer;
+  bool _renewingSignaling = false;
   bool _loading = true;
   bool _connecting = false;
   bool _connected = false;
@@ -221,23 +223,112 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
       }
     };
 
-    final channel = WebSocketChannel.connect(
+    await _openSignalingChannel(websocketUrl, ticket);
+    _scheduleTicketRenewal();
+    if (mounted) setState(() => _transportState = 'Waiting for the other participant');
+  }
+
+  Future<void> _openSignalingChannel(Uri websocketUrl, String ticket) async {
+    final nextChannel = WebSocketChannel.connect(
       websocketUrl,
       protocols: ['testagram.realtime.v1', 'ticket.$ticket'],
     );
-    _channel = channel;
-    await channel.ready.timeout(const Duration(seconds: 12));
-    _signalSubscription = channel.stream.listen(
+    await nextChannel.ready.timeout(const Duration(seconds: 12));
+    final nextSubscription = nextChannel.stream.listen(
       (message) => unawaited(_handleSignal(message)),
       onError: (Object error) {
-        if (mounted) setState(() => _error = 'Call signaling disconnected: $error');
+        if (identical(_channel, nextChannel) && mounted) {
+          setState(() => _error = 'Call signaling disconnected: $error');
+        }
       },
       onDone: () {
-        if (mounted && !_connected) setState(() => _transportState = 'Signaling disconnected');
+        if (!identical(_channel, nextChannel) || _disposed || _peer == null) return;
+        if (mounted) {
+          setState(() => _transportState = 'Signaling disconnected; reconnecting');
+        }
+        _scheduleTicketRenewal(delay: const Duration(seconds: 3));
       },
       cancelOnError: false,
     );
-    if (mounted) setState(() => _transportState = 'Waiting for the other participant');
+
+    final previousSubscription = _signalSubscription;
+    final previousChannel = _channel;
+    _channel = nextChannel;
+    _signalSubscription = nextSubscription;
+    await previousSubscription?.cancel();
+    if (previousChannel != null && !identical(previousChannel, nextChannel)) {
+      try { await previousChannel.sink.close(); } catch (_) { /* already closed */ }
+    }
+  }
+
+  void _scheduleTicketRenewal({Duration delay = const Duration(seconds: 90)}) {
+    _ticketRenewalTimer?.cancel();
+    if (_disposed || _peer == null || _activeCall == null) return;
+    _ticketRenewalTimer = Timer(delay, () => unawaited(_renewSignalingTicket()));
+  }
+
+  Future<void> _renewSignalingTicket() async {
+    if (_renewingSignaling || _disposed || _peer == null) return;
+    final callId = (_activeCall?['call_id'] ?? _activeCall?['id'] ?? '').toString();
+    if (callId.isEmpty) return;
+    _renewingSignaling = true;
+    try {
+      final response = await widget.api.getCallMediaToken(callId);
+      final media = _data(response);
+      final ticket = (media['ticket'] ?? '').toString();
+      final websocketUrl = Uri.tryParse((media['websocket_url'] ?? '').toString());
+      final rawServers = media['ice_servers'];
+      if (ticket.isEmpty || websocketUrl == null ||
+          websocketUrl.scheme != 'wss' || websocketUrl.host.isEmpty ||
+          rawServers is! List) {
+        throw const FormatException('Backend returned incomplete renewed call credentials.');
+      }
+      final iceServers = rawServers
+          .whereType<Map>()
+          .map((server) => Map<String, dynamic>.from(server))
+          .toList();
+      if (iceServers.isEmpty ||
+          !iceServers.any((server) => server['username'] != null && server['credential'] != null)) {
+        throw const FormatException('Backend did not provide renewed TURN credentials.');
+      }
+      await _openSignalingChannel(websocketUrl, ticket);
+      // Keep the active peer connection while refreshing credentials used by
+      // any subsequent ICE negotiation. The current media session is not
+      // restarted merely because its signaling ticket rotates.
+      await _peer?.setConfiguration({
+        'iceServers': iceServers,
+        'sdpSemantics': 'unified-plan',
+        'bundlePolicy': 'max-bundle',
+        'rtcpMuxPolicy': 'require',
+      });
+      if (mounted) setState(() => _error = null);
+      _scheduleTicketRenewal();
+    } catch (error) {
+      // A failed refresh may mean the peer ended the call. Check the
+      // Backend-authoritative lifecycle before deciding whether to retry.
+      try {
+        final current = _data(await widget.api.getCallSession(callId));
+        final status = (current['status'] ?? '').toString();
+        if (!const {'ringing', 'active'}.contains(status)) {
+          await _cleanupTransport();
+          if (mounted) {
+            setState(() {
+              _connected = false;
+              _connecting = false;
+              _transportState = 'Call ended';
+              _activeCall = {...?_activeCall, 'status': 'ended'};
+            });
+          }
+          return;
+        }
+      } catch (_) {
+        // Backend may be temporarily unreachable; keep the session and retry.
+      }
+      if (mounted) setState(() => _error = 'Call signaling renewal failed; retrying: $error');
+      _scheduleTicketRenewal(delay: const Duration(seconds: 10));
+    } finally {
+      _renewingSignaling = false;
+    }
   }
 
   Future<void> _handleSignal(dynamic raw) async {
@@ -376,6 +467,8 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
   }
 
   Future<void> _cleanupTransport() async {
+    _ticketRenewalTimer?.cancel();
+    _ticketRenewalTimer = null;
     await _signalSubscription?.cancel();
     _signalSubscription = null;
     try { await _channel?.sink.close(); } catch (_) { /* already closed */ }
