@@ -13,6 +13,7 @@ on:
       - '.github/workflows/domain-smoke.yml'
       - '.github/workflows/deploy-cloudflare-pages.yml'
       - '.github/workflows/deploy-cloudflare-pages-production.yml'
+      - '.github/workflows/native-store-release.yml'
       - '.github/workflows/tv-health-monitor.yml'
   push:
     branches: [main]
@@ -69,6 +70,25 @@ jobs:
           assert "Sign up" in workflow and "Forgot password?" in workflow and "Reset password" in workflow, "All required authentication pages must be verified"
           assert "purge_cache" in workflow and "'{files:$files}'" in workflow, "Production must invalidate only the explicit authentication page URLs before edge verification"
           assert "purge_everything" not in workflow, "Production must not purge unrelated site/API cache entries"
+          signing = Path(".github/workflows/native-store-release.yml").read_text()
+                    assert "confirm_signed_store_build" in signing and "default: false" in signing, "Native signing must require an explicit default-off confirmation"
+                    assert "workflow_dispatch:" in signing, "Native signing must be manually dispatched, not run on every push"
+                    for secret in (
+                        "TESTAGRAM_ANDROID_UPLOAD_KEYSTORE_BASE64",
+                        "TESTAGRAM_ANDROID_UPLOAD_KEYSTORE_PASSWORD",
+                        "TESTAGRAM_ANDROID_UPLOAD_KEY_ALIAS",
+                        "TESTAGRAM_ANDROID_UPLOAD_KEY_PASSWORD",
+                        "TESTAGRAM_IOS_DISTRIBUTION_CERTIFICATE_BASE64",
+                        "TESTAGRAM_IOS_DISTRIBUTION_CERTIFICATE_PASSWORD",
+                        "TESTAGRAM_IOS_APP_STORE_PROFILE_BASE64",
+                    ):
+                        assert secret in signing, f"Native signing workflow is missing protected input {secret}"
+                    assert "flutter build appbundle --release" in signing and "flutter build ipa --release" in signing, "Both native store artifacts must be built"
+                    assert "jarsigner -verify" in signing and "codesign --verify --deep --strict" in signing, "Both native signatures must be verified"
+                    assert "environment: production" in signing, "Signing must run behind the protected production environment"
+                    for forbidden in ("fastlane supply", "fastlane deliver", "altool --upload-app", "notarytool submit"):
+                        assert forbidden not in signing, "Signing workflow must not submit artifacts to stores"
+          
           PY
 
       - name: Validate production TV health monitor contract
