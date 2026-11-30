@@ -189,6 +189,11 @@ void main() {
       }),
     );
 
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(MaterialApp(
       home: EmailNotificationSettingsScreen(api: api, skipInitialPrompt: true),
     ));
@@ -200,13 +205,13 @@ void main() {
     expect(pushWrites, 0);
 
     pushAvailable = true;
-    await tester.scrollUntilVisible(find.text('Retry push preferences'), 200);
+    
     await tester.tap(find.text('Retry push preferences'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Social activity'), 200);
+    
     expect(find.text('Social activity'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Save push preferences'), 200);
+    
     expect(find.text('Save push preferences'), findsOneWidget);
     await tester.tap(find.text('Save push preferences'));
     await tester.pumpAndSettle();
