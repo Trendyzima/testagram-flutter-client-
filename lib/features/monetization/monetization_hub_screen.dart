@@ -63,7 +63,7 @@ class MonetizationHubScreen extends StatelessWidget {
       subtitle: 'Send one-time KES tips to creators from your wallet',
       icon: Icons.card_giftcard_outlined,
       detail:
-          'Gifts and tips need recipient consent, idempotent transfers, fee disclosure, refund handling and ledger-backed receipts.',
+          'One-time KES wallet tips use recipient resolution, explicit confirmation and idempotent ledger transfers. Recipient opt-in, fee disclosure, refunds and live financial acceptance remain outstanding.',
     ),
   ];
 
