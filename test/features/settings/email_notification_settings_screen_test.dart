@@ -15,6 +15,17 @@ void main() {
       baseUri: Uri.parse('https://api.testagram.site'),
       getAccessToken: ({bool forceRefresh = false}) async => 'test-access-token',
       client: MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path == '/api/me/notification-preferences') {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'push_social_enabled': true,
+              'push_wallet_enabled': false,
+              'push_messages_enabled': true,
+            },
+          }), 200, headers: {'content-type': 'application/json'});
+        }
         if (request.method == 'GET') {
           return http.Response(jsonEncode({
             'ok': true,
@@ -72,6 +83,17 @@ void main() {
       baseUri: Uri.parse('https://api.testagram.site'),
       getAccessToken: ({bool forceRefresh = false}) async => 'test-access-token',
       client: MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path == '/api/me/notification-preferences') {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'push_social_enabled': true,
+              'push_wallet_enabled': false,
+              'push_messages_enabled': true,
+            },
+          }), 200, headers: {'content-type': 'application/json'});
+        }
         if (request.method == 'GET') {
           return http.Response(jsonEncode({
             'ok': true,
@@ -106,5 +128,82 @@ void main() {
     expect(writes.single['new_follower_email_enabled'], isFalse);
     expect(writes.single['new_post_email_enabled'], isFalse);
     expect(find.text('Email updates remain off. You can change this any time.'), findsOneWidget);
+  }); 
+  testWidgets('does not assume push preferences are enabled when the read fails',
+      (tester) async {
+    var pushAvailable = false;
+    var pushWrites = 0;
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'test-access-token',
+      client: MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path == '/api/me/notification-preferences') {
+          if (!pushAvailable) {
+            return http.Response('unavailable', 503);
+          }
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'push_social_enabled': true,
+              'push_wallet_enabled': false,
+              'push_messages_enabled': true,
+            },
+          }), 200, headers: {'content-type': 'application/json'});
+        }
+        if (request.method == 'GET') {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'new_follower_email_enabled': false,
+              'new_post_email_enabled': false,
+              'consent_prompt_required': false,
+            },
+          }), 200, headers: {'content-type': 'application/json'});
+        }
+        if (request.method == 'PUT' &&
+            request.url.path == '/api/me/notification-preferences') {
+          pushWrites++;
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'push_social_enabled': body['push_social_enabled'],
+              'push_wallet_enabled': body['push_wallet_enabled'],
+              'push_messages_enabled': body['push_messages_enabled'],
+            },
+          }), 200, headers: {'content-type': 'application/json'});
+        }
+        return http.Response(jsonEncode({
+          'ok': true,
+          'data': {
+            'new_follower_email_enabled': false,
+            'new_post_email_enabled': false,
+            'consent_prompt_required': false,
+          },
+        }), 200, headers: {'content-type': 'application/json'});
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: EmailNotificationSettingsScreen(api: api, skipInitialPrompt: true),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Push notification preferences could not be loaded'), findsOneWidget);
+    expect(find.text('Social activity'), findsNothing);
+    expect(find.text('Save push preferences'), findsNothing);
+    expect(pushWrites, 0);
+
+    pushAvailable = true;
+    await tester.tap(find.text('Retry push preferences'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Social activity'), findsOneWidget);
+    expect(find.text('Save push preferences'), findsOneWidget);
+    await tester.tap(find.text('Save push preferences'));
+    await tester.pumpAndSettle();
+    expect(pushWrites, 1);
   });
+
 }
