@@ -42,7 +42,7 @@ def _write_entitlement(path: Path, environment: str) -> None:
 
 def _set_runner_entitlements(project: str) -> str:
     pattern = re.compile(
-        r"(/\* (Debug|Release|Profile) \*/ = \{\s*isa = XCBuildConfiguration;\s*buildSettings = \{)"
+        r"(/\* (Debug|Release|Profile) \*/ = \{\s*isa = XCBuildConfiguration;.*?buildSettings = \{)"
         r"(.*?)"
         r"(\n\s*\};\s*name = \2;)",
         re.DOTALL,
