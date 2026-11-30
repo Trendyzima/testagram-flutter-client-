@@ -18,6 +18,33 @@ class AppConfig {
     defaultValue: 'https://testagram.site',
   );
 
+  // Firebase client configuration is public app metadata, supplied per native
+  // platform at build time. Provider service-account and APNs signing secrets
+  // remain exclusively in the Backend deployment environment.
+  static const firebaseProjectId = String.fromEnvironment(
+    'TESTAGRAM_FIREBASE_PROJECT_ID',
+  );
+  static const firebaseMessagingSenderId = String.fromEnvironment(
+    'TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID',
+  );
+  static const firebaseAndroidApiKey = String.fromEnvironment(
+    'TESTAGRAM_FIREBASE_ANDROID_API_KEY',
+  );
+  static const firebaseAndroidAppId = String.fromEnvironment(
+    'TESTAGRAM_FIREBASE_ANDROID_APP_ID',
+  );
+  static const firebaseIosApiKey = String.fromEnvironment(
+    'TESTAGRAM_FIREBASE_IOS_API_KEY',
+  );
+  static const firebaseIosAppId = String.fromEnvironment(
+    'TESTAGRAM_FIREBASE_IOS_APP_ID',
+  );
+  static const firebaseIosBundleId = String.fromEnvironment(
+    'TESTAGRAM_FIREBASE_IOS_BUNDLE_ID',
+    defaultValue: 'com.testagram.app',
+  );
+
+
   // Public identity-review enrollment is deliberately disabled in every build.
   // Re-enabling it requires an explicit reviewed source change and CI policy update;
   // no --dart-define or deployment environment variable can turn it back on.
