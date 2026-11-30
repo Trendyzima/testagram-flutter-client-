@@ -9,17 +9,26 @@ import 'creator_video_screen.dart';
 import 'creator_video_channel_screen.dart';
 
 class VideoFeedScreen extends StatefulWidget {
-  const VideoFeedScreen({super.key, required this.api, required this.videoApiBaseUri, this.isActive = true});
+  const VideoFeedScreen({
+    super.key,
+    required this.api,
+    required this.videoApiBaseUri,
+    this.isActive = true,
+    this.initialVideos,
+    this.initialIndex = 0,
+  });
   final BackendApi api;
   final Uri? videoApiBaseUri;
   final bool isActive;
+  final List<Map<String, dynamic>>? initialVideos;
+  final int initialIndex;
 
   @override
   State<VideoFeedScreen> createState() => _VideoFeedScreenState();
 }
 
 class _VideoFeedScreenState extends State<VideoFeedScreen> {
-  final _pages = PageController();
+  late final PageController _pages;
   final _session = List.generate(32, (_) => Random.secure().nextInt(16).toRadixString(16)).join();
   VideoPlayerController? _player;
   List<Map<String, dynamic>> _videos = [];
@@ -36,7 +45,21 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.isActive) _load();
+    _pages = PageController(initialPage: widget.initialIndex);
+    final initial = widget.initialVideos;
+    if (initial != null && initial.isNotEmpty) {
+      _videos = List<Map<String, dynamic>>.from(initial);
+      _active = widget.initialIndex.clamp(0, _videos.length - 1).toInt();
+      _loading = false;
+      _hasLoadedOnce = true;
+      if (widget.isActive) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _activate(_active);
+        });
+      }
+    } else if (widget.isActive) {
+      _load();
+    }
   }
 
   @override
