@@ -21,7 +21,6 @@ void main() {
   test('Audio Space Super Chat enforces the Backend UTF-8 message byte limit', () {
     final api = _api(MockClient((request) async {
       fail('Invalid UTF-8 message must be rejected before any Backend request');
-      return http.Response('{}', 200);
     }));
     expect(
       () => api.sendAudioSpaceSuperchat(
