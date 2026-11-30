@@ -164,6 +164,7 @@ class _AuthGateState extends State<AuthGate> {
     final registration = await FirebasePushRegistration.start(
       api: api,
       onNotificationTap: _openNotificationsFromPush,
+      onForegroundMessage: _showForegroundNotification,
     );
     if (!mounted || !_signedIn || !identical(_api, api)) {
       // Sign-out may race Firebase initialization. If token registration
@@ -184,6 +185,19 @@ class _AuthGateState extends State<AuthGate> {
     if (previous != null && !identical(previous, registration)) {
       await previous.dispose();
     }
+  }
+
+  void _showForegroundNotification() {
+    if (!mounted || !_signedIn) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: const Text('You have new activity'),
+        action: SnackBarAction(
+          label: 'View',
+          onPressed: _openNotificationsFromPush,
+        ),
+      ),
+    );
   }
 
   void _openNotificationsFromPush() {
