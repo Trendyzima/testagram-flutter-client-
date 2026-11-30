@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'core/app_config.dart';
 import 'core/auth/native_auth_client.dart';
 import 'core/backend_api.dart';
+import 'core/firebase_push_registration.dart';
 import 'core/testagram_theme.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/notifications/notifications_screen.dart';
 import 'features/settings/email_notification_settings_screen.dart';
 import 'app/main_shell.dart';
 
@@ -74,6 +76,7 @@ class _AuthGateState extends State<AuthGate> {
   bool _signedIn = false;
   String? _restoreError;
   BackendApi? _api;
+  FirebasePushRegistration? _pushRegistration;
   bool _consentPromptChecked = false;
 
   @override
@@ -117,7 +120,10 @@ class _AuthGateState extends State<AuthGate> {
     if (mounted) {
       setState(() => _loading = false);
       if (_signedIn) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _maybePromptSocialEmailConsent());
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybePromptSocialEmailConsent();
+          _startPushRegistration();
+        });
       }
     }
   }
@@ -130,7 +136,36 @@ class _AuthGateState extends State<AuthGate> {
       _signedIn = true;
       _restoreError = null;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybePromptSocialEmailConsent());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybePromptSocialEmailConsent();
+      _startPushRegistration();
+    });
+  }
+
+  Future<void> _startPushRegistration() async {
+    final api = _api;
+    if (!mounted || !_signedIn || api == null) return;
+    final registration = await FirebasePushRegistration.start(
+      api: api,
+      onNotificationTap: _openNotificationsFromPush,
+    );
+    if (!mounted || !_signedIn || !identical(_api, api)) {
+      await registration?.dispose();
+      return;
+    }
+    final previous = _pushRegistration;
+    _pushRegistration = registration;
+    if (previous != null && !identical(previous, registration)) {
+      await previous.dispose();
+    }
+  }
+
+  void _openNotificationsFromPush() {
+    final api = _api;
+    if (!mounted || !_signedIn || api == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => NotificationsScreen(api: api),
+    ));
   }
 
   Future<void> _maybePromptSocialEmailConsent() async {
@@ -186,6 +221,17 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _signOut() async {
+    final pushRegistration = _pushRegistration;
+    if (pushRegistration != null) {
+      try {
+        await pushRegistration.revokeCurrentDevice();
+      } catch (_) {
+        // Sign-out must remain available during provider/network outages. Push
+        // payloads contain only an opaque inbox pointer, never private content.
+      }
+      await pushRegistration.dispose();
+      _pushRegistration = null;
+    }
     try {
       await widget.authClient.signOut();
     } catch (error) {
@@ -198,7 +244,9 @@ class _AuthGateState extends State<AuthGate> {
         );
       }
       // Keep the authenticated shell and its secure refresh credential so the
-      // user can retry server-side revocation when connectivity returns.
+      // user can retry server-side revocation when connectivity returns. Re-arm
+      // push registration because its device token was revoked before logout.
+      _startPushRegistration();
       return;
     }
     _api?.close();
@@ -214,6 +262,10 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
+    final pushRegistration = _pushRegistration;
+    if (pushRegistration != null) {
+      pushRegistration.dispose();
+    }
     _api?.close();
     super.dispose();
   }
