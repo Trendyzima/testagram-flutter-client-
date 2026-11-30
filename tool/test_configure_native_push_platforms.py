@@ -14,6 +14,11 @@ class NativePushPlatformConfigurationTests(unittest.TestCase):
             "android {\n    defaultConfig {\n        minSdk = flutter.minSdkVersion\n    }\n}\n",
             encoding="utf-8",
         )
+        (root / "android/app/src/main").mkdir(parents=True)
+        (root / "android/app/src/main/AndroidManifest.xml").write_text(
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application /></manifest>',
+            encoding="utf-8",
+        )
 
         runner = root / "ios" / "Runner"
         runner.mkdir(parents=True)
@@ -60,6 +65,15 @@ A00000000000000000000003 /* Profile */ = {
             gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
             self.assertIn("minSdk = 24", gradle)
 
+            manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+            for permission in (
+                "android.permission.INTERNET",
+                "android.permission.RECORD_AUDIO",
+                "android.permission.CAMERA",
+                "android.permission.MODIFY_AUDIO_SETTINGS",
+            ):
+                self.assertIn(permission, manifest)
+
             project = (root / "ios/Runner.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
             self.assertEqual(project.count("IPHONEOS_DEPLOYMENT_TARGET = 15.0;"), 3)
             self.assertIn("CODE_SIGN_ENTITLEMENTS = Runner/RunnerDebug.entitlements;", project)
@@ -75,7 +89,11 @@ A00000000000000000000003 /* Profile */ = {
                     self.assertEqual(plistlib.load(stream)["aps-environment"], expected)
 
             with (root / "ios/Runner/Info.plist").open("rb") as stream:
-                self.assertIn("remote-notification", plistlib.load(stream)["UIBackgroundModes"])
+
+                info = plistlib.load(stream)
+                self.assertIn("remote-notification", info["UIBackgroundModes"])
+                self.assertIn("microphone", info["NSMicrophoneUsageDescription"].lower())
+                self.assertIn("camera", info["NSCameraUsageDescription"].lower())
 
     def test_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
