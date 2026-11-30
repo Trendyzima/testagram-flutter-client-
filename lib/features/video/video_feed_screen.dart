@@ -75,8 +75,21 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     }
     try {
       final items = await widget.api.getVideoFeed();
+      List<String> subscriptions = const [];
+      try {
+        subscriptions = await widget.api.getCreatorVideoChannelSubscriptions();
+      } catch (_) {
+        // Feed playback remains available during a temporary subscription-state outage.
+      }
       if (!mounted) return;
-      setState(() { _videos = items; _loading = false; _error = null; });
+      setState(() {
+        _videos = items;
+        _subscribedChannels
+          ..clear()
+          ..addAll(subscriptions);
+        _loading = false;
+        _error = null;
+      });
       if (items.isNotEmpty) await _activate(0);
     } catch (e) {
       if (mounted) setState(() { _loading = false; _error = e.toString(); });
