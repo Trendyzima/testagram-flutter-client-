@@ -1257,10 +1257,10 @@ class BackendApi {
     return callCapability('testagram.calls.get', input: {'call_id': callId.trim()});
   }
 
-  /// Session creation is intentionally separate from media transport setup.
-  /// A created session does not mean an audio/video connection exists.
+  /// Creates a one-to-one P2P session and returns scoped signaling and TURN credentials.
+  /// A ringing session is not connected media until WebRTC reaches a connected state.
   Future<Map<String, dynamic>> createCallSession(String conversationId, {String kind = 'video'}) {
-    if (conversationId.trim().isEmpty || !const {'voice', 'video', 'screen'}.contains(kind)) {
+    if (conversationId.trim().isEmpty || !const {'voice', 'video'}.contains(kind)) {
       throw ArgumentError('Call session parameters are invalid');
     }
     return callCapability('testagram.calls.create', input: {

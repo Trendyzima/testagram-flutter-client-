@@ -208,7 +208,7 @@ void main() {
     expect(find.text('THIS LEGACY PLAINTEXT MUST NEVER BE SHOWN'), findsNothing);
   });
 
-  testWidgets('call room shows call history and keeps media start disabled', (tester) async {
+  testWidgets('call room shows history and offers voice and video call starts', (tester) async {
     final api = _CommunicationApi();
     await tester.pumpWidget(MaterialApp(
       home: CallRoomScreen(
@@ -224,7 +224,13 @@ void main() {
     expect(find.text('Call history'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('VOICE call'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('VOICE call'), findsOneWidget);
-    final start = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(start.onPressed, isNull);
+    await tester.scrollUntilVisible(find.text('Start voice call'), 250, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Start voice call'), findsOneWidget);
+    expect(find.text('Start video call'), findsOneWidget);
+    final start = tester.widget<FilledButton>(find.ancestor(
+      of: find.text('Start voice call'),
+      matching: find.byType(FilledButton),
+    ));
+    expect(start.onPressed, isNotNull);
   });
 }
