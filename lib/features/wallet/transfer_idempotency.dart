@@ -122,17 +122,17 @@ abstract interface class WalletTransferAttemptStore {
 class SecureWalletTransferAttemptStore implements WalletTransferAttemptStore {
   SecureWalletTransferAttemptStore({
     FlutterSecureStorage? storage,
-    this._key = storageKey,
+    this.key = storageKey,
   }) : _storage = storage ?? const FlutterSecureStorage();
 
   static const storageKey = 'testagram.wallet.transfer-attempt.v1';
   static const creatorTipStorageKey = 'testagram.wallet.tip-attempt.v1';
   final FlutterSecureStorage _storage;
-  final String _key;
+  final String key;
 
   @override
   Future<WalletTransferAttemptRecord?> read() async {
-    final raw = await _storage.read(key: _key);
+    final raw = await _storage.read(key: key);
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);
