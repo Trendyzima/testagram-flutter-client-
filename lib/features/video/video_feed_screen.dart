@@ -24,6 +24,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   List<Map<String, dynamic>> _videos = [];
   final Set<String> _liked = {};
   final Set<String> _busy = {};
+  final Set<String> _subscribedChannels = {};
+  final Set<String> _busyChannels = {};
   final Set<String> _viewedThisSession = {};
   int _active = 0;
   bool _loading = true;
@@ -158,6 +160,34 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       if (mounted) _toast(e.toString());
     } finally {
       _busy.remove(id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _toggleChannelSubscription(Map<String, dynamic> video) async {
+    final channelId = (video['channel_id'] ?? '').toString().trim();
+    if (channelId.isEmpty || !_busyChannels.add(channelId)) return;
+    final wasSubscribed = _subscribedChannels.contains(channelId);
+    if (mounted) setState(() {});
+    try {
+      if (wasSubscribed) {
+        await widget.api.unsubscribeFromCreatorVideoChannel(channelId);
+      } else {
+        await widget.api.subscribeToCreatorVideoChannel(channelId);
+      }
+      if (!mounted) return;
+      setState(() {
+        if (wasSubscribed) {
+          _subscribedChannels.remove(channelId);
+        } else {
+          _subscribedChannels.add(channelId);
+        }
+      });
+      _toast(wasSubscribed ? 'Unsubscribed from creator channel.' : 'Subscribed to creator channel.');
+    } catch (error) {
+      if (mounted) _toast(error.toString());
+    } finally {
+      _busyChannels.remove(channelId);
       if (mounted) setState(() {});
     }
   }
@@ -318,6 +348,25 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       const SizedBox(height: 8),
                       Text('Testagram creator  •  ${_duration(video['duration_ms'])}',
                         style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      if ((video['channel_id'] ?? '').toString().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _busyChannels.contains((video['channel_id'] ?? '').toString())
+                              ? null
+                              : () => _toggleChannelSubscription(video),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white54),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: Icon(_subscribedChannels.contains((video['channel_id'] ?? '').toString())
+                              ? Icons.check_rounded : Icons.add_rounded, size: 16),
+                          label: Text(_busyChannels.contains((video['channel_id'] ?? '').toString())
+                              ? 'Please wait'
+                              : _subscribedChannels.contains((video['channel_id'] ?? '').toString())
+                                  ? 'Subscribed' : 'Subscribe'),
+                        ),
+                      ],
                     ]),
                   ),
                   if (ready)
