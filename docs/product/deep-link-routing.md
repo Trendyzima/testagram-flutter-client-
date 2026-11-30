@@ -38,3 +38,10 @@ This repository currently has Dart client sources but no Android or iOS runner p
 ## Not yet in this implementation
 
 Post, notification, thread and Federation activity links are not routed by this candidate. They must be added only after their Backend resource lookup, authorization and canonical route contracts are verified. In particular, no link should render content that the authenticated viewer could not otherwise read.
+
+
+## Public creator channels
+
+- `/channel/{channel_id}` and `/channels/{channel_id}` open a public creator channel using a canonical UUID.
+- `testagram://channel/{channel_id}` is the equivalent native deep link.
+- The Flutter route opens `CreatorVideoChannelScreen`, which reads the channel through the canonical Backend `GET /api/video/channels/{channel_id}` contract. The private Data Centre video listener is never a client origin.
