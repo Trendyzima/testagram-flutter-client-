@@ -64,7 +64,7 @@ class WalletTransferAttemptRecord {
 
   Map<String, Object> toJson() => {
         'fingerprint': fingerprint,
-        'idempotencykey': idempotencyKey,
+        'idempotency_key': idempotencyKey,
         'recipient_id': recipientId,
         'recipient_username': recipientUsername,
         'amount': amount,
@@ -75,7 +75,7 @@ class WalletTransferAttemptRecord {
   static WalletTransferAttemptRecord? fromJson(Object? value) {
     if (value is! Map) return null;
     final fingerprint = (value['fingerprint'] ?? '').toString();
-    final key = (value['idempotencykey'] ?? '').toString();
+    final key = (value['idempotency_key'] ?? value['idempotencykey'] ?? '').toString();
     final recipientId = (value['recipient_id'] ?? '').toString();
     final username = (value['recipient_username'] ?? '').toString();
     final amount = (value['amount'] ?? '').toString();
@@ -122,17 +122,17 @@ abstract interface class WalletTransferAttemptStore {
 class SecureWalletTransferAttemptStore implements WalletTransferAttemptStore {
   SecureWalletTransferAttemptStore({
     FlutterSecureStorage? storage,
-    this.key = storageKey,
-  })  : _storage = storage ?? const FlutterSecureStorage();
+    String this._key = storageKey,
+  }) : _storage = storage ?? const FlutterSecureStorage();
 
   static const storageKey = 'testagram.wallet.transfer-attempt.v1';
   static const creatorTipStorageKey = 'testagram.wallet.tip-attempt.v1';
   final FlutterSecureStorage _storage;
-  final String key;
+  final String _key;
 
   @override
   Future<WalletTransferAttemptRecord?> read() async {
-    final raw = await _storage.read(key: key);
+    final raw = await _storage.read(key: _key);
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);
@@ -149,8 +149,8 @@ class SecureWalletTransferAttemptStore implements WalletTransferAttemptStore {
 
   @override
   Future<void> save(WalletTransferAttemptRecord attempt) =>
-      _storage.write(key: key, value: jsonEncode(attempt.toJson()));
+      _storage.write(key: _key, value: jsonEncode(attempt.toJson()));
 
   @override
-  Future<void> clear() => _storage.delete(key: key);
+  Future<void> clear() => _storage.delete(key: _key);
 }
