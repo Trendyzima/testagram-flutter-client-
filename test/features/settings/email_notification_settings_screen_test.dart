@@ -200,13 +200,13 @@ void main() {
     expect(pushWrites, 0);
 
     pushAvailable = true;
-    await tester.ensureVisible(find.text('Retry push preferences'));
+    await tester.scrollUntilVisible(find.text('Retry push preferences'), 200);
     await tester.tap(find.text('Retry push preferences'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Social activity'));
+    await tester.scrollUntilVisible(find.text('Social activity'), 200);
     expect(find.text('Social activity'), findsOneWidget);
-    await tester.ensureVisible(find.text('Save push preferences'));
+    await tester.scrollUntilVisible(find.text('Save push preferences'), 200);
     expect(find.text('Save push preferences'), findsOneWidget);
     await tester.tap(find.text('Save push preferences'));
     await tester.pumpAndSettle();
