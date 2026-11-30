@@ -56,4 +56,61 @@ void main() {
     expect(requests.single.headers.containsKey('authorization'), isFalse);
     api.close();
   });
+
+  testWidgets('public channel page subscribes and updates subscriber count', (tester) async {
+    const channelId = '00000000-0000-4000-8000-000000000001';
+    var subscribed = false;
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'native-session-token',
+      client: MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == '/api/video/channels/$channelId') {
+          return http.Response(jsonEncode({
+            'id': channelId,
+            'handle': 'creator',
+            'name': 'Creator Channel',
+            'description': 'Videos from the creator',
+            'subscriber_count': 123,
+            'video_count': 1,
+            'videos': [],
+          }), 200);
+        }
+        if (request.method == 'GET' && request.url.path == '/api/video/subscriptions') {
+          return http.Response(jsonEncode({
+            'items': subscribed ? [{'channel_id': channelId}] : [],
+          }), 200);
+        }
+        if (request.url.path == '/api/video/channels/$channelId/subscribe' &&
+            request.method == 'POST') {
+          subscribed = true;
+          return http.Response(jsonEncode({'subscribed': true}), 200);
+        }
+        if (request.url.path == '/api/video/channels/$channelId/subscribe' &&
+            request.method == 'DELETE') {
+          subscribed = false;
+          return http.Response(jsonEncode({'subscribed': false}), 200);
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: CreatorVideoChannelScreen(api: api, channelId: channelId),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Subscribe'), findsOneWidget);
+    expect(find.text('123 Subscribers'), findsOneWidget);
+
+    await tester.tap(find.text('Subscribe'));
+    await tester.pumpAndSettle();
+    expect(find.text('Subscribed'), findsOneWidget);
+    expect(find.text('124 Subscribers'), findsOneWidget);
+
+    await tester.tap(find.text('Subscribed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Subscribe'), findsOneWidget);
+    expect(find.text('123 Subscribers'), findsOneWidget);
+    api.close();
+  });
 }
