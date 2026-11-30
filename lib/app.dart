@@ -250,7 +250,13 @@ class _AuthGateState extends State<AuthGate> {
     // Wait for a token registration already in flight so a successful
     // registration cannot race past the sign-out revocation step.
     final registrationStart = _pushRegistrationStart;
-    if (registrationStart != null) await registrationStart;
+    if (registrationStart != null) {
+      try {
+        await registrationStart;
+      } catch (_) {
+        // Push setup must never prevent account sign-out.
+      }
+    }
     final pushRegistration = _pushRegistration;
     if (pushRegistration != null) {
       try {
