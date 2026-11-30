@@ -7,6 +7,10 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/backend_api.dart';
 
+/// Identifies the canonical Data Centre realtime envelope for a remote call end.
+bool isCallEndedRealtimeEvent(Map<String, dynamic> message) =>
+    message['type'] == 'event' && message['event_type'] == 'call.ended';
+
 class CallRoomScreen extends StatefulWidget {
   const CallRoomScreen({
     super.key,
@@ -244,7 +248,7 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
       final message = Map<String, dynamic>.from(decoded);
       switch (message['type']) {
         case 'event':
-          if (message['event_type'] == 'call.ended') {
+          if (isCallEndedRealtimeEvent(message)) {
             await _cleanupTransport();
             if (mounted) {
               setState(() {
