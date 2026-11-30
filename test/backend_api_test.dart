@@ -1191,6 +1191,31 @@ void main() {
       api.close();
     });
 
+    test('loads channel subscriptions from the authenticated Backend route', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'native-access-token',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({
+            'items': [
+              {'channel_id': '00000000-0000-4000-8000-000000000001'},
+              {'channel_id': 'malformed'},
+            ],
+          }), 200);
+        }),
+      );
+
+      final result = await api.getCreatorVideoChannelSubscriptions();
+      expect(result, ['00000000-0000-4000-8000-000000000001']);
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'GET');
+      expect(requests.single.url.path, '/api/video/subscriptions');
+      expect(requests.single.headers['authorization'], 'Bearer native-access-token');
+      api.close();
+    });
+
     test('subscribes to creator channels only through the authenticated Backend route', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
