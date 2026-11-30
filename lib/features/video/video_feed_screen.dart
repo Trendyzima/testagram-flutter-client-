@@ -319,6 +319,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               itemBuilder: (context, index) {
                 final video = _videos[index];
                 final id = (video['id'] ?? '').toString();
+                final channelName = (video['channel_name'] ?? 'Testagram creator').toString();
+                final channelHandle = (video['channel_handle'] ?? '').toString();
                 final player = index == _active ? _player : null;
                 final ready = player?.value.isInitialized == true;
                 return Stack(fit: StackFit.expand, children: [
@@ -359,8 +361,14 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           style: const TextStyle(color: Colors.white, fontSize: 14)),
                       ],
                       const SizedBox(height: 8),
-                      Text('Testagram creator  •  ${_duration(video['duration_ms'])}',
-                        style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      Text(
+                        channelHandle.isEmpty
+                            ? '$channelName  •  ${_duration(video['duration_ms'])}'
+                            : '$channelName  •  @$channelHandle  •  ${_duration(video['duration_ms'])}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
                       if ((video['channel_id'] ?? '').toString().isNotEmpty) ...[
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
