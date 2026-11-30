@@ -364,7 +364,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       Text(
                         channelHandle.isEmpty
                             ? '$channelName  •  ${_duration(video['duration_ms'])}'
-                            : '$channelName  •  @$channelHandle  •  ${_duration(video['duration_ms'])}',
+                            : '$channelName  •  @$channelHandle  •  ${_count(video['subscriber_count'])} subscribers  •  ${_duration(video['duration_ms'])}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white70, fontSize: 12),
