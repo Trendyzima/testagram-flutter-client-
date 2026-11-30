@@ -28,6 +28,10 @@ jobs:
           cache: true
       - name: Generate missing platform scaffolding
         run: flutter create --org com.testagram --project-name app --platforms=android,ios,web .
+      - name: Configure native FCM platform requirements
+        run: python3 tool/configure_native_push_platforms.py
+      - name: Test native FCM platform scaffolding
+        run: python3 -m unittest tool/test_configure_native_push_platforms.py
       - name: Ensure Android Gradle plugin dependencies use Maven Central
         run: python3 tool/ensure_android_maven_central.py
       - name: Test Android Gradle repository guard
