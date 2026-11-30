@@ -121,6 +121,7 @@ class _CallsScreenState extends State<CallsScreen> {
                           api: widget.api,
                           conversationId: conversationId,
                           conversationTitle: (call['conversation_title'] ?? 'Conversation').toString(),
+                          initialCall: call,
                         ),
                       ));
                     },
