@@ -369,14 +369,24 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 final channelHandle = (video['channel_handle'] ?? '').toString();
                 final player = index == _active ? _player : null;
                 final ready = player?.value.isInitialized == true;
+                final posterPath = (video['poster_url'] ?? '').toString().trim();
+                final posterUri = posterPath.isEmpty
+                    ? null
+                    : widget.api.baseUri.resolve(posterPath);
                 return Stack(fit: StackFit.expand, children: [
                   const ColoredBox(color: Color(0xFF101014)),
+                  if (!ready && posterUri != null)
+                    Image.network(
+                      posterUri.toString(),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF101014)),
+                    ),
                   if (ready)
                     Center(child: AspectRatio(
                       aspectRatio: player!.value.aspectRatio,
                       child: VideoPlayer(player),
                     ))
-                  else
+                  else if (posterUri == null)
                     const Center(child: Icon(Icons.play_circle_outline, color: Colors.white54, size: 76)),
                   Positioned(
                     right: 14,
