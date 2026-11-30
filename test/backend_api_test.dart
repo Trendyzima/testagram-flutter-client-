@@ -1191,6 +1191,47 @@ void main() {
       api.close();
     });
 
+    test('subscribes to creator channels only through the authenticated Backend route', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'native-access-token',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'subscribed': true}), 200);
+        }),
+      );
+
+      final result = await api.subscribeToCreatorVideoChannel(
+        '00000000-0000-4000-8000-000000000001',
+      );
+      expect(result['subscribed'], isTrue);
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'POST');
+      expect(requests.single.url.path,
+          '/api/video/channels/00000000-0000-4000-8000-000000000001/subscribe');
+      expect(requests.single.headers['authorization'], 'Bearer native-access-token');
+      api.close();
+    });
+
+    test('rejects malformed creator channel IDs before issuing a request', () async {
+      var requestCount = 0;
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'native-access-token',
+        client: MockClient((request) async {
+          requestCount++;
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(
+        () => api.subscribeToCreatorVideoChannel('../private'),
+        throwsArgumentError,
+      );
+      expect(requestCount, 0);
+      api.close();
+    });
+
     test('applies bounded wake retries to the anonymous video feed', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
