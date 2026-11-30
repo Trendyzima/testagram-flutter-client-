@@ -149,8 +149,8 @@ class SecureWalletTransferAttemptStore implements WalletTransferAttemptStore {
 
   @override
   Future<void> save(WalletTransferAttemptRecord attempt) =>
-      _storage.write(key: _key, value: jsonEncode(attempt.toJson()));
+      _storage.write(key: key, value: jsonEncode(attempt.toJson()));
 
   @override
-  Future<void> clear() => _storage.delete(key: _key);
+  Future<void> clear() => _storage.delete(key: key);
 }
