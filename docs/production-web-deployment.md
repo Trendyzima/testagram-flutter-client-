@@ -50,3 +50,17 @@ Before calling the release ready:
 ## Configuration boundary
 
 Only public client configuration belongs in Flutter build variables, including the canonical API origin `https://api.testagram.site`. Never place database credentials, JWT signing secrets, email API tokens, edge proxy tokens, identity-evidence storage credentials or other backend secrets in the Flutter bundle.
+
+
+## Latest live release observation — 2026-11-30 21:05 UTC
+
+A read-only request to `https://www.testagram.site/` returned HTTP 200 and served
+`main.dart.js?v=0e4a84c2b2e9bb0a6aed3367c030b207948818cf` (the Flutter merge for PR #167).
+The current Flutter mainline is `fa4f0ae9e3a86907a3ddad0618f31a3c5fac20ed`, so the
+public Pages site is behind the current source baseline. The latest recorded
+production Pages workflow for that mainline was **skipped**; its job is guarded
+by a manual `workflow_dispatch` and requires
+`confirm_production_pages_deploy=true`. A successful mainline build or Pages
+project existence is not evidence that this newer bundle is live. Keep the web
+release unaccepted until the guarded deployment runs and verifies the exact
+versioned bundle on both apex and www domains.
