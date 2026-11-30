@@ -1535,6 +1535,7 @@ class BackendApi {
     return _request(
       'GET',
       baseUri.resolve('/api/video/channels/$id'),
+      authenticated: false,
     );
   }
 
@@ -1801,6 +1802,7 @@ class BackendApi {
     Uri uri, {
     Map<String, dynamic>? body,
     Map<String, String> extraHeaders = const {},
+    bool authenticated = true,
   }) async {
     Future<http.Response> send(
       Map<String, String> headers, {
@@ -1836,7 +1838,7 @@ class BackendApi {
     }
 
     Map<String, String> headers = {
-      ...await _headers(),
+      if (authenticated) ...await _headers() else 'Accept': 'application/json',
       ...extraHeaders,
       if (body != null || method == 'POST' || method == 'PUT') 'Content-Type': 'application/json',
     };
@@ -1846,7 +1848,7 @@ class BackendApi {
     // shared session manager rotates the refresh token. Backend auth rejects
     // before executing protected handlers, so this retry cannot duplicate a
     // successfully applied product mutation.
-    if (response.statusCode == 401) {
+    if (authenticated && response.statusCode == 401) {
       headers = {
         ...await _headers(forceRefresh: true),
         ...extraHeaders,
