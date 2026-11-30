@@ -9,4 +9,15 @@ void main() {
       expect(AppConfig.videoApiOrigin.host, 'api.testagram.site');
     });
   });
+
+  group('Native Firebase configuration', () {
+    test('remains disabled when public Firebase build options are absent', () {
+      expect(AppConfig.firebaseProjectId, isEmpty);
+      expect(AppConfig.firebaseMessagingSenderId, isEmpty);
+      expect(AppConfig.firebaseAndroidApiKey, isEmpty);
+      expect(AppConfig.firebaseAndroidAppId, isEmpty);
+      expect(AppConfig.firebaseIosApiKey, isEmpty);
+      expect(AppConfig.firebaseIosAppId, isEmpty);
+    });
+  });
 }

@@ -90,10 +90,9 @@ class IdentityProvisioningAuthorization {
 
 class IdentityVerificationClient {
   IdentityVerificationClient({
-    required Uri backendOrigin,
+    required this._backendOrigin,
     http.Client? client,
-  })  : _backendOrigin = backendOrigin,
-        _client = client ?? http.Client();
+  }) : _client = client ?? http.Client();
 
   final Uri _backendOrigin;
   final http.Client _client;
