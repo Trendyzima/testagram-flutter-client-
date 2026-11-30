@@ -128,7 +128,8 @@ void main() {
     expect(writes.single['new_follower_email_enabled'], isFalse);
     expect(writes.single['new_post_email_enabled'], isFalse);
     expect(find.text('Email updates remain off. You can change this any time.'), findsOneWidget);
-  }); 
+  });
+
   testWidgets('does not assume push preferences are enabled when the read fails',
       (tester) async {
     var pushAvailable = false;
@@ -196,10 +197,13 @@ void main() {
     expect(pushWrites, 0);
 
     pushAvailable = true;
+    await tester.ensureVisible(find.text('Retry push preferences'));
     await tester.tap(find.text('Retry push preferences'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Social activity'));
     expect(find.text('Social activity'), findsOneWidget);
+    await tester.ensureVisible(find.text('Save push preferences'));
     expect(find.text('Save push preferences'), findsOneWidget);
     await tester.tap(find.text('Save push preferences'));
     await tester.pumpAndSettle();
