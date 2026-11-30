@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'core/app_config.dart';
@@ -264,7 +266,7 @@ class _AuthGateState extends State<AuthGate> {
   void dispose() {
     final pushRegistration = _pushRegistration;
     if (pushRegistration != null) {
-      pushRegistration.dispose();
+      unawaited(pushRegistration.dispose());
     }
     _api?.close();
     super.dispose();
