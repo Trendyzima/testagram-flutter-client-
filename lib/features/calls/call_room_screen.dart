@@ -45,6 +45,9 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
   bool _cameraEnabled = true;
   bool _isCaller = false;
   bool _renderersReady = false;
+  bool _localRendererInitialized = false;
+  bool _remoteRendererInitialized = false;
+  bool _disposed = false;
   String _kind = 'video';
   String? _error;
   String _transportState = 'Not connected';
@@ -61,7 +64,23 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
   Future<void> _initializeRenderers() async {
     try {
       await _localRenderer.initialize();
+      _localRendererInitialized = true;
+      if (_disposed) {
+        await _localRenderer.dispose();
+        _localRendererInitialized = false;
+        return;
+      }
       await _remoteRenderer.initialize();
+      _remoteRendererInitialized = true;
+      if (_disposed) {
+        await _remoteRenderer.dispose();
+        _remoteRendererInitialized = false;
+        if (_localRendererInitialized) {
+          await _localRenderer.dispose();
+          _localRendererInitialized = false;
+        }
+        return;
+      }
       if (mounted) setState(() => _renderersReady = true);
     } catch (error) {
       if (mounted) setState(() => _error = 'Could not initialize call video: $error');
@@ -355,8 +374,8 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
       }
       try { await stream.dispose(); } catch (_) { /* already disposed */ }
     }
-    _localRenderer.srcObject = null;
-    _remoteRenderer.srcObject = null;
+    if (_localRendererInitialized) _localRenderer.srcObject = null;
+    if (_remoteRendererInitialized) _remoteRenderer.srcObject = null;
     _pendingCandidates.clear();
     _remoteDescriptionSet = false;
     _offerSent = false;
@@ -368,10 +387,21 @@ class _CallRoomScreenState extends State<CallRoomScreen> {
     if (callId.isNotEmpty && (_connected || _connecting)) {
       unawaited(widget.api.endCallSession(callId).catchError((_) => <String, dynamic>{}));
     }
-    unawaited(_cleanupTransport());
-    unawaited(_localRenderer.dispose());
-    unawaited(_remoteRenderer.dispose());
+    _disposed = true;
+    unawaited(_disposeCallResources());
     super.dispose();
+  }
+
+  Future<void> _disposeCallResources() async {
+    await _cleanupTransport();
+    if (_localRendererInitialized) {
+      try { await _localRenderer.dispose(); } catch (_) { /* already disposed */ }
+      _localRendererInitialized = false;
+    }
+    if (_remoteRendererInitialized) {
+      try { await _remoteRenderer.dispose(); } catch (_) { /* already disposed */ }
+      _remoteRendererInitialized = false;
+    }
   }
 
   @override
