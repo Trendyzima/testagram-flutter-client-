@@ -24,6 +24,19 @@ def configure_android(root: Path) -> None:
         source,
     )
     if count == 0:
+        existing = re.search(r"\bminSdk\s*=\s*(\d+)", source)
+        if existing is not None:
+            if int(existing.group(1)) < MIN_ANDROID_SDK:
+                updated = re.sub(
+                    r"(\bminSdk\s*=\s*)\d+",
+                    rf"\g<1>{MIN_ANDROID_SDK}",
+                    source,
+                    count=1,
+                )
+            else:
+                updated = source
+            count = 1
+    if count == 0:
         updated, count = re.subn(
             r"(\bminSdkVersion\s+)(?:flutter\.minSdkVersion|\d+)",
             rf"\g<1>{MIN_ANDROID_SDK}",
