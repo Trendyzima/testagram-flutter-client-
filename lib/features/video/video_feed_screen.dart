@@ -52,6 +52,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       _active = widget.initialIndex.clamp(0, _videos.length - 1).toInt();
       _loading = false;
       _hasLoadedOnce = true;
+      _hydrateChannelSubscriptions();
       if (widget.isActive) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _activate(_active);
@@ -88,6 +89,20 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     _pages.dispose();
     _player?.dispose();
     super.dispose();
+  }
+
+  Future<void> _hydrateChannelSubscriptions() async {
+    try {
+      final subscriptions = await widget.api.getCreatorVideoChannelSubscriptions();
+      if (!mounted) return;
+      setState(() {
+        _subscribedChannels
+          ..clear()
+          ..addAll(subscriptions);
+      });
+    } catch (_) {
+      // Public playback remains available when private subscription state is unavailable.
+    }
   }
 
   Future<void> _load() async {
