@@ -46,6 +46,29 @@ def configure_android(root: Path) -> None:
         raise ValueError("Could not safely set the generated Android minSdk to 24.")
     gradle.write_text(updated, encoding="utf-8")
 
+    manifest = root / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
+    if not manifest.is_file():
+        raise FileNotFoundError("Generated Android app manifest was not found.")
+    manifest_source = manifest.read_text(encoding="utf-8")
+    manifest_tag = re.search(r"<manifest\\b[^>]*>", manifest_source)
+    if manifest_tag is None:
+        raise ValueError("Generated Android manifest root element was not found.")
+    for permission in (
+        "android.permission.INTERNET",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+    ):
+        declaration = f'<uses-permission android:name="{permission}" />'
+        if declaration not in manifest_source:
+            manifest_source = manifest_source.replace(
+                manifest_tag.group(0),
+                manifest_tag.group(0) + "\\n    " + declaration,
+                1,
+            )
+            manifest_tag = re.search(r"<manifest\\b[^>]*>", manifest_source)
+    manifest.write_text(manifest_source, encoding="utf-8")
+
 
 def _write_entitlement(path: Path, environment: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -115,6 +138,13 @@ def configure_ios(root: Path) -> None:
     if "remote-notification" not in modes:
         modes.append("remote-notification")
     info["UIBackgroundModes"] = modes
+
+    info["NSMicrophoneUsageDescription"] = (
+        "Testagram uses your microphone for voice and video calls you choose to join."
+    )
+    info["NSCameraUsageDescription"] = (
+        "Testagram uses your camera when you choose to start or join a video call."
+    )
     with info_file.open("wb") as stream:
         plistlib.dump(info, stream, fmt=plistlib.FMT_XML, sort_keys=False)
 
@@ -130,7 +160,7 @@ def main() -> int:
     except Exception as error:
         print(f"::error::Native push platform configuration failed: {error}")
         return 1
-    print("Configured Android API 24+ and iOS APNs entitlements/background mode.")
+    print("Configured Android API 24+, call permissions, iOS APNs entitlements, call privacy descriptions and background mode.")
     return 0
 
 
