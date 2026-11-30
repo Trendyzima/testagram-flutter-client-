@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
+import '../../core/money/kes_amount.dart';
 import '../wallet/transfer_idempotency.dart';
 
 class CreatorTipScreen extends StatefulWidget {
@@ -38,10 +39,8 @@ class _CreatorTipScreenState extends State<CreatorTipScreen> {
   Future<void> _sendTip() async {
     final username = _username.text.trim().replaceFirst(RegExp(r'^@'), '');
     final amountText = _amount.text.trim();
-    final amount = double.tryParse(amountText);
-    final validAmount = RegExp(r'^[0-9]+(?:\.[0-9]{1,2})?$').hasMatch(amountText) &&
-        amount != null && amount > 0 && amount <= 10000;
-    if (username.length < 2 || !validAmount || _note.text.trim().length > 280) {
+    final normalizedAmount = normalizeKesAmount(amountText);
+    if (username.length < 2 || normalizedAmount == null || _note.text.trim().length > 280) {
       setState(() => _error = 'Enter a valid Testagram username and an amount from KES 0.01 to KES 10,000.00.');
       return;
     }
@@ -59,7 +58,6 @@ class _CreatorTipScreenState extends State<CreatorTipScreen> {
       }
       if (!mounted) return;
 
-      final normalizedAmount = amount.toStringAsFixed(2);
       final note = _note.text.trim();
       final confirmed = await showDialog<bool>(
         context: context,
