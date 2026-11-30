@@ -26,6 +26,9 @@ class _EmailNotificationSettingsScreenState
   bool _pushWallet = true;
   bool _pushMessages = true;
   bool _pushSaving = false;
+  bool _pushLoading = false;
+  bool _pushPreferencesLoaded = false;
+  String? _pushPreferencesError;
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -40,24 +43,16 @@ class _EmailNotificationSettingsScreenState
   void initState() {
     super.initState();
     _load();
+    _loadPushPreferences();
   }
 
   Future<void> _load() async {
     try {
       final data = _data(await widget.api.getMyEmailNotificationPreferences());
-      Map<String, dynamic> pushData = const {};
-      try {
-        pushData = _data(await widget.api.getMyNotificationPreferences());
-      } catch (_) {
-        // Older backend deployments may not yet expose push preferences.
-      }
       if (!mounted) return;
       setState(() {
         _newFollowers = data['new_follower_email_enabled'] == true;
         _newPosts = data['new_post_email_enabled'] == true;
-        _pushSocial = pushData['push_social_enabled'] != false;
-        _pushWallet = pushData['push_wallet_enabled'] != false;
-        _pushMessages = pushData['push_messages_enabled'] != false;
         _loading = false;
         _error = null;
       });
@@ -72,6 +67,42 @@ class _EmailNotificationSettingsScreenState
         _loading = false;
         _error = error.toString();
       });
+    }
+  }
+
+  Future<void> _loadPushPreferences() async {
+    if (mounted) {
+      setState(() {
+        _pushLoading = true;
+        _pushPreferencesError = null;
+      });
+    }
+    try {
+      final data = _data(await widget.api.getMyNotificationPreferences());
+      final social = data['push_social_enabled'];
+      final wallet = data['push_wallet_enabled'];
+      final messages = data['push_messages_enabled'];
+      if (social is! bool || wallet is! bool || messages is! bool) {
+        throw const FormatException('Push preference response is incomplete.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _pushSocial = social;
+        _pushWallet = wallet;
+        _pushMessages = messages;
+        _pushPreferencesLoaded = true;
+        _pushPreferencesError = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _pushPreferencesLoaded = false;
+          _pushPreferencesError =
+              'Push notification preferences could not be loaded. Retry before changing them.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _pushLoading = false);
     }
   }
 
@@ -137,9 +168,10 @@ class _EmailNotificationSettingsScreenState
   }
 
   Future<void> _savePushPreferences() async {
+    if (!_pushPreferencesLoaded || _pushSaving) return;
     setState(() {
       _pushSaving = true;
-      _error = null;
+      _pushPreferencesError = null;
       _notice = null;
     });
     try {
@@ -148,15 +180,24 @@ class _EmailNotificationSettingsScreenState
         pushWalletEnabled: _pushWallet,
         pushMessagesEnabled: _pushMessages,
       ));
+      final social = data['push_social_enabled'];
+      final wallet = data['push_wallet_enabled'];
+      final messages = data['push_messages_enabled'];
+      if (social is! bool || wallet is! bool || messages is! bool) {
+        throw const FormatException('Push preference update response is incomplete.');
+      }
       if (!mounted) return;
       setState(() {
-        _pushSocial = data['push_social_enabled'] != false;
-        _pushWallet = data['push_wallet_enabled'] != false;
-        _pushMessages = data['push_messages_enabled'] != false;
+        _pushSocial = social;
+        _pushWallet = wallet;
+        _pushMessages = messages;
         _notice = 'Your push notification preferences have been saved.';
       });
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+    } catch (_) {
+      if (mounted) {
+        setState(() => _pushPreferencesError =
+            'Push notification preferences could not be saved. Your previous server settings remain authoritative.');
+      }
     } finally {
       if (mounted) setState(() => _pushSaving = false);
     }
@@ -247,35 +288,68 @@ class _EmailNotificationSettingsScreenState
                 const Text(
                   'Choose which Testagram activity may send a push alert to your registered devices. Essential security notices follow their own security policy.',
                 ),
-                SwitchListTile(
-                  value: _pushSocial,
-                  onChanged: _pushSaving ? null : (value) => setState(() => _pushSocial = value),
-                  title: const Text('Social activity'),
-                  subtitle: const Text('Follows, reactions, replies and mentions.'),
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  value: _pushWallet,
-                  onChanged: _pushSaving ? null : (value) => setState(() => _pushWallet = value),
-                  title: const Text('Wallet activity'),
-                  subtitle: const Text('Transfers, tips, Super Chats and deposit updates.'),
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  value: _pushMessages,
-                  onChanged: _pushSaving ? null : (value) => setState(() => _pushMessages = value),
-                  title: const Text('Messages'),
-                  subtitle: const Text('Direct-message notifications.'),
-                ),
-                SizedBox(
-                  height: 48,
-                  child: OutlinedButton(
-                    onPressed: _pushSaving ? null : _savePushPreferences,
-                    child: _pushSaving
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Save push preferences'),
+                if (_pushLoading && !_pushPreferencesLoaded)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 18),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (!_pushPreferencesLoaded)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _pushPreferencesError ??
+                            'Push notification preferences are unavailable.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: _pushLoading ? null : _loadPushPreferences,
+                          child: const Text('Retry push preferences'),
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  SwitchListTile(
+                    value: _pushSocial,
+                    onChanged: _pushSaving ? null : (value) => setState(() => _pushSocial = value),
+                    title: const Text('Social activity'),
+                    subtitle: const Text('Follows, reactions, replies and mentions.'),
                   ),
-                ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    value: _pushWallet,
+                    onChanged: _pushSaving ? null : (value) => setState(() => _pushWallet = value),
+                    title: const Text('Wallet activity'),
+                    subtitle: const Text('Transfers, tips, Super Chats and deposit updates.'),
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    value: _pushMessages,
+                    onChanged: _pushSaving ? null : (value) => setState(() => _pushMessages = value),
+                    title: const Text('Messages'),
+                    subtitle: const Text('Direct-message notifications.'),
+                  ),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton(
+                      onPressed: _pushSaving ? null : _savePushPreferences,
+                      child: _pushSaving
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Text('Save push preferences'),
+                    ),
+                  ),
+                  if (_pushPreferencesError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _pushPreferencesError!,
+                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      ),
+                    ),
+                ],
               ],
             ),
     );
