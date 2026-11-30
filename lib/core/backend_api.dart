@@ -1646,6 +1646,20 @@ class BackendApi {
     await _request('DELETE', baseUri.resolve('/api/video/uploads/$id'));
   }
 
+  Future<List<String>> getCreatorVideoChannelSubscriptions() async {
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/video/subscriptions'),
+    );
+    final items = response['items'];
+    if (items is! List) return const [];
+    return items
+        .whereType<Map>()
+        .map((item) => (item['channel_id'] ?? '').toString())
+        .where((id) => _isCanonicalAccountId(id))
+        .toList(growable: false);
+  }
+
   Future<List<Map<String, dynamic>>> getVideoFeed() async {
     // The TV feed is public. Do not make anonymous viewing depend on a
     // native account token; the Backend enforces visibility on the feed.
