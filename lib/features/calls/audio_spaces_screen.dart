@@ -356,8 +356,8 @@ class _AudioSpacesScreenState extends State<AudioSpacesScreen> {
     if (input == null || !mounted) return;
     final normalizedAmount = normalizeKesAmount(input['amount'] ?? '');
     final note = (input['message'] ?? '').trim();
-    if (normalizedAmount == null || note.isEmpty || note.length > 280) {
-      _toast('Enter a valid KES amount from 0.01 to 10,000.00 and a message.');
+    if (normalizedAmount == null || note.isEmpty || utf8.encode(note).length > 280) {
+      _toast('Enter a valid KES amount from 0.01 to 10,000.00 and a message of at most 280 UTF-8 bytes.');
       return;
     }
     final confirmed = await showDialog<bool>(
