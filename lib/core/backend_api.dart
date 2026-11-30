@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'money/kes_amount.dart';
+
 import 'package:http/http.dart' as http;
 
 class PrivateMediaAccess {
@@ -1079,14 +1081,15 @@ class BackendApi {
     String note = '',
     required String idempotencyKey,
   }) {
-    if (recipientId.trim().isEmpty || amount.trim().isEmpty ||
+    final normalizedAmount = normalizeKesAmount(amount);
+    if (recipientId.trim().isEmpty || normalizedAmount == null ||
         idempotencyKey.trim().length < 8 || idempotencyKey.trim().length > 128 ||
         note.length > 280) {
       throw ArgumentError('Recipient, amount, note or idempotency key is invalid');
     }
     return callCapability('testagram.wallet.transfer', input: {
       'recipient_id': recipientId.trim(),
-      'amount': amount.trim(),
+      'amount': normalizedAmount,
       'note': note,
       'idempotency_key': idempotencyKey.trim(),
     });
@@ -1113,21 +1116,9 @@ class BackendApi {
     String note = '',
     required String idempotencyKey,
   }) {
-    final normalizedAmount = amount.trim();
-    final amountParts = normalizedAmount.split('.');
-    final validAmount = amountParts.length <= 2 &&
-        amountParts.first.isNotEmpty &&
-        RegExp(r'^[0-9]+$').hasMatch(amountParts.first) &&
-        (amountParts.length == 1 ||
-            (amountParts[1].isNotEmpty &&
-                amountParts[1].length <= 2 &&
-                RegExp(r'^[0-9]+$').hasMatch(amountParts[1])));
-    final parsedAmount = double.tryParse(normalizedAmount);
+    final normalizedAmount = normalizeKesAmount(amount);
     if (recipientId.trim().isEmpty ||
-        !validAmount ||
-        parsedAmount == null ||
-        parsedAmount <= 0 ||
-        parsedAmount > 10000 ||
+        normalizedAmount == null ||
         idempotencyKey.trim().length < 8 ||
         idempotencyKey.trim().length > 128 ||
         note.length > 280) {
