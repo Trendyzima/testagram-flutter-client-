@@ -110,8 +110,10 @@ class FirebasePushRegistration {
         messaging: messaging,
         onNotificationTap: onNotificationTap,
       );
-      registration._tokenSubscription =
-          messaging.onTokenRefresh.listen(registration._enqueueRegistration);
+      registration._tokenSubscription = messaging.onTokenRefresh.listen(
+        registration._enqueueRegistration,
+        onError: (_) {},
+      );
       registration._openedSubscription =
           FirebaseMessaging.onMessageOpenedApp.listen(registration._handleOpenedMessage);
 
