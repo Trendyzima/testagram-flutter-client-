@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -54,6 +55,21 @@ void main() {
     expect(requests.single.url.path,
         '/api/video/channels/00000000-0000-4000-8000-000000000001');
     expect(requests.single.headers.containsKey('authorization'), isFalse);
+
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copiedText = (call.arguments as Map)['text']?.toString();
+      }
+      return null;
+    });
+    await tester.tap(find.byTooltip('Copy channel link'));
+    await tester.pump();
+    expect(copiedText,
+        'https://testagram.site/channel/00000000-0000-4000-8000-000000000001');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null);
     api.close();
   });
 }
