@@ -5,7 +5,7 @@ import sys
 
 
 MIN_ANDROID_SDK = 24
-ANDROID_APPLICATION_ID = "com.xclone.app"
+ANDROID_APPLICATION_ID = "com.testagram.app"
 MIN_IOS_VERSION = "15.0"
 
 
@@ -19,7 +19,7 @@ def configure_android_application_id(source: str) -> str:
         count=1,
     )
     if count != 1:
-        raise ValueError("Could not safely set Android applicationId to the legacy-compatible package.")
+        raise ValueError("Could not safely set Android applicationId to the Testagram-owned package.")
     return updated
 
 
