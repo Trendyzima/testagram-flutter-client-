@@ -13,8 +13,8 @@ def configure_android_application_id(source: str) -> str:
     # Preserve the installed Android package identity so existing users receive
     # an in-place upgrade. The generated namespace may remain Testagram-owned.
     updated, count = re.subn(
-        r"(\\bapplicationId\\s*(?:=\\s*)?)([\\\"'])([^\\\"']+)(\\2)",
-        rf"\\g<1>\\g<2>{ANDROID_APPLICATION_ID}\\g<4>",
+        r"(\bapplicationId\s*(?:=\s*)?)([\"'])([^\"']+)(\2)",
+        rf"\g<1>\g<2>{ANDROID_APPLICATION_ID}\g<4>",
         source,
         count=1,
     )
