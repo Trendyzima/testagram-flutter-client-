@@ -11,7 +11,7 @@ class NativePushPlatformConfigurationTests(unittest.TestCase):
         android = root / "android" / "app"
         android.mkdir(parents=True)
         (android / "build.gradle.kts").write_text(
-            "android {\n    defaultConfig {\n        minSdk = flutter.minSdkVersion\n    }\n}\n",
+            "android {\n    namespace = \"com.testagram.app\"\n    defaultConfig {\n        applicationId = \"com.example.app\"\n        minSdk = flutter.minSdkVersion\n    }\n}\n",
             encoding="utf-8",
         )
         (root / "android/app/src/main").mkdir(parents=True)
@@ -64,6 +64,8 @@ A00000000000000000000003 /* Profile */ = {
 
             gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
             self.assertIn("minSdk = 24", gradle)
+            self.assertIn('applicationId = "com.xclone.app"', gradle)
+            self.assertIn('namespace = "com.testagram.app"', gradle)
 
             manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
