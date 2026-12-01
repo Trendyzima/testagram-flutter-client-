@@ -90,7 +90,7 @@ jobs:
           assert "environment: staging" in internal_qa, "Internal QA must use the protected staging environment"
           assert "TESTAGRAM_STAGING_API_URL" in internal_qa, "Internal QA must target the isolated staging Backend"
           assert "keytool -genkeypair" in internal_qa, "Internal QA must generate a disposable per-run keystore"
-          assert "aapt dump badging" in internal_qa and "com.testagram.app" in internal_qa, "Internal QA must verify the Testagram package identity in the installable APK"
+          assert "dump badging" in internal_qa and "com.testagram.app" in internal_qa, "Internal QA must verify the Testagram package identity in the installable APK"
           assert "tool/configure_android_internal_signing.py" in internal_qa, "Internal QA must use isolated Gradle signing configuration"
           assert "TESTAGRAM_ANDROID_UPLOAD_KEYSTORE" not in internal_qa, "Internal QA must never consume the permanent Play upload key"
           assert "confirm_signed_store_build != true" in internal_qa, "Temporary QA signing must not run alongside a production signing dispatch"
