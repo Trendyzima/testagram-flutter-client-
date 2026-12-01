@@ -280,11 +280,11 @@ jobs:
           test -s "$apk"
           test -s "$aab"
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          [[ -n "$sdk_root" ]] || { echo "::error::Android SDK root is not configured."; exit 1; }
           aapt="$(find "$sdk_root/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -x "$aapt"
           package_line="$("$aapt" dump badging "$apk" | head -n 1)"
           [[ "$package_line" == *"name='com.testagram.app'"* ]] || { echo "::error::APK package identity is not com.testagram.app: $package_line"; exit 1; }
-          [[ -n "$sdk_root" ]] || { echo "::error::Android SDK root is not configured."; exit 1; }
           apksigner="$(find "$sdk_root/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" verify --verbose --print-certs "$apk"
