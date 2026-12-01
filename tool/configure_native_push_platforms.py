@@ -5,7 +5,22 @@ import sys
 
 
 MIN_ANDROID_SDK = 24
+ANDROID_APPLICATION_ID = "com.testagram.app"
 MIN_IOS_VERSION = "15.0"
+
+
+def configure_android_application_id(source: str) -> str:
+    # Preserve the installed Android package identity so existing users receive
+    # an in-place upgrade. The generated namespace may remain Testagram-owned.
+    updated, count = re.subn(
+        r"(\bapplicationId\s*(?:=\s*)?)([\"'])([^\"']+)(\2)",
+        rf"\g<1>\g<2>{ANDROID_APPLICATION_ID}\g<4>",
+        source,
+        count=1,
+    )
+    if count != 1:
+        raise ValueError("Could not safely set Android applicationId to the Testagram-owned package.")
+    return updated
 
 
 def configure_android(root: Path) -> None:
@@ -17,7 +32,7 @@ def configure_android(root: Path) -> None:
     if gradle is None:
         raise FileNotFoundError("Generated Android app Gradle file was not found.")
 
-    source = gradle.read_text(encoding="utf-8")
+    source = configure_android_application_id(gradle.read_text(encoding="utf-8"))
     updated, count = re.subn(
         r"(\bminSdk\s*=\s*)flutter\.minSdkVersion\b",
         rf"\g<1>{MIN_ANDROID_SDK}",
@@ -55,6 +70,7 @@ def configure_android(root: Path) -> None:
         raise ValueError("Generated Android manifest root element was not found.")
     for permission in (
         "android.permission.INTERNET",
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -151,7 +167,12 @@ def configure_ios(root: Path) -> None:
 
 def configure(root: Path) -> None:
     configure_android(root)
-    configure_ios(root)
+    # Android-only CI and release jobs intentionally do not generate iOS
+    # scaffolding. Configure APNs only when an iOS project is explicitly present.
+    ios_project = root / "ios" / "Runner.xcodeproj" / "project.pbxproj"
+    ios_info = root / "ios" / "Runner" / "Info.plist"
+    if ios_project.is_file() and ios_info.is_file():
+        configure_ios(root)
 
 
 def main() -> int:
@@ -160,7 +181,7 @@ def main() -> int:
     except Exception as error:
         print(f"::error::Native push platform configuration failed: {error}")
         return 1
-    print("Configured Android API 24+, call permissions, iOS APNs entitlements, call privacy descriptions and background mode.")
+    print("Configured Android API 24+ and call permissions; configured APNs only when iOS scaffolding is present.")
     return 0
 
 

@@ -11,7 +11,7 @@ class NativePushPlatformConfigurationTests(unittest.TestCase):
         android = root / "android" / "app"
         android.mkdir(parents=True)
         (android / "build.gradle.kts").write_text(
-            "android {\n    defaultConfig {\n        minSdk = flutter.minSdkVersion\n    }\n}\n",
+            "android {\n    namespace = \"com.testagram.app\"\n    defaultConfig {\n        applicationId = \"com.example.app\"\n        minSdk = flutter.minSdkVersion\n    }\n}\n",
             encoding="utf-8",
         )
         (root / "android/app/src/main").mkdir(parents=True)
@@ -64,10 +64,14 @@ A00000000000000000000003 /* Profile */ = {
 
             gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
             self.assertIn("minSdk = 24", gradle)
+            self.assertIn('applicationId = "com.testagram.app"', gradle)
+            self.assertNotIn("com.xclone.app", gradle)
+            self.assertIn('namespace = "com.testagram.app"', gradle)
 
             manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
                 "android.permission.INTERNET",
+                "android.permission.POST_NOTIFICATIONS",
                 "android.permission.RECORD_AUDIO",
                 "android.permission.CAMERA",
                 "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -94,6 +98,19 @@ A00000000000000000000003 /* Profile */ = {
                 self.assertIn("remote-notification", info["UIBackgroundModes"])
                 self.assertIn("microphone", info["NSMicrophoneUsageDescription"].lower())
                 self.assertIn("camera", info["NSCameraUsageDescription"].lower())
+
+
+    def test_configures_android_without_generating_ios(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._fixture(root)
+            import shutil
+            shutil.rmtree(root / "ios")
+            configure(root)
+            gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+            self.assertIn('applicationId = "com.testagram.app"', gradle)
+            self.assertTrue((root / "android/app/src/main/AndroidManifest.xml").is_file())
+            self.assertFalse((root / "ios").exists())
 
     def test_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:

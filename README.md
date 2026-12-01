@@ -28,7 +28,8 @@ The canonical native Flutter application for Testagram. This repository is inten
 Install the stable Flutter SDK, then provide environment-specific public endpoints at build/run time:
 
 ```sh
-flutter create --org com.legacy client --project-name app --platforms=android,ios,web .
+flutter create --org com.testagram --project-name app --platforms=android,ios,web .
+python3 tool/configure_native_push_platforms.py
 flutter pub get
 flutter analyze
 flutter test
