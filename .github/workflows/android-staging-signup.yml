@@ -1,0 +1,95 @@
+name: Android staging real-mailbox signup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testagram-android-staging-signup
+  cancel-in-progress: false
+
+jobs:
+  android-staging-signup:
+    runs-on: ubuntu-24.04
+    environment: staging
+    timeout-minutes: 45
+    env:
+      TESTAGRAM_API_URL: ${{ vars.TESTAGRAM_STAGING_API_URL }}
+      TESTAGRAM_STAGING_SIGNUP_EMAIL: ${{ secrets.TESTAGRAM_STAGING_SIGNUP_EMAIL }}
+      TESTAGRAM_STAGING_SIGNUP_PASSWORD: ${{ secrets.TESTAGRAM_STAGING_SIGNUP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Validate isolated staging origin and signup mailbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(TESTAGRAM_API_URL TESTAGRAM_STAGING_SIGNUP_EMAIL TESTAGRAM_STAGING_SIGNUP_PASSWORD)
+          missing=()
+          for name in "${required[@]}"; do
+            [[ -n "${!name:-}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            printf '::error::Missing staging signup inputs: %s\n' "${missing[*]}"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          url = urlparse(os.environ["TESTAGRAM_API_URL"])
+          if url.scheme != "https" or not url.hostname:
+              raise SystemExit("TESTAGRAM_STAGING_API_URL must be an HTTPS origin")
+          if url.hostname.lower() in {"api.testagram.site", "testagram.site", "www.testagram.site"}:
+              raise SystemExit("Refusing to create staging test accounts on a canonical production host")
+          if url.path not in ("", "/") or url.query or url.fragment:
+              raise SystemExit("TESTAGRAM_STAGING_API_URL must be an origin")
+          email = os.environ["TESTAGRAM_STAGING_SIGNUP_EMAIL"].strip()
+          if email.count("@") != 1 or "+" in email.split("@", 1)[0]:
+              raise SystemExit("Use a base mailbox address without a plus alias; the workflow creates a unique Gmail-style plus alias")
+          PY
+      - name: Generate unique controlled-mailbox alias and username
+        shell: bash
+        run: |
+          set -euo pipefail
+          alias="$(python3 - <<'PY'
+          import os
+          local, domain = os.environ["TESTAGRAM_STAGING_SIGNUP_EMAIL"].strip().lower().split("@", 1)
+          print(f"{local}+tgqa{os.environ['GITHUB_RUN_ID']}@{domain}")
+          PY
+          )"
+          username="tgqa$GITHUB_RUN_ID"
+          printf 'Signup recipient: %s\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
+          printf 'TESTAGRAM_STAGING_SIGNUP_EMAIL=%s\n' "$alias" >> "$GITHUB_ENV"
+          printf 'TESTAGRAM_STAGING_SIGNUP_USERNAME=%s\n' "$username" >> "$GITHUB_ENV"
+          echo "::add-mask::$alias"
+      - name: Generate Android platform scaffolding and resolve dependencies
+        run: |
+          flutter create --org com.testagram --project-name app --platforms=android .
+          python3 tool/configure_native_push_platforms.py
+          flutter pub get
+      - name: Run actual Android public signup against staging
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            flutter drive \
+              --driver=test_driver/integration_test.dart \
+              --target=integration_test/native_signup_staging_test.dart \
+              -d emulator-5554 \
+              --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
+              --dart-define="TESTAGRAM_STAGING_SIGNUP_EMAIL=$TESTAGRAM_STAGING_SIGNUP_EMAIL" \
+              --dart-define="TESTAGRAM_STAGING_SIGNUP_PASSWORD=$TESTAGRAM_STAGING_SIGNUP_PASSWORD" \
+              --dart-define="TESTAGRAM_STAGING_SIGNUP_USERNAME=$TESTAGRAM_STAGING_SIGNUP_USERNAME" 
