@@ -135,13 +135,6 @@ jobs:
         run: |
           flutter build web --release \
             --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
-            --dart-define="TESTAGRAM_FIREBASE_PROJECT_ID=$TESTAGRAM_FIREBASE_PROJECT_ID" \
-            --dart-define="TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID" \
-            --dart-define="TESTAGRAM_FIREBASE_ANDROID_API_KEY=$TESTAGRAM_FIREBASE_ANDROID_API_KEY" \
-            --dart-define="TESTAGRAM_FIREBASE_ANDROID_APP_ID=$TESTAGRAM_FIREBASE_ANDROID_APP_ID" \
-            --dart-define="TESTAGRAM_FIREBASE_IOS_API_KEY=$TESTAGRAM_FIREBASE_IOS_API_KEY" \
-            --dart-define="TESTAGRAM_FIREBASE_IOS_APP_ID=$TESTAGRAM_FIREBASE_IOS_APP_ID" \
-            --dart-define="TESTAGRAM_FIREBASE_IOS_BUNDLE_ID=$TESTAGRAM_FIREBASE_IOS_BUNDLE_ID"
           install -D cloudflare-pages/_headers build/web/_headers
       - name: Verify versioned Flutter entry points
         shell: bash
