@@ -100,6 +100,8 @@ jobs:
           assert f"FIREBASE_ANDROID_API_KEY: {variable_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}}}" not in signing, "Android release must not read Firebase config from repository variables"
           assert "Normalize Android Firebase release configuration" in signing, "Signed Android release must trim Firebase secret whitespace before compiling"
           android_ci = Path(".github/workflows/flutter-ci.yml").read_text()
+          assert "  ios-build:" not in android_ci and "flutter build ios" not in android_ci, "Flutter CI must remain Android-only"
+          assert "testagram-ios-release-qa" not in android_ci, "Android CI must not publish iOS QA artifacts"
           assert "Normalize Android Firebase build configuration" in android_ci, "Android CI must trim Firebase secret whitespace before compiling"
           web_build = android_ci.split("      - name: Build Flutter web", 1)[1].split("      - name: Verify versioned Flutter entry points", 1)[0]
           assert "TESTAGRAM_FIREBASE_ANDROID_API_KEY" not in web_build and "TESTAGRAM_FIREBASE_ANDROID_APP_ID" not in web_build, "Android Firebase configuration must not be injected into web builds"
