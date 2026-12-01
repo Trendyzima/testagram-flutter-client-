@@ -94,6 +94,9 @@ jobs:
           assert "tool/configure_android_internal_signing.py" in internal_qa, "Internal QA must use isolated Gradle signing configuration"
           assert "TESTAGRAM_ANDROID_UPLOAD_KEYSTORE" not in internal_qa, "Internal QA must never consume the permanent Play upload key"
           assert "confirm_signed_store_build != true" in internal_qa, "Temporary QA signing must not run alongside a production signing dispatch"
+          ci_workflow = Path(".github/workflows/flutter-ci.yml").read_text()
+          assert "vars.TESTAGRAM_STAGING_API_URL || 'https://staging.invalid'" in ci_workflow, "CI QA artifacts must not default to the production Backend"
+          assert "Refusing to build CI QA artifacts that target production" in ci_workflow, "CI QA artifacts must reject production Backend hosts"
           secret_ref = "$" + "{{ secrets."
           firebase_mappings = (
               f"FIREBASE_PROJECT_ID: {secret_ref}TESTAGRAM_FIREBASE_PROJECT_ID }}}}",
