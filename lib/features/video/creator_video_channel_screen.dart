@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/backend_api.dart';
 import 'video_feed_screen.dart';
@@ -53,6 +54,18 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
     }
   }
 
+  Future<void> _copyChannelLink() async {
+    final link = Uri.https(
+      'testagram.site',
+      '/channel/${Uri.encodeComponent(widget.channelId)}',
+    ).toString();
+    await Clipboard.setData(ClipboardData(text: link));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Creator channel link copied.')),
+    );
+  }
+
   Future<void> _toggleSubscription() async {
     if (_subscriptionBusy || _channel == null) return;
     final wasSubscribed = _subscribed;
@@ -98,6 +111,11 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
       appBar: AppBar(
         title: Text(channel?['name']?.toString() ?? 'Creator channel'),
         actions: [
+          IconButton(
+            tooltip: 'Copy channel link',
+            onPressed: _copyChannelLink,
+            icon: const Icon(Icons.share_rounded),
+          ),
           IconButton(
             tooltip: 'Refresh channel',
             onPressed: _loading ? null : _load,
