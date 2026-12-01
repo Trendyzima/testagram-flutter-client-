@@ -106,7 +106,7 @@ jobs:
             value="${!name:-}"
             value="${value#"${value%%[![:space:]]*}"}"
             value="${value%"${value##*[![:space:]]}"}"
-            printf '%s=%s\\n' "$name" "$value" >> "$GITHUB_ENV"
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
           done
           echo "Normalized Android Firebase build values without printing them."
       - name: Build Android debug APK
