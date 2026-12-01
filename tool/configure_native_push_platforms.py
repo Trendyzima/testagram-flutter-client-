@@ -167,7 +167,12 @@ def configure_ios(root: Path) -> None:
 
 def configure(root: Path) -> None:
     configure_android(root)
-    configure_ios(root)
+    # Android-only CI and release jobs intentionally do not generate iOS
+    # scaffolding. Configure APNs only when an iOS project is explicitly present.
+    ios_project = root / "ios" / "Runner.xcodeproj" / "project.pbxproj"
+    ios_info = root / "ios" / "Runner" / "Info.plist"
+    if ios_project.is_file() and ios_info.is_file():
+        configure_ios(root)
 
 
 def main() -> int:
@@ -176,7 +181,7 @@ def main() -> int:
     except Exception as error:
         print(f"::error::Native push platform configuration failed: {error}")
         return 1
-    print("Configured Android API 24+, call permissions, iOS APNs entitlements, call privacy descriptions and background mode.")
+    print("Configured Android API 24+ and call permissions; configured APNs only when iOS scaffolding is present.")
     return 0
 
 
