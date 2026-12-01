@@ -70,6 +70,7 @@ A00000000000000000000003 /* Profile */ = {
             manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
                 "android.permission.INTERNET",
+                "android.permission.POST_NOTIFICATIONS",
                 "android.permission.RECORD_AUDIO",
                 "android.permission.CAMERA",
                 "android.permission.MODIFY_AUDIO_SETTINGS",
