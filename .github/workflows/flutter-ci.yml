@@ -37,7 +37,7 @@ jobs:
       - name: Test native FCM platform scaffolding
         run: python3 -m unittest tool/test_configure_native_push_platforms.py
       - name: Test native store signing configuration guards
-        run: python3 -m unittest tool/test_configure_android_signing.py
+        run: python3 -m unittest tool/test_configure_android_signing.py tool/test_configure_android_internal_signing.py
       - name: Ensure Android Gradle plugin dependencies use Maven Central
         run: python3 tool/ensure_android_maven_central.py
       - name: Test Android Gradle repository guard
