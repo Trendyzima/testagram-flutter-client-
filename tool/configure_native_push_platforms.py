@@ -70,6 +70,7 @@ def configure_android(root: Path) -> None:
         raise ValueError("Generated Android manifest root element was not found.")
     for permission in (
         "android.permission.INTERNET",
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA",
         "android.permission.MODIFY_AUDIO_SETTINGS",
