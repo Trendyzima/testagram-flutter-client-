@@ -16,6 +16,7 @@ Set these environment secrets:
 - `TESTAGRAM_STAGING_SIGNUP_PASSWORD`: a staging-only password of at least 12 characters.
 - `TESTAGRAM_STAGING_AUTH_EMAIL`: after signup, set this to the exact alias printed in the signup workflow summary.
 - `TESTAGRAM_STAGING_AUTH_PASSWORD`: set this to the same staging-only password used for signup.
+- `TESTAGRAM_STAGING_VERIFICATION_TOKEN`: optional one-time token copied from the `token` query parameter in the actual verification URL delivered to the controlled mailbox. Set it before the first authenticated workflow run to consume the link token through the app's real `/api/auth/verify-email` client, then remove the secret immediately after the successful run. Never paste the full link or token into chat, logs, or a PR.
 
 Do not reuse a production account or production password.
 
