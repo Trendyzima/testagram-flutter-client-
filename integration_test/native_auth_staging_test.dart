@@ -32,6 +32,7 @@ void main() {
 
   const email = String.fromEnvironment('TESTAGRAM_STAGING_AUTH_EMAIL');
   const password = String.fromEnvironment('TESTAGRAM_STAGING_AUTH_PASSWORD');
+  const verificationToken = String.fromEnvironment('TESTAGRAM_STAGING_VERIFICATION_TOKEN');
 
   testWidgets(
     'native login UI persists only refresh securely, restores after client restart and revokes on logout',
@@ -56,6 +57,12 @@ void main() {
       var client = NativeAuthClient(baseUri: baseUri);
       await client.clearSession();
       try {
+        if (verificationToken.isNotEmpty) {
+          await client.verifyEmail(verificationToken, email: email);
+          // Do not print the one-time token. The next real AuthScreen login
+          // below proves the Backend accepted it and activated this account.
+          // The secret must be cleared from the staging environment after use.
+        }
         await tester.pumpWidget(
           MaterialApp(
             home: ValueListenableBuilder<bool>(
