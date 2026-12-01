@@ -88,17 +88,17 @@ jobs:
           assert "environment: production" in signing, "Signing must run behind the protected production environment"
           secret_ref = "$" + "{{ secrets."
           firebase_mappings = (
-              f"FIREBASE_PROJECT_ID: {secret_ref}TESTAGRAM_FIREBASE_PROJECT_ID }}}}"/,
-              f"FIREBASE_SENDER_ID: {secret_ref}TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}}}"/,
-              f"FIREBASE_ANDROID_API_KEY: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}}}"/,
-              f"FIREBASE_ANDROID_APP_ID: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_APP_ID }}}}"/,
-              f"FIREBASE_API_KEY: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}}}"/,
-              f"FIREBASE_APP_ID: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_APP_ID }}}}"/,
+              f"FIREBASE_PROJECT_ID: {secret_ref}TESTAGRAM_FIREBASE_PROJECT_ID }}}}",
+              f"FIREBASE_SENDER_ID: {secret_ref}TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}}}",
+              f"FIREBASE_ANDROID_API_KEY: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}}}",
+              f"FIREBASE_ANDROID_APP_ID: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_APP_ID }}}}",
+              f"FIREBASE_API_KEY: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}}}",
+              f"FIREBASE_APP_ID: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_APP_ID }}}}",
           )
           for firebase_mapping in firebase_mappings:
               assert firebase_mapping in signing, f"Android store release must read provisioned Firebase repository secrets: {firebase_mapping}"
           variable_ref = "$" + "{{ vars."
-          assert f"FIREBASE_ANDROID_API_KEY: {variable_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}}}"/ not in signing, "Android release must not read Firebase config from repository variables"
+          assert f"FIREBASE_ANDROID_API_KEY: {variable_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}}}" not in signing, "Android release must not read Firebase config from repository variables"
           for forbidden in ("fastlane supply", "fastlane deliver", "altool --upload-app", "notarytool submit"):
               assert forbidden not in signing, "Signing workflow must not submit artifacts to stores"
           
