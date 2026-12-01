@@ -64,7 +64,8 @@ A00000000000000000000003 /* Profile */ = {
 
             gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
             self.assertIn("minSdk = 24", gradle)
-            self.assertIn('applicationId = "com.xclone.app"', gradle)
+            self.assertIn('applicationId = "com.testagram.app"', gradle)
+            self.assertNotIn("com.xclone.app", gradle)
             self.assertIn('namespace = "com.testagram.app"', gradle)
 
             manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
