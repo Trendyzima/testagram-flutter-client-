@@ -78,13 +78,11 @@ jobs:
               "TESTAGRAM_ANDROID_UPLOAD_KEYSTORE_PASSWORD",
               "TESTAGRAM_ANDROID_UPLOAD_KEY_ALIAS",
               "TESTAGRAM_ANDROID_UPLOAD_KEY_PASSWORD",
-              "TESTAGRAM_IOS_DISTRIBUTION_CERTIFICATE_BASE64",
-              "TESTAGRAM_IOS_DISTRIBUTION_CERTIFICATE_PASSWORD",
-              "TESTAGRAM_IOS_APP_STORE_PROFILE_BASE64",
           ):
-              assert secret in signing, f"Native signing workflow is missing protected input {secret}"
-          assert "flutter build appbundle --release" in signing and "flutter build ipa --release" in signing, "Both native store artifacts must be built"
-          assert "jarsigner -verify" in signing and "codesign --verify --deep --strict" in signing, "Both native signatures must be verified"
+              assert secret in signing, f"Android signing workflow is missing protected input {secret}"
+          assert "flutter build appbundle --release" in signing, "Android production App Bundle must be built"
+          assert "flutter build ipa" not in signing and "  ios:" not in signing, "This release workflow must remain Android-only"
+          assert "jarsigner -verify" in signing and "codesign --verify" not in signing, "Android AAB signature must be verified without an iOS signing path"
           assert "environment: production" in signing, "Signing must run behind the protected production environment"
           secret_ref = "$" + "{{ secrets."
           firebase_mappings = (
