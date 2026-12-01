@@ -86,6 +86,8 @@ jobs:
             printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
           done
           echo "Normalized Android Firebase build values without printing them."
+      - name: Validate Android Firebase project and app identity
+        run: python3 -m unittest tool/test_validate_android_firebase_identity.py && python3 tool/validate_android_firebase_identity.py
       - name: Build Android debug APK
         run: |
           flutter build apk --debug \
