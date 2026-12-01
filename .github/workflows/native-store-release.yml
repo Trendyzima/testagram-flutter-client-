@@ -8,11 +8,6 @@ on:
         required: true
         type: boolean
         default: false
-      build_ios:
-        description: Also build and sign the iOS App Store IPA. Leave disabled for Android-only releases.
-        required: true
-        type: boolean
-        default: false
       build_name:
         description: Public app version, for example 1.0.0
         required: true
@@ -89,9 +84,9 @@ jobs:
           echo "Release inputs are present. Secret values were not printed."
       - name: Generate native platform scaffolding and apply Testagram platform policy
         run: |
-          flutter create --org com.testagram --project-name app --platforms=android,ios,web .
+          flutter create --org com.testagram --project-name app --platforms=android,web .
           python3 tool/configure_native_push_platforms.py
-          python3 -m unittest tool/test_configure_native_push_platforms.py tool/test_configure_android_signing.py tool/test_configure_ios_signing.py
+          python3 -m unittest tool/test_configure_native_push_platforms.py tool/test_configure_android_signing.py
       - name: Resolve dependencies and verify release source
         run: |
           flutter pub get
@@ -131,7 +126,7 @@ jobs:
       - name: Generate Android platform and configure Testagram signing
         run: |
           set -euo pipefail
-          flutter create --org com.testagram --project-name app --platforms=android,ios,web .
+          flutter create --org com.testagram --project-name app --platforms=android,web .
           python3 tool/configure_native_push_platforms.py
           python3 -m unittest tool/test_configure_native_push_platforms.py tool/test_configure_android_signing.py
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
@@ -181,151 +176,3 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  ios:
-    needs: validate
-    if: github.repository == 'Trendyzima/testagram-flutter-client-' && inputs.confirm_signed_store_build == true && inputs.build_ios == true
-    runs-on: macos-latest
-    environment: production
-    timeout-minutes: 60
-    env:
-      TESTAGRAM_API_URL: https://api.testagram.site
-      BUILD_NAME: ${{ inputs.build_name }}
-      BUILD_NUMBER: ${{ inputs.build_number }}
-      IOS_CERTIFICATE_BASE64: ${{ secrets.TESTAGRAM_IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
-      IOS_CERTIFICATE_PASSWORD: ${{ secrets.TESTAGRAM_IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
-      IOS_PROFILE_BASE64: ${{ secrets.TESTAGRAM_IOS_APP_STORE_PROFILE_BASE64 }}
-      IOS_TEAM_ID: ${{ vars.TESTAGRAM_IOS_TEAM_ID }}
-      IOS_BUNDLE_ID: ${{ vars.TESTAGRAM_IOS_BUNDLE_ID || 'com.testagram.app' }}
-      FIREBASE_PROJECT_ID: ${{ secrets.TESTAGRAM_FIREBASE_PROJECT_ID }}
-      FIREBASE_SENDER_ID: ${{ secrets.TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}
-      FIREBASE_API_KEY: ${{ vars.TESTAGRAM_FIREBASE_IOS_API_KEY }}
-      FIREBASE_APP_ID: ${{ vars.TESTAGRAM_FIREBASE_IOS_APP_ID }}
-    steps:
-      - name: Validate iOS-only signing and Firebase configuration
-        shell: bash
-        run: |
-          set -euo pipefail
-          required=(IOS_TEAM_ID FIREBASE_IOS_API_KEY FIREBASE_IOS_APP_ID)
-          missing=()
-          for name in "${required[@]}"; do
-            [[ -n "${!name:-}" ]] || missing+=("$name")
-          done
-          if (( ${#missing[@]} )); then
-            echo "Missing iOS release configuration: ${missing[*]}"
-            exit 1
-          fi
-          [[ "$IOS_BUNDLE_ID" == "$FIREBASE_IOS_BUNDLE_ID" ]] || { echo "iOS Firebase bundle ID must match the signed app bundle ID."; exit 1; }
-          [[ "$IOS_BUNDLE_ID" == "com.testagram.app" ]] || { echo "Generated Flutter project identity is com.testagram.app; review the bundle-ID migration before changing it."; exit 1; }
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - name: Generate iOS platform and configure APNs
-        run: |
-          flutter create --org com.testagram --project-name app --platforms=android,ios,web .
-          python3 tool/configure_native_push_platforms.py
-          python3 -m unittest tool/test_configure_native_push_platforms.py tool/test_configure_ios_signing.py
-          flutter pub get
-          flutter build ios --release --no-codesign --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" \
-            --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
-            --dart-define="TESTAGRAM_FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID" \
-            --dart-define="TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$FIREBASE_SENDER_ID" \
-            --dart-define="TESTAGRAM_FIREBASE_IOS_API_KEY=$FIREBASE_API_KEY" \
-            --dart-define="TESTAGRAM_FIREBASE_IOS_APP_ID=$FIREBASE_APP_ID"
-      - name: Install Apple Distribution certificate and validate App Store profile
-        id: signing
-        shell: bash
-        run: |
-          set -euo pipefail
-          cert="$RUNNER_TEMP/testagram-distribution.p12"
-          profile="$RUNNER_TEMP/testagram-appstore.mobileprovision"
-          decoded="$RUNNER_TEMP/testagram-profile.plist"
-          keychain="$RUNNER_TEMP/testagram-signing.keychain-db"
-          keychain_password="$(uuidgen)"
-          printf '%s' "$IOS_CERTIFICATE_BASE64" | base64 --decode > "$cert"
-          printf '%s' "$IOS_PROFILE_BASE64" | base64 --decode > "$profile"
-          security cms -D -i "$profile" > "$decoded"
-          python3 - "$decoded" "$IOS_TEAM_ID" "$IOS_BUNDLE_ID" "$GITHUB_OUTPUT" <<'PY'
-          import plistlib, re, sys
-          profile, team, bundle, output = sys.argv[1:]
-          with open(profile, "rb") as stream:
-              data = plistlib.load(stream)
-          ent = data.get("Entitlements", {})
-          expected = f"{team}.{bundle}"
-          if team not in data.get("TeamIdentifier", []):
-              raise SystemExit("Provisioning profile TeamIdentifier does not match TESTAGRAM_IOS_TEAM_ID")
-          if ent.get("application-identifier") != expected:
-              raise SystemExit("Provisioning profile application-identifier does not match the signed bundle ID")
-          if ent.get("aps-environment") != "production":
-              raise SystemExit("App Store provisioning profile must contain production APNs entitlement")
-          if ent.get("get-task-allow") is not False:
-              raise SystemExit("App Store provisioning profile must disable get-task-allow")
-          if "ProvisionedDevices" in data:
-              raise SystemExit("A development/ad-hoc profile cannot sign the App Store release")
-          name, uuid = data.get("Name"), data.get("UUID")
-          if not name or not uuid or not re.fullmatch(r"[A-Fa-f0-9-]{36}", uuid):
-              raise SystemExit("Provisioning profile is missing a valid Name or UUID")
-          with open(output, "a", encoding="utf-8") as stream:
-              stream.write(f"profile_name={name}\nprofile_uuid={uuid}\n")
-          PY
-          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp "$profile" "$HOME/Library/MobileDevice/Provisioning Profiles/$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$decoded").mobileprovision"
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$cert" -k "$keychain" -P "$IOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-          security list-keychains -d user -s "$keychain"
-          security default-keychain -d user -s "$keychain"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
-          identity="$(security find-identity -v -p codesigning "$keychain" | grep -c 'Apple Distribution:')"
-          [[ "$identity" -ge 1 ]] || { echo "::error::No Apple Distribution signing identity was imported."; exit 1; }
-          echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
-      - name: Configure manual App Store signing and export
-        run: python3 tool/configure_ios_signing.py --team-id "$IOS_TEAM_ID" --bundle-id "$IOS_BUNDLE_ID" --profile-name "${{ steps.signing.outputs.profile_name }}"
-      - name: Build and verify signed App Store IPA
-        run: |
-          set -euo pipefail
-          flutter build ipa --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" \
-            --export-options-plist=ios/ExportOptions.plist \
-            --obfuscate --split-debug-info=build/symbols/ios \
-            --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
-            --dart-define="TESTAGRAM_FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID" \
-            --dart-define="TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$FIREBASE_SENDER_ID" \
-            --dart-define="TESTAGRAM_FIREBASE_IOS_API_KEY=$FIREBASE_API_KEY" \
-            --dart-define="TESTAGRAM_FIREBASE_IOS_APP_ID=$FIREBASE_APP_ID"
-          ipa="$(find build/ios/ipa -name '*.ipa' -print -quit)"
-          test -n "$ipa" && test -s "$ipa"
-          mkdir -p "$RUNNER_TEMP/ipa-check"
-          unzip -q "$ipa" -d "$RUNNER_TEMP/ipa-check"
-          app="$RUNNER_TEMP/ipa-check/Payload/Runner.app"
-          test -d "$app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
-          [[ "$bundle_id" == "$IOS_BUNDLE_ID" ]]
-          codesign -dv --verbose=4 "$app" 2>&1 | grep -F "TeamIdentifier=$IOS_TEAM_ID"
-          security cms -D -i "$app/embedded.mobileprovision" > "$RUNNER_TEMP/embedded-profile.plist"
-          python3 - "$RUNNER_TEMP/embedded-profile.plist" "$IOS_TEAM_ID" "$IOS_BUNDLE_ID" <<'PY'
-          import plistlib, sys
-          with open(sys.argv[1], "rb") as stream:
-              profile = plistlib.load(stream)
-          ent = profile.get("Entitlements", {})
-          if sys.argv[2] not in profile.get("TeamIdentifier", []):
-              raise SystemExit("Embedded profile team does not match the signing team")
-          if ent.get("application-identifier") != f"{sys.argv[2]}.{sys.argv[3]}":
-              raise SystemExit("Embedded profile app identifier does not match the IPA")
-          if ent.get("aps-environment") != "production" or ent.get("get-task-allow") is not False:
-              raise SystemExit("IPA does not embed a production App Store APNs profile")
-          PY
-      - name: Upload signed iOS App Store IPA and symbols
-        uses: actions/upload-artifact@v6
-        with:
-          name: testagram-ios-app-store-signed
-          path: |
-            build/ios/ipa/*.ipa
-            build/symbols/ios
-          if-no-files-found: error
-          retention-days: 30
-      - name: Remove temporary signing keychain
-        if: always() && steps.signing.outputs.keychain != ''
-        run: security delete-keychain "${{ steps.signing.outputs.keychain }}" || true
