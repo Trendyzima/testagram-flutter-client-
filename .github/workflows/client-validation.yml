@@ -86,16 +86,19 @@ jobs:
           assert "flutter build appbundle --release" in signing and "flutter build ipa --release" in signing, "Both native store artifacts must be built"
           assert "jarsigner -verify" in signing and "codesign --verify --deep --strict" in signing, "Both native signatures must be verified"
           assert "environment: production" in signing, "Signing must run behind the protected production environment"
-          for firebase_mapping in (
-              "FIREBASE_PROJECT_ID: ${{ secrets.TESTAGRAM_FIREBASE_PROJECT_ID }}",
-              "FIREBASE_SENDER_ID: ${{ secrets.TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}",
-              "FIREBASE_ANDROID_API_KEY: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_API_KEY }}",
-              "FIREBASE_ANDROID_APP_ID: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_APP_ID }}",
-              "FIREBASE_API_KEY: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_API_KEY }}",
-              "FIREBASE_APP_ID: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_APP_ID }}",
-          ):
+          secret_ref = "$" + "{{ secrets."
+          firebase_mappings = (
+              f"FIREBASE_PROJECT_ID: {secret_ref}TESTAGRAM_FIREBASE_PROJECT_ID }}",
+              f"FIREBASE_SENDER_ID: {secret_ref}TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}",
+              f"FIREBASE_ANDROID_API_KEY: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}",
+              f"FIREBASE_ANDROID_APP_ID: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_APP_ID }}",
+              f"FIREBASE_API_KEY: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}",
+              f"FIREBASE_APP_ID: {secret_ref}TESTAGRAM_FIREBASE_ANDROID_APP_ID }}",
+          )
+          for firebase_mapping in firebase_mappings:
               assert firebase_mapping in signing, f"Android store release must read provisioned Firebase repository secrets: {firebase_mapping}"
-          assert "FIREBASE_ANDROID_API_KEY: ${{ vars.TESTAGRAM_FIREBASE_ANDROID_API_KEY }}" not in signing, "Android release must not read Firebase config from repository variables"
+          variable_ref = "$" + "{{ vars."
+          assert f"FIREBASE_ANDROID_API_KEY: {variable_ref}TESTAGRAM_FIREBASE_ANDROID_API_KEY }}" not in signing, "Android release must not read Firebase config from repository variables"
           for forbidden in ("fastlane supply", "fastlane deliver", "altool --upload-app", "notarytool submit"):
               assert forbidden not in signing, "Signing workflow must not submit artifacts to stores"
           
