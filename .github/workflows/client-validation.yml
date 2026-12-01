@@ -85,6 +85,15 @@ jobs:
           assert "flutter build ipa" not in signing and "  ios:" not in signing and "build_ios" not in signing, "This release workflow must remain Android-only"
           assert "jarsigner -verify" in signing and "codesign --verify" not in signing, "Android AAB signature must be verified without an iOS signing path"
           assert "environment: production" in signing, "Signing must run behind the protected production environment"
+          assert "build_internal_android" in signing and "default: false" in signing, "Internal QA must be explicitly opt-in"
+          internal_qa = signing.split("  android-internal-qa:", 1)[1]
+          assert "environment: staging" in internal_qa, "Internal QA must use the protected staging environment"
+          assert "TESTAGRAM_STAGING_API_URL" in internal_qa, "Internal QA must target the isolated staging Backend"
+          assert "keytool -genkeypair" in internal_qa, "Internal QA must generate a disposable per-run keystore"
+          assert "dump badging" in internal_qa and "com.testagram.app" in internal_qa, "Internal QA must verify the Testagram package identity in the installable APK"
+          assert "tool/configure_android_internal_signing.py" in internal_qa, "Internal QA must use isolated Gradle signing configuration"
+          assert "TESTAGRAM_ANDROID_UPLOAD_KEYSTORE" not in internal_qa, "Internal QA must never consume the permanent Play upload key"
+          assert "confirm_signed_store_build != true" in internal_qa, "Temporary QA signing must not run alongside a production signing dispatch"
           secret_ref = "$" + "{{ secrets."
           firebase_mappings = (
               f"FIREBASE_PROJECT_ID: {secret_ref}TESTAGRAM_FIREBASE_PROJECT_ID }}}}",
@@ -129,6 +138,9 @@ jobs:
 
       - name: Validate Node.js production monitor syntax
         run: node --check tool/tv_health_monitor.mjs
+
+      - name: Test isolated Android internal-QA signing configuration
+        run: python3 -m unittest tool/test_configure_android_internal_signing.py
 
       - name: Resolve dependencies
         run: flutter pub get

@@ -13,6 +13,11 @@ on:
         required: true
         type: string
         default: 1.0.0
+      build_internal_android:
+        description: Build a staging-targeted internally signed Android APK and AAB with a disposable per-run key. Not for Google Play.
+        required: true
+        type: boolean
+        default: false
       build_number:
         description: Monotonically increasing store build number
         required: true
@@ -176,3 +181,129 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  android-internal-qa:
+    if: github.repository == 'Trendyzima/testagram-flutter-client-' && inputs.build_internal_android == true && inputs.confirm_signed_store_build != true
+    runs-on: ubuntu-24.04
+    environment: staging
+    timeout-minutes: 50
+    env:
+      TESTAGRAM_API_URL: ${{ vars.TESTAGRAM_STAGING_API_URL }}
+      BUILD_NAME: ${{ inputs.build_name }}
+      BUILD_NUMBER: ${{ inputs.build_number }}
+      FIREBASE_PROJECT_ID: ${{ secrets.TESTAGRAM_FIREBASE_PROJECT_ID }}
+      FIREBASE_SENDER_ID: ${{ secrets.TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}
+      FIREBASE_API_KEY: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_API_KEY }}
+      FIREBASE_APP_ID: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_APP_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Validate inputs, generate disposable signing key, and configure isolated QA signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || { echo "::error::Invalid build_name."; exit 1; }
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build_number must be a positive integer."; exit 1; }
+          required=(TESTAGRAM_API_URL FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_API_KEY FIREBASE_APP_ID)
+          missing=()
+          for name in "${required[@]}"; do
+            [[ -n "${!name:-}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            printf '::error::Missing Android Firebase configuration variables: %s\n' "${missing[*]}"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          url = urlparse(os.environ["TESTAGRAM_API_URL"])
+          if url.scheme != "https" or not url.hostname:
+              raise SystemExit("TESTAGRAM_STAGING_API_URL must be an HTTPS origin")
+          if url.hostname.lower() in {"api.testagram.site", "testagram.site", "www.testagram.site"}:
+              raise SystemExit("Refusing to create an internal QA APK targeting the production Backend")
+          if url.path not in ("", "/") or url.query or url.fragment:
+              raise SystemExit("TESTAGRAM_STAGING_API_URL must be an origin")
+          PY
+          if [[ -n "${TESTAGRAM_IDENTITY_REGISTRATION_UI_ENABLED:-}" ]]; then
+            echo "::error::Retired identity-enrollment build override is forbidden."
+            exit 1
+          fi
+
+          flutter create --org com.testagram --project-name app --platforms=android,web .
+          python3 tool/configure_native_push_platforms.py
+          python3 -m unittest tool/test_configure_native_push_platforms.py tool/test_configure_android_internal_signing.py
+          flutter pub get
+          bash tool/identity-registration-build-guard.sh
+          dart run tool/check_dependency_boundary.dart
+          flutter analyze
+          flutter test --reporter expanded
+
+          umask 077
+          store_password="$(openssl rand -hex 24)"
+          key_password="$store_password"
+          keytool -genkeypair -noprompt \
+            -keystore android/app/internal-qa-keystore.jks \
+            -storepass "$store_password" \
+            -keypass "$key_password" \
+            -alias testagram-internal-qa \
+            -keyalg RSA -keysize 2048 -validity 30 \
+            -dname "CN=Testagram Internal QA, OU=Engineering, O=Testagram, L=Nairobi, ST=Nairobi, C=KE"
+          {
+            printf 'storePassword=%s\n' "$store_password"
+            printf 'keyPassword=%s\n' "$key_password"
+            printf 'keyAlias=testagram-internal-qa\n'
+            printf 'storeFile=app/internal-qa-keystore.jks\n'
+          } > android/internal-qa-key.properties
+          chmod 600 android/internal-qa-key.properties android/app/internal-qa-keystore.jks
+          python3 tool/configure_android_internal_signing.py
+
+          common_defines=(
+            "--dart-define=TESTAGRAM_API_URL=$TESTAGRAM_API_URL"
+            "--dart-define=TESTAGRAM_FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID"
+            "--dart-define=TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$FIREBASE_SENDER_ID"
+            "--dart-define=TESTAGRAM_FIREBASE_ANDROID_API_KEY=$FIREBASE_API_KEY"
+            "--dart-define=TESTAGRAM_FIREBASE_ANDROID_APP_ID=$FIREBASE_APP_ID"
+          )
+          flutter build apk --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" \
+            --obfuscate --split-debug-info=build/symbols/android-internal-qa "${common_defines[@]}"
+          flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" \
+            --obfuscate --split-debug-info=build/symbols/android-internal-qa "${common_defines[@]}"
+
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aab=build/app/outputs/bundle/release/app-release.aab
+          test -s "$apk"
+          test -s "$aab"
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          [[ -n "$sdk_root" ]] || { echo "::error::Android SDK root is not configured."; exit 1; }
+          aapt="$(find "$sdk_root/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$aapt"
+          package_line="$("$aapt" dump badging "$apk" | head -n 1)"
+          [[ "$package_line" == *"name='com.testagram.app'"* ]] || { echo "::error::APK package identity is not com.testagram.app: $package_line"; exit 1; }
+          apksigner="$(find "$sdk_root/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          "$apksigner" verify --verbose --print-certs "$apk"
+          jarsigner -verify -certs "$aab"
+          keytool -list -keystore android/app/internal-qa-keystore.jks \
+            -storepass "$store_password" -alias testagram-internal-qa >/dev/null
+          echo "Verified temporary internal-QA APK and AAB signatures. This per-run key is not a Play Store upload key."
+      - name: Upload internally signed Android QA artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: testagram-android-internal-qa-signed
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
+            build/symbols/android-internal-qa
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove disposable Android signing material
+        if: always()
+        run: |
+          rm -f android/app/internal-qa-keystore.jks android/internal-qa-key.properties
+          rm -f build/symbols/android-internal-qa/** 2>/dev/null || true
