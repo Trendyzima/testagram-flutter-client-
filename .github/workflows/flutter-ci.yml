@@ -134,7 +134,7 @@ jobs:
       - name: Build Flutter web
         run: |
           flutter build web --release \
-            --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
+            --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" 
           install -D cloudflare-pages/_headers build/web/_headers
       - name: Verify versioned Flutter entry points
         shell: bash
