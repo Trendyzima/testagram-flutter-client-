@@ -99,6 +99,19 @@ A00000000000000000000003 /* Profile */ = {
                 self.assertIn("microphone", info["NSMicrophoneUsageDescription"].lower())
                 self.assertIn("camera", info["NSCameraUsageDescription"].lower())
 
+
+    def test_configures_android_without_generating_ios(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._fixture(root)
+            import shutil
+            shutil.rmtree(root / "ios")
+            configure(root)
+            gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+            self.assertIn('applicationId = "com.testagram.app"', gradle)
+            self.assertTrue((root / "android/app/src/main/AndroidManifest.xml").is_file())
+            self.assertFalse((root / "ios").exists())
+
     def test_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
