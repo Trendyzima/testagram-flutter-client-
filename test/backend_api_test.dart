@@ -441,6 +441,51 @@ void main() {
       api.close();
     });
 
+    test('uploads followers-only post media into private storage', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/media/upload-intent') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/0123456789abcdef0123456789abcdef',
+                'url': '/api/media/upload?key=users%2Falice%2F0123456789abcdef0123456789abcdef',
+              },
+            }), 201);
+          }
+          if (request.method == 'PUT') return http.Response('', 204);
+          if (request.url.path == '/api/media/complete') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/0123456789abcdef0123456789abcdef',
+                'status': 'ready',
+                'visibility': 'private',
+              },
+            }), 201);
+          }
+          return http.Response('unexpected request', 500);
+        }),
+      );
+
+      final asset = await api.uploadPostImage(
+        name: 'followers.jpg',
+        contentType: 'image/jpeg',
+        bytes: [1, 2, 3],
+        visibility: 'followers',
+      );
+
+      expect(asset['visibility'], 'private');
+      expect(jsonDecode(requests[0].body)['visibility'], 'private');
+      expect(jsonDecode(requests[2].body)['visibility'], 'private');
+      expect(requests.map((request) => request.method), ['POST', 'PUT', 'POST']);
+      api.close();
+    });
+
     test('attaches a verified media asset to an owned main-feed post', () async {
       late http.Request captured;
       final api = BackendApi(
