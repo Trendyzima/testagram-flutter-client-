@@ -54,7 +54,6 @@ class FeedScreen extends StatefulWidget {
 
 class _FeedScreenState extends State<FeedScreen> {
   final _scroll = ScrollController();
-  PrepublicationReviewStore? _reviewStore;
   Future<PrepublicationReviewStore>? _reviewStoreFuture;
   List<PrepublicationReviewRecord> _reviews = [];
   bool _refreshingReviews = false;
@@ -112,7 +111,7 @@ class _FeedScreenState extends State<FeedScreen> {
         if (!_isCanonicalFeedPostUuid(accountId)) {
           throw const BackendApiException('The Backend did not return the canonical account identity.');
         }
-        return _reviewStore = SecurePrepublicationReviewStore(accountId: accountId);
+        return SecurePrepublicationReviewStore(accountId: accountId);
       } catch (_) {
         _reviewStoreFuture = null;
         rethrow;
