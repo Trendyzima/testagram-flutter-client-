@@ -680,4 +680,63 @@ void main() {
     api.close();
   });
 
+
+  testWidgets('persisted moderation review refreshes from Backend and records approval', (tester) async {
+    const reviewId = '550e8400-e29b-41d4-a716-446655440001';
+    final store = _MemoryPrepublicationReviewStore()
+      ..records.add(PrepublicationReviewRecord(
+        reviewId: reviewId,
+        status: 'pending',
+        submittedAt: DateTime.utc(2026, 12, 2, 10),
+      ));
+    final requestedPaths = <String>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+      client: MockClient((request) async {
+        requestedPaths.add(request.url.path);
+        if (request.url.path == '/api/feed/home') {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {'posts': [], 'has_more': false, 'next_cursor': ''},
+          }), 200);
+        }
+        if (request.url.path == '/api/social/moderation/reviews/$reviewId') {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'id': reviewId,
+              'status': 'approved',
+              'created_at': '2026-12-02T10:00:00Z',
+              'updated_at': '2026-12-02T10:05:00Z',
+            },
+          }), 200);
+        }
+        return http.Response(jsonEncode({'ok': false}), 404);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: FeedScreen(
+        api: api,
+        onSignOut: () async {},
+        reviewStore: store,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Awaiting moderation review'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Refresh'));
+    await tester.pumpAndSettle();
+
+    expect(
+      requestedPaths.where((path) => path == '/api/social/moderation/reviews/$reviewId').length,
+      1,
+    );
+    expect(find.text('Approved and published'), findsOneWidget);
+    expect(store.records.single.status, 'approved');
+    api.close();
+  });
+
+
 }
