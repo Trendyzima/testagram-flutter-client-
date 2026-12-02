@@ -245,6 +245,7 @@ class _FeedScreenState extends State<FeedScreen> {
       }
       if (mounted) {
         await _load(reset: true);
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('Attached ${attachedKeys.length} media item(s) to your approved post.'),
         ));
