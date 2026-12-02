@@ -147,7 +147,7 @@ class _FeedScreenState extends State<FeedScreen> {
         }
         final payload = _data(await widget.api.getPrepublicationReviewStatus(record.reviewId));
         final status = (payload['status'] ?? '').toString().toLowerCase();
-        if (!const {'pending', 'approved', 'rejected'}.contains(status)) {
+        if (!const {'pending', 'approved', 'rejected', 'cancelled'}.contains(status)) {
           throw const FormatException('Backend returned an unknown moderation review status');
         }
         final rawPostId = (payload['post_id'] ?? '').toString();
@@ -806,14 +806,18 @@ class _FeedScreenState extends State<FeedScreen> {
                             ? Icons.check_circle_outline
                             : review.status == 'rejected'
                                 ? Icons.info_outline
-                                : Icons.hourglass_top_rounded,
+                                : review.status == 'cancelled'
+                                    ? Icons.cancel_outlined
+                                    : Icons.hourglass_top_rounded,
                       ),
                       title: Text(
                         review.status == 'approved'
                             ? 'Approved and published'
                             : review.status == 'rejected'
                                 ? 'Not approved for publication'
-                                : 'Awaiting moderation review',
+                                : review.status == 'cancelled'
+                                    ? 'Review cancelled'
+                                    : 'Awaiting moderation review',
                       ),
                       subtitle: Text('Submitted ${review.submittedAt.toLocal()}'),
                       trailing: review.status == 'approved' && review.postId != null
