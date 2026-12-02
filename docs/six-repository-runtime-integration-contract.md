@@ -112,4 +112,4 @@ The Flutter `BackendApi` exposes the private-draft lifecycle (`GET/POST /api/soc
 
 Draft ownership, draft media readiness/ownership, story audience visibility, protected-account state, follow acceptance, block relationships, expiry and moderation are Backend decisions. Flutter never sends an owner ID as an authorization claim. Story bytes are private Data Centre media: the client must request a short-lived viewer-bound media assertion and send it in the Authorization header to the CDN; it must never expose a raw storage URL or place the assertion in a query string.
 
-These methods depend on the coordinated Backend and OpenAPI changes in Testagram-backend PR #699 and testagram-api PR #240. They are not production-adoptable until the corresponding Backend handlers and contract are merged and deployed together.
+These methods depend on the coordinated Backend and OpenAPI changes in Testagram-backend PR #699 and testagram-api PR #241. They are not production-adoptable until the corresponding Backend handlers and contract are merged and deployed together.
