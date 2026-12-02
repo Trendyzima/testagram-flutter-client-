@@ -128,11 +128,9 @@ class _FeedScreenState extends State<FeedScreen> {
       final records = await store.read();
       if (mounted) setState(() => _reviews = records);
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Your saved review history could not be read securely.')),
-        );
-      }
+      // Review history is ancillary UI state. A transient profile/storage
+      // failure must not enqueue a SnackBar ahead of a user's post actions.
+      // The authoritative submission and review state remain on the Backend.
     }
   }
 
