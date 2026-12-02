@@ -474,7 +474,7 @@ class BackendApi {
     if (!_isCanonicalAccountId(id)) {
       throw ArgumentError.value(reviewId, 'reviewId', 'Invalid pre-publication review UUID');
     }
-    return _request('GET', baseUri.resolve('/api/social/moderation/reviews/' + Uri.encodeComponent(id)));
+    return _request('GET', baseUri.resolve('/api/social/moderation/reviews/${Uri.encodeComponent(id)}'));
   }
 
   Future<Map<String, dynamic>> getPost(String postId) =>
