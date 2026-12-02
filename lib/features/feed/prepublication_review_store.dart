@@ -38,7 +38,7 @@ class PrepublicationReviewRecord {
     );
     if (!uuid.hasMatch(id) ||
         (postId != null && !uuid.hasMatch(postId)) ||
-        !const {'pending', 'approved', 'rejected'}.contains(status) ||
+        !const {'pending', 'approved', 'rejected', 'cancelled'}.contains(status) ||
         !const {'public', 'followers', 'private'}.contains(visibility) ||
         submittedAt == null) {
       return null;
