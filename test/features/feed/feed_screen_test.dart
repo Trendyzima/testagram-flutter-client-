@@ -6,6 +6,28 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:testagram/core/backend_api.dart';
 import 'package:testagram/features/feed/feed_screen.dart';
+import 'package:testagram/features/feed/prepublication_review_store.dart';
+
+
+class _MemoryPrepublicationReviewStore implements PrepublicationReviewStore {
+  final List<PrepublicationReviewRecord> records = [];
+
+  @override
+  Future<List<PrepublicationReviewRecord>> read() async => List.of(records);
+
+  @override
+  Future<void> save(PrepublicationReviewRecord record) async {
+    records.removeWhere((item) => item.reviewId == record.reviewId);
+    records.insert(0, record);
+  }
+
+  @override
+  Future<void> replace(List<PrepublicationReviewRecord> updated) async {
+    records
+      ..clear()
+      ..addAll(updated);
+  }
+}
 
 void main() {
   testWidgets('pinned lists appear as Home shortcuts and request the selected list feed', (tester) async {
@@ -155,7 +177,11 @@ void main() {
     );
 
     await tester.pumpWidget(MaterialApp(
-      home: FeedScreen(api: api, onSignOut: () async {}),
+      home: FeedScreen(
+        api: api,
+        onSignOut: () async {},
+        reviewStore: _MemoryPrepublicationReviewStore(),
+      ),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Compose post'));
