@@ -44,6 +44,23 @@ void main() {
       expect(record.status, 'approved');
     });
 
+    test('round-trips the approved post and its original audience', () {
+      const postId = '550e8400-e29b-41d4-a716-446655440003';
+      final record = PrepublicationReviewRecord(
+        reviewId: reviewId,
+        status: 'approved',
+        submittedAt: DateTime.utc(2026, 12, 2, 12),
+        postId: postId,
+        visibility: 'followers',
+      );
+
+      final restored = PrepublicationReviewRecord.fromJson(record.toJson());
+
+      expect(restored, isNotNull);
+      expect(restored!.postId, postId);
+      expect(restored.visibility, 'followers');
+    });
+
     test('rejects malformed IDs, unknown statuses and missing timestamps', () {
       for (final input in [
         {'review_id': 'not-a-uuid', 'status': 'pending', 'submitted_at': '2026-12-02T12:00:00Z'},
