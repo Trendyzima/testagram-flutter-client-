@@ -707,6 +707,8 @@ void main() {
             'data': {
               'id': reviewId,
               'status': 'approved',
+              'post_id': '550e8400-e29b-41d4-a716-446655440003',
+              'visibility': 'followers',
               'created_at': '2026-12-02T10:00:00Z',
               'updated_at': '2026-12-02T10:05:00Z',
             },
@@ -734,7 +736,10 @@ void main() {
       1,
     );
     expect(find.text('Approved and published'), findsOneWidget);
+    expect(find.text('Add media'), findsOneWidget);
     expect(store.records.single.status, 'approved');
+    expect(store.records.single.postId, '550e8400-e29b-41d4-a716-446655440003');
+    expect(store.records.single.visibility, 'followers');
     api.close();
   });
 
