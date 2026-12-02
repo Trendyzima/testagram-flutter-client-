@@ -526,30 +526,30 @@ class _FeedScreenState extends State<FeedScreen> {
         throw const BackendApiException('The server did not confirm the new post ID.');
       }
 
-      // Public CDN objects cannot be attached to followers/private posts.
-      // Until viewer-authorized private post-media delivery is implemented,
-      // keep those selected bytes on-device and never upload them publicly.
-      if (draft.visibility == 'public') {
-        for (final media in draft.media) {
-          final asset = media.contentType.startsWith('video/')
-              ? await widget.api.uploadPublicVideo(
-                  name: media.name,
-                  contentType: media.contentType,
-                  bytes: media.bytes,
-                )
-              : await widget.api.uploadPublicImage(
-                  name: media.name,
-                  contentType: media.contentType,
-                  bytes: media.bytes,
-                );
-          final key = (asset['key'] ?? '').toString();
-          if (key.isEmpty) {
-            throw const BackendApiException('The server did not confirm an uploaded image key.');
-          }
-          uploadedKeys.add(key);
-          await widget.api.attachPostMedia(postId, key);
-          attachedKeys.add(key);
+      // The upload intent and Backend attachment both bind media visibility
+      // to the post audience. Restricted media stays in private storage and
+      // is delivered only with a viewer-bound authorization from the Backend.
+      for (final media in draft.media) {
+        final asset = media.contentType.startsWith('video/')
+            ? await widget.api.uploadPostVideo(
+                name: media.name,
+                contentType: media.contentType,
+                bytes: media.bytes,
+                visibility: draft.visibility,
+              )
+            : await widget.api.uploadPostImage(
+                name: media.name,
+                contentType: media.contentType,
+                bytes: media.bytes,
+                visibility: draft.visibility,
+              );
+        final key = (asset['key'] ?? '').toString();
+        if (key.isEmpty) {
+          throw const BackendApiException('The server did not confirm an uploaded media key.');
         }
+        uploadedKeys.add(key);
+        await widget.api.attachPostMedia(postId, key);
+        attachedKeys.add(key);
       }
 
       if (!mounted) return;
@@ -558,11 +558,9 @@ class _FeedScreenState extends State<FeedScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(draft.media.isEmpty
               ? 'Your post was published.'
-              : draft.visibility != 'public'
-                  ? 'Your post was published with restricted visibility. Media was not uploaded because private-post media delivery is not yet supported.'
-                  : draft.media.any((media) => media.contentType.startsWith('video/'))
-                      ? 'Your post and video were published.'
-                      : 'Your post and ${attachedKeys.length} photo(s) were published.')),
+              : draft.media.any((media) => media.contentType.startsWith('video/'))
+                  ? 'Your post and video were published to your selected audience.'
+                  : 'Your post and ${attachedKeys.length} photo(s) were published to your selected audience.')),
         );
       }
     } catch (error) {
