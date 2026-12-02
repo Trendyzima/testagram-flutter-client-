@@ -243,13 +243,12 @@ class _FeedScreenState extends State<FeedScreen> {
         await widget.api.attachPostMedia(postId, key);
         attachedKeys.add(key);
       }
-      if (mounted) {
-        await _load(reset: true);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Attached ${attachedKeys.length} media item(s) to your approved post.'),
-        ));
-      }
+      if (!mounted) return;
+      await _load(reset: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Attached ${attachedKeys.length} media item(s) to your approved post.'),
+      ));
     } catch (error) {
       for (final key in uploadedKeys.where((key) => !attachedKeys.contains(key))) {
         try {
