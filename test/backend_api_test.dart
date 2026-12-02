@@ -893,6 +893,7 @@ void main() {
       await api.deleteSocialDraft('draft-1');
       await api.getSocialStories();
       await api.createSocialStory(
+        clientStoryId: 'story-client-0001',
         mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
         caption: 'A day outside',
         visibility: 'followers',
@@ -928,6 +929,7 @@ void main() {
         'poll_payload': {'question': 'Pick one'},
       });
       expect(jsonDecode(requests[6].body), {
+        'client_story_id': 'story-client-0001',
         'media_key': 'users/owner/0123456789abcdef0123456789abcdef',
         'caption': 'A day outside',
         'visibility': 'followers',
