@@ -817,6 +817,58 @@ void main() {
       api.close();
     });
 
+    test('routes every social-list operation through authenticated Backend APIs', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'social-list-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'ok': true, 'data': {'items': []}}), 200);
+        }),
+      );
+
+      await api.getSocialLists();
+      await api.createSocialList(
+        name: 'Close friends',
+        description: 'A private reading list',
+        visibility: 'private',
+      );
+      await api.getSocialList('list-1');
+      await api.updateSocialListPin('list-1', pinned: true);
+      await api.getSocialListMembers('list-1');
+      await api.addSocialListMember(listId: 'list-1', userId: 'user-2');
+      await api.removeSocialListMember(listId: 'list-1', userId: 'user-2');
+      await api.deleteSocialList('list-1');
+
+      expect(
+        requests.map((request) => '${request.method} ${request.url.path}').toList(),
+        [
+          'GET /api/social/lists',
+          'POST /api/social/lists',
+          'GET /api/social/lists/list-1',
+          'PUT /api/social/lists/list-1/pin',
+          'GET /api/social/lists/list-1/members',
+          'POST /api/social/lists/list-1/members',
+          'DELETE /api/social/lists/list-1/members/user-2',
+          'DELETE /api/social/lists/list-1',
+        ],
+      );
+      expect(jsonDecode(requests[1].body), {
+        'name': 'Close friends',
+        'description': 'A private reading list',
+        'visibility': 'private',
+      });
+      expect(jsonDecode(requests[3].body), {'pinned': true});
+      expect(jsonDecode(requests[5].body), {'user_id': 'user-2'});
+      expect(
+        requests.every((request) =>
+            request.headers['authorization'] == 'Bearer social-list-jwt'),
+        isTrue,
+      );
+      api.close();
+    });
+
     test('creates threads through the dedicated threads endpoint', () async {
       late http.Request captured;
       final api = BackendApi(
