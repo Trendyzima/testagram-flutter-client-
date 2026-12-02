@@ -399,11 +399,27 @@ class _FeedScreenState extends State<FeedScreen> {
     var postId = '';
     setState(() => _publishing = true);
     try {
-      final created = _data(await widget.api.createPost(
+      final submission = await widget.api.createPostSubmission(
         content: draft.content,
         visibility: draft.visibility,
         idempotencyKey: _newIdempotencyKey(),
-      ));
+      );
+      if (submission.awaitingReview) {
+        final review = _data(submission.body);
+        final reviewId = (review['review_id'] ?? '').toString();
+        final mediaNotice = draft.media.isEmpty
+            ? ''
+            : ' Your media was not uploaded; reselect it after the text is approved.';
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(reviewId.isEmpty
+                ? 'Your post was submitted for moderation review.$mediaNotice'
+                : 'Your post is awaiting moderation review.$mediaNotice'),
+          ));
+        }
+        return;
+      }
+      final created = _data(submission.body);
       postId = (created['id'] ?? '').toString();
       if (postId.isEmpty) {
         throw const BackendApiException('The server did not confirm the new post ID.');

@@ -336,6 +336,52 @@ void main() {
     api.close();
   });
 
+  testWidgets('main-feed composer explains that a 202 submission is awaiting moderation', (tester) async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/feed/home') {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {'posts': [], 'has_more': false, 'next_cursor': ''},
+          }), 200);
+        }
+        if (request.url.path == '/api/social/posts') {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'review_id': '550e8400-e29b-41d4-a716-446655440001',
+              'status': 'pending',
+              'publication': 'withheld_pending_review',
+            },
+          }), 202);
+        }
+        return http.Response(jsonEncode({'ok': false}), 404);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: FeedScreen(api: api, onSignOut: () async {}),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Compose post'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Awaiting moderation');
+    await tester.pumpAndSettle();
+    final publishButton = find.widgetWithText(FilledButton, 'Publish');
+    await tester.ensureVisible(publishButton);
+    await tester.tap(publishButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your post is awaiting moderation review.'), findsOneWidget);
+    expect(requests.where((r) => r.url.path == '/api/social/posts').length, 1);
+    expect(requests.where((r) => r.url.path == '/api/feed/home').length, 1);
+    api.close();
+  });
+
   testWidgets('main-feed composer publishes and reads the created post back', (tester) async {
     var created = false;
     final requests = <http.Request>[];
