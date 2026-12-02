@@ -315,6 +315,9 @@ class BackendApi {
     if (!allowedVisibility.contains(visibility)) {
       throw ArgumentError.value(visibility, 'visibility', 'Unsupported post visibility');
     }
+    // Backend media storage has public/private namespaces; followers-only
+    // posts use private objects and rely on Backend viewer authorization.
+    final mediaVisibility = visibility == 'public' ? 'public' : 'private';
     final normalizedType = contentType.toLowerCase().trim();
     if (!allowedTypes.contains(normalizedType)) {
       throw BackendApiException('Unsupported $mediaLabel content type.');
@@ -329,7 +332,7 @@ class BackendApi {
       body: {
         'name': name,
         'content_type': normalizedType,
-        'visibility': visibility,
+        'visibility': mediaVisibility,
         'size_bytes': bytes.length,
       },
     );
@@ -378,7 +381,7 @@ class BackendApi {
           baseUri.resolve('/api/media/complete'),
           body: {
             'key': key,
-            'visibility': visibility,
+            'visibility': mediaVisibility,
             'content_type': normalizedType,
             'checksum_sha256': checksum,
           },
