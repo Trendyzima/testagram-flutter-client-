@@ -54,7 +54,8 @@ class FeedScreen extends StatefulWidget {
 
 class _FeedScreenState extends State<FeedScreen> {
   final _scroll = ScrollController();
-  final PrepublicationReviewStore _reviewStore = SecurePrepublicationReviewStore();
+  PrepublicationReviewStore? _reviewStore;
+  Future<PrepublicationReviewStore>? _reviewStoreFuture;
   List<PrepublicationReviewRecord> _reviews = [];
   bool _refreshingReviews = false;
   final List<Map<String, dynamic>> _posts = [];
@@ -103,9 +104,26 @@ class _FeedScreenState extends State<FeedScreen> {
     return value is Map ? Map<String, dynamic>.from(value) : payload;
   }
 
+  Future<PrepublicationReviewStore> _ensureReviewStore() {
+    return _reviewStoreFuture ??= () async {
+      try {
+        final profile = _data(await widget.api.getMyProfile());
+        final accountId = (profile['id'] ?? '').toString().toLowerCase();
+        if (!_isCanonicalFeedPostUuid(accountId)) {
+          throw const BackendApiException('The Backend did not return the canonical account identity.');
+        }
+        return _reviewStore = SecurePrepublicationReviewStore(accountId: accountId);
+      } catch (_) {
+        _reviewStoreFuture = null;
+        rethrow;
+      }
+    }();
+  }
+
   Future<void> _loadReviewHistory() async {
     try {
-      final records = await _reviewStore.read();
+      final store = await _ensureReviewStore();
+      final records = await store.read();
       if (mounted) setState(() => _reviews = records);
     } catch (_) {
       if (mounted) {
@@ -120,6 +138,7 @@ class _FeedScreenState extends State<FeedScreen> {
     if (_refreshingReviews) return;
     setState(() => _refreshingReviews = true);
     try {
+      final store = await _ensureReviewStore();
       final refreshed = <PrepublicationReviewRecord>[];
       for (final record in _reviews) {
         if (record.status != 'pending') {
@@ -137,7 +156,7 @@ class _FeedScreenState extends State<FeedScreen> {
           submittedAt: record.submittedAt,
         ));
       }
-      await _reviewStore.replace(refreshed);
+      await store.replace(refreshed);
       if (mounted) setState(() => _reviews = refreshed);
     } catch (error) {
       if (mounted) {
@@ -150,17 +169,22 @@ class _FeedScreenState extends State<FeedScreen> {
     }
   }
 
-  Future<void> _recordReviewSubmission(Map<String, dynamic> response) async {
+  Future<bool> _recordReviewSubmission(Map<String, dynamic> response) async {
     final reviewId = (response['review_id'] ?? '').toString().toLowerCase();
     final record = PrepublicationReviewRecord.fromJson({
       'review_id': reviewId,
       'status': 'pending',
       'submitted_at': DateTime.now().toUtc().toIso8601String(),
     });
-    if (record == null) {
-      throw const BackendApiException('The server did not return a valid moderation review ID.');
+    if (record == null) return false;
+    try {
+      final store = await _ensureReviewStore();
+      await store.save(record);
+    } catch (_) {
+      // The server has already accepted the submission. Local history failure
+      // must not turn a successful 202 into a misleading publication failure.
+      return false;
     }
-    await _reviewStore.save(record);
     if (mounted) {
       setState(() {
         _reviews = [
@@ -169,6 +193,7 @@ class _FeedScreenState extends State<FeedScreen> {
         ].take(SecurePrepublicationReviewStore.maxRecords).toList();
       });
     }
+    return true;
   }
 
   Future<void> _loadPinnedLists() async {
@@ -479,7 +504,7 @@ class _FeedScreenState extends State<FeedScreen> {
       );
       if (submission.awaitingReview) {
         final review = _data(submission.body);
-        await _recordReviewSubmission(review);
+        final historySaved = await _recordReviewSubmission(review);
         final reviewId = (review['review_id'] ?? '').toString();
         final mediaNotice = draft.media.isEmpty
             ? ''
@@ -488,7 +513,9 @@ class _FeedScreenState extends State<FeedScreen> {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(reviewId.isEmpty
                 ? 'Your post was submitted for moderation review.$mediaNotice'
-                : 'Your post is awaiting moderation review.$mediaNotice'),
+                : historySaved
+                    ? 'Your post is awaiting moderation review.$mediaNotice'
+                    : 'Your post was submitted for review, but this device could not save its review history.$mediaNotice'),
           ));
         }
         return;
