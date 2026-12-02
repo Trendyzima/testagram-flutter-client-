@@ -2,20 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-bool _isCanonicalUuid(String value) {
-  if (value.length != 36) return false;
-  for (var i = 0; i < value.length; i++) {
-    final code = value.codeUnitAt(i);
-    if (i == 8 || i == 13 || i == 18 || i == 23) {
-      if (code != 45) return false;
-    } else if (!((code >= 48 && code <= 57) ||
-        (code >= 97 && code <= 102))) {
-      return false;
-    }
-  }
-  return true;
-}
-
 class PrepublicationReviewRecord {
   const PrepublicationReviewRecord({
     required this.reviewId,
@@ -47,15 +33,16 @@ class PrepublicationReviewRecord {
     final rawPostId = (value['post_id'] ?? '').toString().toLowerCase();
     final postId = rawPostId.isEmpty ? null : rawPostId;
     final visibility = (value['visibility'] ?? 'public').toString().toLowerCase();
-
-    if (!_isCanonicalUuid(id) ||
-        (postId != null && !_isCanonicalUuid(postId)) ||
+    final uuid = RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    );
+    if (!uuid.hasMatch(id) ||
+        (postId != null && !uuid.hasMatch(postId)) ||
         !const {'pending', 'approved', 'rejected'}.contains(status) ||
         !const {'public', 'followers', 'private'}.contains(visibility) ||
         submittedAt == null) {
       return null;
     }
-
     return PrepublicationReviewRecord(
       reviewId: id,
       status: status,
@@ -78,7 +65,9 @@ class SecurePrepublicationReviewStore implements PrepublicationReviewStore {
     FlutterSecureStorage? storage,
   })  : accountId = accountId.toLowerCase(),
         _storage = storage ?? const FlutterSecureStorage() {
-    if (!_isCanonicalUuid(this.accountId)) {
+    if (!RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    ).hasMatch(this.accountId)) {
       throw ArgumentError.value(
         accountId,
         'accountId',
@@ -99,12 +88,10 @@ class SecurePrepublicationReviewStore implements PrepublicationReviewStore {
   Future<List<PrepublicationReviewRecord>> read() async {
     final raw = await _storage.read(key: storageKey);
     if (raw == null || raw.isEmpty) return [];
-
     final decoded = jsonDecode(raw);
     if (decoded is! List) {
       throw const FormatException('Stored moderation review history is invalid');
     }
-
     final records = <PrepublicationReviewRecord>[];
     for (final item in decoded) {
       final record = PrepublicationReviewRecord.fromJson(item);
