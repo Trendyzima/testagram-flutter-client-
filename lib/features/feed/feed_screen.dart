@@ -141,7 +141,7 @@ class _FeedScreenState extends State<FeedScreen> {
       final store = await _ensureReviewStore();
       final refreshed = <PrepublicationReviewRecord>[];
       for (final record in _reviews) {
-        if (record.status != 'pending') {
+        if (record.status == 'rejected') {
           refreshed.add(record);
           continue;
         }
@@ -150,10 +150,14 @@ class _FeedScreenState extends State<FeedScreen> {
         if (!const {'pending', 'approved', 'rejected'}.contains(status)) {
           throw const FormatException('Backend returned an unknown moderation review status');
         }
+        final rawPostId = (payload['post_id'] ?? '').toString();
+        final visibility = (payload['visibility'] ?? record.visibility).toString().toLowerCase();
         refreshed.add(PrepublicationReviewRecord(
           reviewId: record.reviewId,
           status: status,
           submittedAt: record.submittedAt,
+          postId: rawPostId.isEmpty ? null : rawPostId,
+          visibility: visibility,
         ));
       }
       await store.replace(refreshed);
@@ -169,12 +173,13 @@ class _FeedScreenState extends State<FeedScreen> {
     }
   }
 
-  Future<bool> _recordReviewSubmission(Map<String, dynamic> response) async {
+  Future<bool> _recordReviewSubmission(Map<String, dynamic> response, {required String visibility}) async {
     final reviewId = (response['review_id'] ?? '').toString().toLowerCase();
     final record = PrepublicationReviewRecord.fromJson({
       'review_id': reviewId,
       'status': 'pending',
       'submitted_at': DateTime.now().toUtc().toIso8601String(),
+      'visibility': visibility,
     });
     if (record == null) return false;
     try {
@@ -194,6 +199,72 @@ class _FeedScreenState extends State<FeedScreen> {
       });
     }
     return true;
+  }
+
+  Future<void> _attachMediaToApprovedReview(PrepublicationReviewRecord review) async {
+    final postId = review.postId;
+    if (postId == null || postId.isEmpty || _publishing) return;
+    final draft = await showModalBottomSheet<_PostDraft>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _PostComposerSheet(
+        api: widget.api,
+        mediaOnly: true,
+        initialVisibility: review.visibility,
+      ),
+    );
+    if (!mounted || draft == null || draft.media.isEmpty) return;
+
+    final uploadedKeys = <String>[];
+    final attachedKeys = <String>{};
+    setState(() => _publishing = true);
+    try {
+      for (final media in draft.media) {
+        final asset = media.contentType.startsWith('video/')
+            ? await widget.api.uploadPostVideo(
+                name: media.name,
+                contentType: media.contentType,
+                bytes: media.bytes,
+                visibility: review.visibility,
+              )
+            : await widget.api.uploadPostImage(
+                name: media.name,
+                contentType: media.contentType,
+                bytes: media.bytes,
+                visibility: review.visibility,
+              );
+        final key = (asset['key'] ?? '').toString();
+        if (key.isEmpty) {
+          throw const BackendApiException('The server did not confirm an uploaded media key.');
+        }
+        uploadedKeys.add(key);
+        await widget.api.attachPostMedia(postId, key);
+        attachedKeys.add(key);
+      }
+      if (mounted) {
+        await _load(reset: true);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Attached ${attachedKeys.length} media item(s) to your approved post.'),
+        ));
+      }
+    } catch (error) {
+      for (final key in uploadedKeys.where((key) => !attachedKeys.contains(key))) {
+        try {
+          await widget.api.deleteMedia(key);
+        } catch (_) {
+          // The Backend janitor retries orphaned-object deletion.
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Media was not fully attached: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
   }
 
   Future<void> _loadPinnedLists() async {
@@ -504,7 +575,7 @@ class _FeedScreenState extends State<FeedScreen> {
       );
       if (submission.awaitingReview) {
         final review = _data(submission.body);
-        final historySaved = await _recordReviewSubmission(review);
+        final historySaved = await _recordReviewSubmission(review, visibility: draft.visibility);
         final reviewId = (review['review_id'] ?? '').toString();
         final mediaNotice = draft.media.isEmpty
             ? ''
