@@ -44,6 +44,8 @@ The Android emulator test verifies:
 - PNG upload, Backend media verification, attachment to an owned post and readback.
 - MP4 upload, Backend media verification, attachment, video classification and readback.
 - Text, image and video post visibility in the authenticated latest feed.
+- Followers-only and private posts attach private media; unauthorized viewers cannot obtain a playable/download URL, while an eligible follower or author can read the media.
+- Public media cannot be attached to a followers/private post, and private media cannot be attached to a public post.
 - Logout revocation and rejection of the old access token.
 
 A successful signup workflow alone does not prove the mailbox received the message. A successful authenticated workflow alone does not prove a new signup can receive and consume email verification.
