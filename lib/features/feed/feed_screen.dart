@@ -41,13 +41,14 @@ bool _isCanonicalFeedPostUuid(String value) {
 }
 
 class FeedScreen extends StatefulWidget {
-  const FeedScreen({super.key, required this.api, required this.onSignOut, this.listId, this.feedTitle, this.composeOnOpen = false, this.initialFeedMode = 'for_you'});
+  const FeedScreen({super.key, required this.api, required this.onSignOut, this.listId, this.feedTitle, this.composeOnOpen = false, this.initialFeedMode = 'for_you', this.reviewStore});
   final BackendApi api;
   final Future<void> Function() onSignOut;
   final String? listId;
   final String? feedTitle;
   final bool composeOnOpen;
   final String initialFeedMode;
+  final PrepublicationReviewStore? reviewStore;
   @override
   State<FeedScreen> createState() => _FeedScreenState();
 }
@@ -104,6 +105,8 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   Future<PrepublicationReviewStore> _ensureReviewStore() {
+    final provided = widget.reviewStore;
+    if (provided != null) return Future.value(provided);
     return _reviewStoreFuture ??= () async {
       try {
         final profile = _data(await widget.api.getMyProfile());
