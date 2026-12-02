@@ -104,3 +104,12 @@ Normal Flutter navigation deliberately excludes staff-only identity review route
 - `testagram.realtime.ticket` and `testagram.media.token` are Backend-issued, short-lived signaling/media credentials. Flutter does not request them until a verified public realtime endpoint, WebRTC transport, permissions and media-encryption lifecycle are deployed. A call history/session record is not evidence of a live call.
 - `testagram.posts.like*`, `testagram.posts.repost*`, `testagram.replies.create`, `testagram.bookmarks.*`, and `testagram.notifications.*` are implemented through the matching first-class `/api/social/*` routes where available; capability aliases are not additional microservice endpoints. Follow-request capabilities dispatch to the same canonical `/api/social/follow-requests/*` handlers.
 - The parity boundary excludes staff/admin identity review, provider callbacks, infrastructure health/metrics, replication ingress and private microservice endpoints. TV health and IPTV social routes are a separate optional TV surface and are not silently mapped into the core social navigation.
+
+
+## Private drafts, stories and moderation appeals (2026-12-02)
+
+The Flutter `BackendApi` exposes the private-draft lifecycle (`GET/POST /api/social/drafts`, `GET/PUT/DELETE /api/social/drafts/{draft_id}`), the 24-hour story lifecycle (`GET/POST /api/social/stories`, `GET/DELETE /api/social/stories/{story_id}`, story views and reactions), and user-owned moderation appeal create/status routes. Every operation uses the canonical Testagram-native bearer token and the public Backend origin.
+
+Draft ownership, draft media readiness/ownership, story audience visibility, protected-account state, follow acceptance, block relationships, expiry and moderation are Backend decisions. Flutter never sends an owner ID as an authorization claim. Story bytes are private Data Centre media: the client must request a short-lived viewer-bound media assertion and send it in the Authorization header to the CDN; it must never expose a raw storage URL or place the assertion in a query string.
+
+These methods depend on the coordinated Backend and OpenAPI changes in Testagram-backend PR #699 and testagram-api PR #240. They are not production-adoptable until the corresponding Backend handlers and contract are merged and deployed together.
