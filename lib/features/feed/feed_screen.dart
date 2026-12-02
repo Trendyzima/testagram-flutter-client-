@@ -816,6 +816,13 @@ class _FeedScreenState extends State<FeedScreen> {
                                 : 'Awaiting moderation review',
                       ),
                       subtitle: Text('Submitted ${review.submittedAt.toLocal()}'),
+                      trailing: review.status == 'approved' && review.postId != null
+                          ? TextButton.icon(
+                              onPressed: _publishing ? null : () => _attachMediaToApprovedReview(review),
+                              icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                              label: const Text('Add media'),
+                            )
+                          : null,
                     ),
                 ],
               ),
