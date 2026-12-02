@@ -183,6 +183,32 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!mounted) return;
     final kind = (item['kind'] ?? '').toString().toLowerCase();
     final postId = (item['post_id'] ?? '').toString();
+    if (kind == 'social.moderation.review.approved' ||
+        kind == 'social.moderation.review.rejected') {
+      final approved = kind.endsWith('.approved');
+      if (!approved && mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Post review update'),
+            content: const Text(
+              'Your submission was reviewed and was not approved for publication. You can edit your content and submit a new post that follows Testagram community rules.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      } else if (approved && postId.isNotEmpty && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => PostDetailScreen(api: widget.api, postId: postId),
+        ));
+      }
+      return;
+    }
     if (kind.startsWith('wallet.')) {
       final rawPayload = item['payload'];
       final payload = rawPayload is Map
@@ -368,9 +394,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           payload['amount'] ??
                           '')
                       .toString();
-                  final title = rawKind == 'mention'
-                      ? '$actorName mentioned you in a post'
-                      : rawKind.startsWith('wallet.')
+                  final title = rawKind == 'social.moderation.review.approved'
+                      ? 'Your post was approved and published'
+                      : rawKind == 'social.moderation.review.rejected'
+                          ? 'Your post was not approved for publication'
+                          : rawKind == 'mention'
+                              ? '$actorName mentioned you in a post'
+                              : rawKind.startsWith('wallet.')
                           ? _walletNotificationTitle(rawKind, walletAmount)
                           : rawKind == 'social.reactions.aggregated'
                               ? 'People reacted to your post'
