@@ -32,6 +32,21 @@ void main() {
       expect(restored.submittedAt, submittedAt);
     });
 
+    test('round-trips a cancelled review record', () {
+      final record = PrepublicationReviewRecord(
+        reviewId: reviewId,
+        status: 'cancelled',
+        submittedAt: DateTime.utc(2026, 12, 2, 12),
+        visibility: 'followers',
+      );
+
+      final restored = PrepublicationReviewRecord.fromJson(record.toJson());
+
+      expect(restored, isNotNull);
+      expect(restored!.status, 'cancelled');
+      expect(restored.visibility, 'followers');
+    });
+
     test('normalizes review IDs and statuses', () {
       final record = PrepublicationReviewRecord.fromJson({
         'review_id': reviewId.toUpperCase(),
