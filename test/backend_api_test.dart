@@ -1818,4 +1818,101 @@ void main() {
     api.close();
   });
 
+  group('social drafts, stories and moderation appeals', () {
+    test('uses native Backend authentication for private draft and story lifecycle', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'native-social-token',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'ok': true, 'data': {}}), 200);
+        }),
+      );
+      const draftId = '123e4567-e89b-42d3-a456-426614174000';
+      const storyId = '223e4567-e89b-42d3-a456-426614174000';
+      const actionId = '323e4567-e89b-42d3-a456-426614174000';
+      const appealId = '423e4567-e89b-42d3-a456-426614174000';
+
+      await api.getSocialDrafts();
+      await api.createSocialDraft(
+        clientDraftId: 'draft-client-0001',
+        content: 'private draft',
+        visibility: 'private',
+        mediaKeys: const ['users/owner/0123456789abcdef0123456789abcdef'],
+        pollPayload: const {'question': 'Choose'},
+      );
+      await api.getSocialDraft(draftId);
+      await api.updateSocialDraft(draftId: draftId, content: 'updated');
+      await api.deleteSocialDraft(draftId);
+      await api.getSocialStories();
+      await api.createSocialStory(
+        clientStoryId: 'story-client-0001',
+        mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
+        caption: 'Story',
+      );
+      await api.getSocialStory(storyId);
+      await api.recordSocialStoryView(storyId);
+      await api.reactToSocialStory(storyId, reaction: '🔥');
+      await api.removeSocialStoryReaction(storyId);
+      await api.deleteSocialStory(storyId);
+      await api.createModerationAppeal(actionId: actionId, reason: 'Please review this decision.');
+      await api.getModerationAppealStatus(appealId);
+
+      expect(requests.map((request) => '${request.method} ${request.url.path}').toList(), [
+        'GET /api/social/drafts',
+        'POST /api/social/drafts',
+        'GET /api/social/drafts/$draftId',
+        'PUT /api/social/drafts/$draftId',
+        'DELETE /api/social/drafts/$draftId',
+        'GET /api/social/stories',
+        'POST /api/social/stories',
+        'GET /api/social/stories/$storyId',
+        'POST /api/social/stories/$storyId/views',
+        'PUT /api/social/stories/$storyId/reaction',
+        'DELETE /api/social/stories/$storyId/reaction',
+        'DELETE /api/social/stories/$storyId',
+        'POST /api/social/moderation/appeals',
+        'GET /api/social/moderation/appeals/$appealId',
+      ]);
+      expect(jsonDecode(requests[1].body), {
+        'client_draft_id': 'draft-client-0001',
+        'content': 'private draft',
+        'visibility': 'private',
+        'media_keys': ['users/owner/0123456789abcdef0123456789abcdef'],
+        'poll_payload': {'question': 'Choose'},
+      });
+      expect(jsonDecode(requests[6].body), {
+        'client_story_id': 'story-client-0001',
+        'media_key': 'users/owner/0123456789abcdef0123456789abcdef',
+        'caption': 'Story',
+        'visibility': 'followers',
+      });
+      expect(jsonDecode(requests[9].body), {'reaction': '🔥'});
+      expect(jsonDecode(requests[12].body), {
+        'action_id': actionId,
+        'reason': 'Please review this decision.',
+      });
+      expect(requests.every((request) =>
+          request.headers['authorization'] == 'Bearer native-social-token'), isTrue);
+      api.close();
+    });
+
+    test('rejects malformed draft story and appeal IDs before network access', () {
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      expect(() => api.getSocialDraft('not-a-uuid'), throwsArgumentError);
+      expect(() => api.updateSocialDraft(draftId: 'not-a-uuid', content: 'x'), throwsArgumentError);
+      expect(() => api.deleteSocialStory('not-a-uuid'), throwsArgumentError);
+      expect(() => api.getModerationAppealStatus('not-a-uuid'), throwsArgumentError);
+      expect(() => api.createModerationAppeal(actionId: 'not-a-uuid', reason: 'This is a valid reason'), throwsArgumentError);
+      expect(() => api.createSocialDraft(clientDraftId: 'short', content: 'draft'), throwsArgumentError);
+      expect(() => api.createSocialStory(clientStoryId: 'short', mediaKey: 'users/a/b'), throwsArgumentError);
+      api.close();
+    });
+  });
+
 }
