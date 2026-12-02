@@ -7,6 +7,13 @@ import 'money/kes_amount.dart';
 
 import 'package:http/http.dart' as http;
 
+class PostSubmissionResult {
+  const PostSubmissionResult({required this.body, required this.statusCode});
+  final Map<String, dynamic> body;
+  final int statusCode;
+  bool get awaitingReview => statusCode == 202;
+}
+
 class PrivateMediaAccess {
   const PrivateMediaAccess({required this.url, required this.authorization, required this.expiresAt});
   final Uri url;
@@ -429,7 +436,17 @@ class BackendApi {
     required String content,
     String visibility = 'public',
     required String idempotencyKey,
-  }) {
+  }) async => (await createPostSubmission(
+        content: content,
+        visibility: visibility,
+        idempotencyKey: idempotencyKey,
+      )).body;
+
+  Future<PostSubmissionResult> createPostSubmission({
+    required String content,
+    String visibility = 'public',
+    required String idempotencyKey,
+  }) async {
     final normalized = content.trim();
     const allowedVisibility = {'public', 'followers', 'private'};
     if (normalized.isEmpty || normalized.runes.length > 5000) {
@@ -441,12 +458,23 @@ class BackendApi {
     if (!RegExp(r'^[A-Za-z0-9._:-]{8,128}$').hasMatch(idempotencyKey)) {
       throw ArgumentError.value(idempotencyKey, 'idempotencyKey', 'Invalid idempotency key');
     }
-    return _request(
+    var statusCode = 0;
+    final body = await _request(
       'POST',
       baseUri.resolve('/api/social/posts'),
       body: {'content': normalized, 'visibility': visibility},
       extraHeaders: {'Idempotency-Key': idempotencyKey},
+      onResponseStatus: (value) => statusCode = value,
     );
+    return PostSubmissionResult(body: body, statusCode: statusCode);
+  }
+
+  Future<Map<String, dynamic>> getPrepublicationReviewStatus(String reviewId) {
+    final id = reviewId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) {
+      throw ArgumentError.value(reviewId, 'reviewId', 'Invalid pre-publication review UUID');
+    }
+    return _request('GET', baseUri.resolve('/api/social/moderation/reviews/' + Uri.encodeComponent(id)));
   }
 
   Future<Map<String, dynamic>> getPost(String postId) =>
@@ -1810,6 +1838,7 @@ class BackendApi {
     Map<String, dynamic>? body,
     Map<String, String> extraHeaders = const {},
     bool authenticated = true,
+    void Function(int statusCode)? onResponseStatus,
   }) async {
     Future<http.Response> send(
       Map<String, String> headers, {
@@ -1925,6 +1954,7 @@ class BackendApi {
         response = await send(headers);
       }
     }
+    onResponseStatus?.call(response.statusCode);
     if (response.statusCode == 503 &&
         response.headers['x-testagram-recovery'] == 'ready') {
       throw const BackendApiException(

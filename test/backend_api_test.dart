@@ -317,6 +317,58 @@ void main() {
       api.close();
     });
 
+    test('preserves HTTP 202 for a post awaiting native moderation review', () async {
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/social/posts');
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'review_id': '550e8400-e29b-41d4-a716-446655440001',
+              'status': 'pending',
+              'publication': 'withheld_pending_review',
+            },
+          }), 202);
+        }),
+      );
+
+      final result = await api.createPostSubmission(
+        content: 'Needs human review',
+        visibility: 'public',
+        idempotencyKey: 'post-review-123456',
+      );
+
+      expect(result.statusCode, 202);
+      expect(result.awaitingReview, isTrue);
+      expect((result.body['data'] as Map)['status'], 'pending');
+      api.close();
+    });
+
+    test('reads only the caller-scoped pre-publication review status route', () async {
+      late http.Request captured;
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {'id': '550e8400-e29b-41d4-a716-446655440001', 'status': 'pending'},
+          }), 200);
+        }),
+      );
+
+      await api.getPrepublicationReviewStatus('550e8400-e29b-41d4-a716-446655440001');
+
+      expect(captured.method, 'GET');
+      expect(captured.url.path, '/api/social/moderation/reviews/550e8400-e29b-41d4-a716-446655440001');
+      expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
+      expect(() => api.getPrepublicationReviewStatus('not-a-uuid'), throwsArgumentError);
+      api.close();
+    });
+
     test('rejects invalid post content, visibility and idempotency locally', () {
       final api = BackendApi(
         baseUri: Uri.parse('https://api.testagram.site'),
