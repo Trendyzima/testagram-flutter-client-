@@ -1259,8 +1259,14 @@ class _PostDraft {
 }
 
 class _PostComposerSheet extends StatefulWidget {
-  const _PostComposerSheet({required this.api});
+  const _PostComposerSheet({
+    required this.api,
+    this.mediaOnly = false,
+    this.initialVisibility = 'public',
+  });
   final BackendApi api;
+  final bool mediaOnly;
+  final String initialVisibility;
 
   @override
   State<_PostComposerSheet> createState() => _PostComposerSheetState();
@@ -1273,6 +1279,12 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
   List<Map<String, dynamic>> _mentionSuggestions = [];
   int _mentionGeneration = 0;
   String _activeMention = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _visibility = widget.initialVisibility;
+  }
 
   Future<void> _updateMentionSuggestions(String value) async {
     final match = RegExp(r'(?:^|\s)@([A-Za-z0-9_.]{2,30})$').firstMatch(value);
@@ -1415,11 +1427,9 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
   Widget build(BuildContext context) {
     final count = _controller.text.runes.length;
     final hasVideo = _media.any((media) => media.contentType.startsWith('video/'));
-    final canPublish = count > 0 &&
-        count <= 5000 &&
-        _media.length <= 4 &&
+    final canPublish = _media.length <= 4 &&
         (!hasVideo || _media.length == 1) &&
-        (_visibility == 'public' || _media.isEmpty);
+        (widget.mediaOnly ? _media.isNotEmpty : count > 0 && count <= 5000);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         18, 8, 18, MediaQuery.viewInsetsOf(context).bottom + 18,
@@ -1430,11 +1440,11 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(children: [
-              Expanded(child: Text('Create a post', style: Theme.of(context).textTheme.titleLarge)),
+              Expanded(child: Text(widget.mediaOnly ? 'Add media to approved post' : 'Create a post', style: Theme.of(context).textTheme.titleLarge)),
               TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
             ]),
             const SizedBox(height: 12),
-            TextField(
+            if (!widget.mediaOnly) TextField(
               controller: _controller,
               autofocus: true,
               minLines: 4,
@@ -1450,7 +1460,7 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
                 alignLabelWithHint: true,
               ),
             ),
-            if (_mentionSuggestions.isNotEmpty) ...[
+            if (!widget.mediaOnly && _mentionSuggestions.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text('Mention people', style: Theme.of(context).textTheme.labelMedium),
               const SizedBox(height: 5),
@@ -1527,28 +1537,32 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
                 ),
               ],
             ),
-            if (_media.isNotEmpty && _visibility != 'public') ...[
+            if (_media.isNotEmpty && _visibility != 'public' && !widget.mediaOnly) ...[
               const SizedBox(height: 8),
               const Text(
-                'Media attachments are currently available on public posts only. Remove media to publish to followers or privately.',
-                style: TextStyle(color: Colors.orange),
+                'These files will be stored privately and delivered only to viewers allowed by this post.',
               ),
             ],
-            const SizedBox(height: 8),
-            Text('Who can see this post?', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 8),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'public', label: Text('Everyone'), icon: Icon(Icons.public)),
-                ButtonSegment(value: 'followers', label: Text('Followers'), icon: Icon(Icons.people_outline)),
-                ButtonSegment(value: 'private', label: Text('Only me'), icon: Icon(Icons.lock_outline)),
-              ],
-              selected: {_visibility},
-              onSelectionChanged: (value) => setState(() => _visibility = value.first),
-            ),
+            if (widget.mediaOnly) ...[
+              const SizedBox(height: 8),
+              Text('Audience: ${_visibility == 'followers' ? 'Followers' : 'Only me'}'),
+            ] else ...[
+              const SizedBox(height: 8),
+              Text('Who can see this post?', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'public', label: Text('Everyone'), icon: Icon(Icons.public)),
+                  ButtonSegment(value: 'followers', label: Text('Followers'), icon: Icon(Icons.people_outline)),
+                  ButtonSegment(value: 'private', label: Text('Only me'), icon: Icon(Icons.lock_outline)),
+                ],
+                selected: {_visibility},
+                onSelectionChanged: (value) => setState(() => _visibility = value.first),
+              ),
+            ],
             const SizedBox(height: 14),
             Row(children: [
-              Expanded(child: Text('$count / 5000', style: Theme.of(context).textTheme.bodySmall)),
+              Expanded(child: Text(widget.mediaOnly ? '${_media.length} selected' : '$count / 5000', style: Theme.of(context).textTheme.bodySmall)),
               FilledButton.icon(
                 onPressed: canPublish ? () => Navigator.pop(context, _PostDraft(
                   content: _controller.text.trim(),
@@ -1556,7 +1570,7 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
                   media: List<_PostMediaDraft>.from(_media),
                 )) : null,
                 icon: const Icon(Icons.send),
-                label: const Text('Publish'),
+                label: Text(widget.mediaOnly ? 'Attach media' : 'Publish'),
               ),
             ]),
             const SizedBox(height: 4),
