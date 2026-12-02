@@ -869,6 +869,77 @@ void main() {
       api.close();
     });
 
+    test('routes private drafts and audience-gated stories through Backend APIs', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'ephemeral-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'ok': true, 'data': {'items': []}}), 200);
+        }),
+      );
+
+      await api.getSocialDrafts();
+      await api.saveSocialDraft(
+        clientDraftId: 'draft-client-0001',
+        content: 'private draft text',
+        visibility: 'private',
+        mediaKeys: const ['users/owner/0123456789abcdef0123456789abcdef'],
+        pollPayload: const {'question': 'Pick one'},
+      );
+      await api.getSocialDraft('draft-1');
+      await api.updateSocialDraft('draft-1', content: 'updated draft');
+      await api.deleteSocialDraft('draft-1');
+      await api.getSocialStories();
+      await api.createSocialStory(
+        mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
+        caption: 'A day outside',
+        visibility: 'followers',
+      );
+      await api.getSocialStory('story-1');
+      await api.recordSocialStoryView('story-1');
+      await api.reactToSocialStory('story-1', '❤️');
+      await api.removeSocialStoryReaction('story-1');
+      await api.deleteSocialStory('story-1');
+
+      expect(
+        requests.map((request) => '${request.method} ${request.url.path}').toList(),
+        [
+          'GET /api/social/drafts',
+          'POST /api/social/drafts',
+          'GET /api/social/drafts/draft-1',
+          'PUT /api/social/drafts/draft-1',
+          'DELETE /api/social/drafts/draft-1',
+          'GET /api/social/stories',
+          'POST /api/social/stories',
+          'GET /api/social/stories/story-1',
+          'POST /api/social/stories/story-1/views',
+          'PUT /api/social/stories/story-1/reaction',
+          'DELETE /api/social/stories/story-1/reaction',
+          'DELETE /api/social/stories/story-1',
+        ],
+      );
+      expect(jsonDecode(requests[1].body), {
+        'client_draft_id': 'draft-client-0001',
+        'content': 'private draft text',
+        'visibility': 'private',
+        'media_keys': ['users/owner/0123456789abcdef0123456789abcdef'],
+        'poll_payload': {'question': 'Pick one'},
+      });
+      expect(jsonDecode(requests[6].body), {
+        'media_key': 'users/owner/0123456789abcdef0123456789abcdef',
+        'caption': 'A day outside',
+        'visibility': 'followers',
+      });
+      expect(
+        requests.every((request) =>
+            request.headers['authorization'] == 'Bearer ephemeral-jwt'),
+        isTrue,
+      );
+      api.close();
+    });
+
     test('creates threads through the dedicated threads endpoint', () async {
       late http.Request captured;
       final api = BackendApi(
