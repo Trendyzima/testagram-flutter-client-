@@ -1545,7 +1545,7 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
             ],
             if (widget.mediaOnly) ...[
               const SizedBox(height: 8),
-              Text('Audience: ${_visibility == 'followers' ? 'Followers' : 'Only me'}'),
+              Text('Audience: ${_visibility == 'public' ? 'Everyone' : _visibility == 'followers' ? 'Followers' : 'Only me'}'),
             ] else ...[
               const SizedBox(height: 8),
               Text('Who can see this post?', style: Theme.of(context).textTheme.labelLarge),
