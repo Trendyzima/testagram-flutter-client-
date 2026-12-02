@@ -449,7 +449,7 @@ class BackendApi {
           baseUri.resolve('/api/media/complete'),
           body: {
             'key': key,
-            'visibility': 'public',
+            'visibility': visibility,
             'content_type': normalizedType,
             'checksum_sha256': checksum,
           },
