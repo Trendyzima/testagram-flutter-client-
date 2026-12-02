@@ -177,11 +177,7 @@ void main() {
     );
 
     await tester.pumpWidget(MaterialApp(
-      home: FeedScreen(
-        api: api,
-        onSignOut: () async {},
-        reviewStore: _MemoryPrepublicationReviewStore(),
-      ),
+      home: FeedScreen(api: api, onSignOut: () async {}),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Compose post'));
@@ -390,7 +386,11 @@ void main() {
     );
 
     await tester.pumpWidget(MaterialApp(
-      home: FeedScreen(api: api, onSignOut: () async {}),
+      home: FeedScreen(
+        api: api,
+        onSignOut: () async {},
+        reviewStore: _MemoryPrepublicationReviewStore(),
+      ),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Compose post'));
