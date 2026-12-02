@@ -3,6 +3,17 @@ import 'package:testagram/features/feed/prepublication_review_store.dart';
 
 void main() {
   group('PrepublicationReviewRecord', () {
+  test('secure review storage is isolated by canonical account UUID', () {
+    const accountId = '550e8400-e29b-41d4-a716-446655440002';
+    final store = SecurePrepublicationReviewStore(accountId: accountId);
+
+    expect(store.storageKey, endsWith(accountId));
+    expect(
+      () => SecurePrepublicationReviewStore(accountId: 'not-an-account'),
+      throwsArgumentError,
+    );
+  });
+
     const reviewId = '550e8400-e29b-41d4-a716-446655440001';
 
     test('round-trips a pending review record', () {
