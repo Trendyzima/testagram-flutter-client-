@@ -1090,6 +1090,44 @@ void main() {
       api.close();
     });
 
+    test('uploads followers-only post media into the private namespace', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/media/upload-intent') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {'key': 'media/private-key-1', 'url': '/api/media/upload?key=media%2Fprivate-key-1'},
+            }), 201);
+          }
+          if (request.method == 'PUT') return http.Response('', 204);
+          if (request.url.path == '/api/media/complete') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {'key': 'media/private-key-1', 'status': 'ready'},
+            }), 201);
+          }
+          return http.Response('unexpected request', 500);
+        }),
+      );
+
+      final asset = await api.uploadPostImage(
+        name: 'followers.png',
+        contentType: 'image/png',
+        bytes: [4, 5, 6],
+        visibility: 'followers',
+      );
+
+      expect(asset['key'], 'media/private-key-1');
+      expect(jsonDecode(requests[0].body)['visibility'], 'private');
+      expect(jsonDecode(requests[2].body)['visibility'], 'private');
+      expect(requests[2].url.path, '/api/media/complete');
+      api.close();
+    });
+
     test('attaches only a ready media key through the thread media endpoint', () async {
       late http.Request captured;
       final api = BackendApi(
