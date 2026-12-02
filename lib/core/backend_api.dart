@@ -269,10 +269,14 @@ class BackendApi {
       _request('GET', baseUri.resolve('/api/social/stories'));
 
   Future<Map<String, dynamic>> createSocialStory({
+    required String clientStoryId,
     required String mediaKey,
     String caption = '',
     String visibility = 'followers',
   }) {
+    if (clientStoryId.length < 8 || clientStoryId.length > 128) {
+      throw ArgumentError.value(clientStoryId, 'clientStoryId', 'Invalid client story ID');
+    }
     final parts = mediaKey.split('/');
     final validHex = parts.length == 3 && parts[2].length == 32 &&
         parts[2].codeUnits.every((value) =>
@@ -284,6 +288,7 @@ class BackendApi {
       throw ArgumentError.value(visibility, 'visibility', 'Story visibility must be public or followers');
     }
     return _request('POST', baseUri.resolve('/api/social/stories'), body: {
+      'client_story_id': clientStoryId,
       'media_key': mediaKey,
       'caption': caption,
       'visibility': visibility,
