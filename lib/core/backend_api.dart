@@ -242,16 +242,30 @@ class BackendApi {
       _request('POST', baseUri.resolve('/api/threads'),
           body: {'body': body, 'visibility': visibility});
 
-  /// Uploads a public image through the Backend's bounded, authenticated
-  /// media gateway and verifies it before returning the ready asset.
+  /// Backwards-compatible public image upload helper.
   Future<Map<String, dynamic>> uploadPublicImage({
     required String name,
     required String contentType,
     required List<int> bytes,
-  }) => _uploadPublicMedia(
+  }) => uploadPostImage(
         name: name,
         contentType: contentType,
         bytes: bytes,
+        visibility: 'public',
+      );
+
+  /// Uploads a verified image for a post's exact audience. Restricted posts
+  /// use private storage and never receive a public object URL.
+  Future<Map<String, dynamic>> uploadPostImage({
+    required String name,
+    required String contentType,
+    required List<int> bytes,
+    required String visibility,
+  }) => _uploadPostMedia(
+        name: name,
+        contentType: contentType,
+        bytes: bytes,
+        visibility: visibility,
         allowedTypes: const {
           'image/jpeg',
           'image/png',
@@ -262,27 +276,45 @@ class BackendApi {
         mediaLabel: 'Image',
       );
 
-  /// Uploads a small public MP4/WebM clip through the same verified media
-  /// lifecycle used by images. Public post attachments are capped at 20 MiB.
+  /// Backwards-compatible public video upload helper.
   Future<Map<String, dynamic>> uploadPublicVideo({
     required String name,
     required String contentType,
     required List<int> bytes,
-  }) => _uploadPublicMedia(
+  }) => uploadPostVideo(
         name: name,
         contentType: contentType,
         bytes: bytes,
+        visibility: 'public',
+      );
+
+  /// Uploads a verified MP4/WebM clip for a post's exact audience.
+  Future<Map<String, dynamic>> uploadPostVideo({
+    required String name,
+    required String contentType,
+    required List<int> bytes,
+    required String visibility,
+  }) => _uploadPostMedia(
+        name: name,
+        contentType: contentType,
+        bytes: bytes,
+        visibility: visibility,
         allowedTypes: const {'video/mp4', 'video/webm'},
         mediaLabel: 'Video',
       );
 
-  Future<Map<String, dynamic>> _uploadPublicMedia({
+  Future<Map<String, dynamic>> _uploadPostMedia({
     required String name,
     required String contentType,
     required List<int> bytes,
+    required String visibility,
     required Set<String> allowedTypes,
     required String mediaLabel,
   }) async {
+    const allowedVisibility = {'public', 'followers', 'private'};
+    if (!allowedVisibility.contains(visibility)) {
+      throw ArgumentError.value(visibility, 'visibility', 'Unsupported post visibility');
+    }
     final normalizedType = contentType.toLowerCase().trim();
     if (!allowedTypes.contains(normalizedType)) {
       throw BackendApiException('Unsupported $mediaLabel content type.');
@@ -297,7 +329,7 @@ class BackendApi {
       body: {
         'name': name,
         'content_type': normalizedType,
-        'visibility': 'public',
+        'visibility': visibility,
         'size_bytes': bytes.length,
       },
     );
@@ -346,7 +378,7 @@ class BackendApi {
           baseUri.resolve('/api/media/complete'),
           body: {
             'key': key,
-            'visibility': 'public',
+            'visibility': visibility,
             'content_type': normalizedType,
             'checksum_sha256': checksum,
           },
