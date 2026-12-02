@@ -18,6 +18,7 @@ import 'social_post_text.dart';
 import '../federation/remote_post_detail_screen.dart';
 import 'feed_media_url.dart';
 import 'feed_request_policy.dart';
+import 'prepublication_review_store.dart';
 
 bool _isCanonicalFeedPostUuid(String value) {
   final parts = value.split('-');
@@ -53,6 +54,9 @@ class FeedScreen extends StatefulWidget {
 
 class _FeedScreenState extends State<FeedScreen> {
   final _scroll = ScrollController();
+  final PrepublicationReviewStore _reviewStore = SecurePrepublicationReviewStore();
+  List<PrepublicationReviewRecord> _reviews = [];
+  bool _refreshingReviews = false;
   final List<Map<String, dynamic>> _posts = [];
   final Set<String> _busy = {};
   bool _loading = false, _hasMore = true, _publishing = false;
@@ -73,6 +77,7 @@ class _FeedScreenState extends State<FeedScreen> {
         ? widget.initialFeedMode
         : 'for_you';
     _load(reset: true);
+    unawaited(_loadReviewHistory());
     if (widget.listId == null) unawaited(_loadPinnedLists());
     if (widget.composeOnOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -96,6 +101,74 @@ class _FeedScreenState extends State<FeedScreen> {
   Map<String, dynamic> _data(Map<String, dynamic> payload) {
     final value = payload['data'];
     return value is Map ? Map<String, dynamic>.from(value) : payload;
+  }
+
+  Future<void> _loadReviewHistory() async {
+    try {
+      final records = await _reviewStore.read();
+      if (mounted) setState(() => _reviews = records);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Your saved review history could not be read securely.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _refreshReviewHistory() async {
+    if (_refreshingReviews) return;
+    setState(() => _refreshingReviews = true);
+    try {
+      final refreshed = <PrepublicationReviewRecord>[];
+      for (final record in _reviews) {
+        if (record.status != 'pending') {
+          refreshed.add(record);
+          continue;
+        }
+        final payload = _data(await widget.api.getPrepublicationReviewStatus(record.reviewId));
+        final status = (payload['status'] ?? '').toString().toLowerCase();
+        if (!const {'pending', 'approved', 'rejected'}.contains(status)) {
+          throw const FormatException('Backend returned an unknown moderation review status');
+        }
+        refreshed.add(PrepublicationReviewRecord(
+          reviewId: record.reviewId,
+          status: status,
+          submittedAt: record.submittedAt,
+        ));
+      }
+      await _reviewStore.replace(refreshed);
+      if (mounted) setState(() => _reviews = refreshed);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not refresh moderation reviews: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _refreshingReviews = false);
+    }
+  }
+
+  Future<void> _recordReviewSubmission(Map<String, dynamic> response) async {
+    final reviewId = (response['review_id'] ?? '').toString().toLowerCase();
+    final record = PrepublicationReviewRecord.fromJson({
+      'review_id': reviewId,
+      'status': 'pending',
+      'submitted_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    if (record == null) {
+      throw const BackendApiException('The server did not return a valid moderation review ID.');
+    }
+    await _reviewStore.save(record);
+    if (mounted) {
+      setState(() {
+        _reviews = [
+          record,
+          ..._reviews.where((item) => item.reviewId != record.reviewId),
+        ].take(SecurePrepublicationReviewStore.maxRecords).toList();
+      });
+    }
   }
 
   Future<void> _loadPinnedLists() async {
@@ -406,6 +479,7 @@ class _FeedScreenState extends State<FeedScreen> {
       );
       if (submission.awaitingReview) {
         final review = _data(submission.body);
+        await _recordReviewSubmission(review);
         final reviewId = (review['review_id'] ?? '').toString();
         final mediaNotice = draft.media.isEmpty
             ? ''
@@ -597,10 +671,61 @@ class _FeedScreenState extends State<FeedScreen> {
           ),
         ),
       ),
+      if (_reviews.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Your post reviews', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      TextButton.icon(
+                        onPressed: _refreshingReviews ? null : _refreshReviewHistory,
+                        icon: _refreshingReviews
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.refresh, size: 18),
+                        label: const Text('Refresh'),
+                      ),
+                    ],
+                  ),
+                  for (final review in _reviews.take(3))
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        review.status == 'approved'
+                            ? Icons.check_circle_outline
+                            : review.status == 'rejected'
+                                ? Icons.info_outline
+                                : Icons.hourglass_top_rounded,
+                      ),
+                      title: Text(
+                        review.status == 'approved'
+                            ? 'Approved and published'
+                            : review.status == 'rejected'
+                                ? 'Not approved for publication'
+                                : 'Awaiting moderation review',
+                      ),
+                      subtitle: Text('Submitted ${review.submittedAt.toLocal()}'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
       Expanded(child: LayoutBuilder(
         builder: (context, constraints) {
           final timeline = RefreshIndicator(
-        onRefresh: () => _load(reset: true),
+        onRefresh: () async {
+          await _load(reset: true);
+          await _refreshReviewHistory();
+        },
         child: _loading && _posts.isEmpty
           ? ListView(
             physics: const AlwaysScrollableScrollPhysics(),
