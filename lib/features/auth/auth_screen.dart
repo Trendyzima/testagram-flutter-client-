@@ -1,4 +1,5 @@
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:image_picker/image_picker.dart';
@@ -47,6 +48,8 @@ class _AuthScreenState extends State<AuthScreen> {
   final _otp = TextEditingController();
   _Page _page = _Page.signIn;
   bool _busy = false, _obscure = true;
+  int _resendCooldownSeconds = 0;
+  Timer? _resendCooldownTimer;
   bool _adultConfirmed = false, _termsAccepted = false, _privacyAccepted = false;
   late final IdentityApplicationStore _identityStore;
   IdentityApplicationDraft? _identityDraft;
@@ -108,7 +111,26 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
+    _resendCooldownTimer?.cancel();
     _name.dispose(); _email.dispose(); _username.dispose(); _password.dispose(); _confirm.dispose(); _otp.dispose(); super.dispose();
+  }
+
+  void _startResendCooldown() {
+    _resendCooldownTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _resendCooldownSeconds = 60);
+    _resendCooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldownSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldownSeconds = 0);
+      } else {
+        setState(() => _resendCooldownSeconds--);
+      }
+    });
   }
 
   void _go(_Page p) {
@@ -340,6 +362,7 @@ class _AuthScreenState extends State<AuthScreen> {
         _page = _Page.verify;
         _notice = 'Your Testagram account has been created and a verification email has been queued. Check your inbox and spam folder; delivery to your mailbox is not confirmed yet. Enter the six-digit code or open the link once it arrives.';
       });
+      _startResendCooldown();
     });
   }
 
@@ -352,17 +375,22 @@ class _AuthScreenState extends State<AuthScreen> {
     await _run(() async {
       final application = _identityApplication;
       Map<String, dynamic>? queueResult;
-      if (application != null) {
-        final api = IdentityVerificationClient(backendOrigin: AppConfig.backendOrigin);
-        try {
-          queueResult = await api.resendVerification(application);
-        } finally {
-          api.close();
+      try {
+        if (application != null) {
+          final api = IdentityVerificationClient(backendOrigin: AppConfig.backendOrigin);
+          try {
+            queueResult = await api.resendVerification(application);
+          } finally {
+            api.close();
+          }
+        } else {
+          await widget.authClient.resendVerification(
+            _email.text.trim().toLowerCase(),
+          );
         }
-      } else {
-        await widget.authClient.resendVerification(
-          _email.text.trim().toLowerCase(),
-        );
+      } on NativeAuthException catch (error) {
+        if (error.statusCode == 429) _startResendCooldown();
+        rethrow;
       }
       if (mounted) {
         final notice = application == null
@@ -371,6 +399,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 ? 'A new verification email has been queued by Testagram. Check your inbox and spam folder; mailbox delivery is not confirmed yet.'
                 : 'Testagram could not queue the verification email. Your account remains unverified; please retry shortly.');
         setState(() => _notice = notice);
+        if (application == null || queueResult?['email_queued'] == true) {
+          _startResendCooldown();
+        }
       }
     });
   }
@@ -1013,9 +1044,13 @@ class _AuthScreenState extends State<AuthScreen> {
                 primaryAction('Verify email', _verifyCode),
               const SizedBox(height: 10),
               SizedBox(height: 52, child: OutlinedButton.icon(
-                onPressed: _busy ? null : _resend,
+                onPressed: _busy || _resendCooldownSeconds > 0 ? null : _resend,
                 icon: const Icon(Icons.mark_email_read_outlined),
-                label: Text(_identityApplication == null ? 'Resend code and link' : 'Resend verification link'),
+                label: Text(_resendCooldownSeconds > 0
+                    ? 'Resend available in ${_resendCooldownSeconds}s'
+                    : _identityApplication == null
+                        ? 'Resend code and link'
+                        : 'Resend verification link'),
               )),
             ],
             const SizedBox(height: 12),
