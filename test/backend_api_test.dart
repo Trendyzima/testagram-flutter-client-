@@ -940,6 +940,47 @@ void main() {
       api.close();
     });
 
+    test('private story media upload stays private through intent and completion', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'private-media-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.method == 'POST' && request.url.path == '/api/media/upload-intent') {
+            return http.Response(jsonEncode({'ok': true, 'data': {
+              'key': 'users/owner/0123456789abcdef0123456789abcdef',
+              'url': 'https://api.testagram.site/upload-object',
+            }}), 200);
+          }
+          if (request.method == 'PUT' && request.url.path == '/upload-object') {
+            return http.Response('', 200);
+          }
+          if (request.method == 'POST' && request.url.path == '/api/media/complete') {
+            return http.Response(jsonEncode({'ok': true, 'data': {
+              'key': 'users/owner/0123456789abcdef0123456789abcdef',
+              'status': 'ready',
+            }}), 200);
+          }
+          return http.Response('{}', 404);
+        }),
+      );
+
+      final result = await api.uploadPrivateImage(
+        name: 'story.jpg',
+        contentType: 'image/jpeg',
+        bytes: [1, 2, 3, 4],
+      );
+
+      expect(result['status'], 'ready');
+      final intent = jsonDecode(requests.first.body) as Map<String, dynamic>;
+      final completion = jsonDecode(requests.last.body) as Map<String, dynamic>;
+      expect(intent['visibility'], 'private');
+      expect(completion['visibility'], 'private');
+      expect(requests.first.headers['authorization'], 'Bearer private-media-jwt');
+      expect(requests.last.headers['authorization'], 'Bearer private-media-jwt');
+      api.close();
+    });
     test('creates threads through the dedicated threads endpoint', () async {
       late http.Request captured;
       final api = BackendApi(
