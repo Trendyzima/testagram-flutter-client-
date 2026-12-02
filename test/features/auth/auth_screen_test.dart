@@ -308,6 +308,17 @@ void main() {
     expect(nativeAuth.resendCalls, 1);
     expect(nativeAuth.resentEmail, 'person@example.test');
     expect(find.textContaining('Testagram will send a fresh verification code and link'), findsOneWidget);
+    final cooldownButton = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Resend available in 60s'),
+    );
+    expect(cooldownButton.onPressed, isNull);
+
+    await tester.pump(const Duration(seconds: 60));
+    expect(find.text('Resend code and link'), findsOneWidget);
+    final readyButton = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Resend code and link'),
+    );
+    expect(readyButton.onPressed, isNotNull);
   });
 
   testWidgets('verification page accepts the emailed six-digit OTP', (tester) async {
