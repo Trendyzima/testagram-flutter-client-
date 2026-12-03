@@ -32,10 +32,12 @@ jobs:
             "apex_signin|https://testagram.site/?mode=signin" \
             "apex_signup|https://testagram.site/?mode=signup" \
             "apex_forgot|https://testagram.site/?mode=forgot" \
+            "apex_verify|https://testagram.site/verify-email?token=probe-token" \\
             "www_root|https://www.testagram.site/" \
             "www_signin|https://www.testagram.site/?mode=signin" \
             "www_signup|https://www.testagram.site/?mode=signup" \
             "www_forgot|https://www.testagram.site/?mode=forgot" \
+            "www_verify|https://www.testagram.site/verify-email?token=probe-token" \\
             "pages_dev|https://testagram-flutter-web.pages.dev/"; do
             label="${item%%|*}"
             url="${item#*|}"
@@ -64,7 +66,7 @@ jobs:
 
           {
             echo "## Testagram production domain and ActivityPub acceptance"
-            echo "- Apex and www production domains: Flutter application shell for sign-in, signup and recovery routes"
+            echo "- Apex and www production domains: Flutter application shell for sign-in, signup, recovery and email-verification routes"
             echo "- Pages.dev preview: Flutter application shell"
             echo "- Public NodeInfo and WebFinger remain HTTP 503 until locked G3 acceptance"
             echo "- Read-only: no DNS, Worker, Pages, deployment, or account changes"
