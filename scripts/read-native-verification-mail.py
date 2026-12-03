@@ -134,8 +134,14 @@ def extract_verification(message_bytes: bytes, expected_recipient: str) -> dict[
     # Require the receiving mailbox's own authentication result to confirm
     # Testagram's DKIM signature. Do not trust a sender-supplied header copied
     # from the original message; recipient providers prepend this result.
-    auth_results = " ".join(message.get_all("Authentication-Results", []))
-    if not re.search(r"\\bdkim\\s*=\\s*pass\\b", auth_results, re.IGNORECASE):
+    auth_results = message.get_all("Authentication-Results", [])
+    trusted_authserv = os.environ.get("TESTAGRAM_STAGING_AUTH_SERV_ID", "mx.google.com").strip()
+    if not trusted_authserv or any(char in trusted_authserv for char in "\\r\\n;"):
+        fail("TESTAGRAM_STAGING_AUTH_SERV_ID is invalid.")
+    recipient_auth_result = str(auth_results[0]).strip() if auth_results else ""
+    if not recipient_auth_result.casefold().startswith(trusted_authserv.casefold() + ";"):
+        return None
+    if not re.search(r"\\bdkim\\s*=\\s*pass\\b", recipient_auth_result, re.IGNORECASE):
         return None
 
     body = html.unescape(message_bodies(message))
@@ -222,7 +228,16 @@ def self_test() -> None:
         fail("Verification email parser self-test failed.")
     if extract_verification(sample.as_bytes(), "other@example.test") is not None:
         fail("Verification email parser accepted the wrong recipient.")
-    print("PASS: controlled-mailbox parser extracts OTP and link token without logging either value.")
+    forged = email.message_from_bytes(sample.as_bytes(), policy=email.policy.default)
+    del forged["Authentication-Results"]
+    forged["Authentication-Results"] = "untrusted.example; dkim=pass"
+    if extract_verification(forged.as_bytes(), "qa+stage@example.test") is not None:
+        fail("Verification email parser trusted a sender-supplied authentication result.")
+    failed_dkim = email.message_from_bytes(sample.as_bytes(), policy=email.policy.default)
+    failed_dkim.replace_header("Authentication-Results", "mx.google.com; dkim=fail; spf=pass")
+    if extract_verification(failed_dkim.as_bytes(), "qa+stage@example.test") is not None:
+        fail("Verification email parser accepted a failed DKIM result.")
+    print("PASS: controlled-mailbox parser checks recipient, sender, trusted DKIM result, OTP and link without logging capabilities.")
 
 
 def main() -> None:
