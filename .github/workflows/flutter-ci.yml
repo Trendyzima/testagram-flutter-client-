@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TESTAGRAM_API_URL: ${{ vars.TESTAGRAM_API_URL || 'https://api.testagram.site' }}
+      TESTAGRAM_API_URL: ${{ vars.TESTAGRAM_STAGING_API_URL || 'https://staging.invalid' }}
       TESTAGRAM_FIREBASE_PROJECT_ID: ${{ secrets.TESTAGRAM_FIREBASE_PROJECT_ID }}
       TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}
       TESTAGRAM_FIREBASE_ANDROID_API_KEY: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_API_KEY }}
@@ -52,6 +52,29 @@ jobs:
         run: flutter analyze
       - name: Unit and widget tests
         run: flutter test --reporter expanded
+      - name: Validate CI Android artifact backend target
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          raw = os.environ.get("TESTAGRAM_API_URL", "")
+          url = urlparse(raw)
+          if url.scheme != "https" or not url.hostname:
+              raise SystemExit("CI Android artifact API target must be an HTTPS origin")
+          host = url.hostname.lower().rstrip(".")
+          if host in {"api.testagram.site", "testagram.site", "www.testagram.site", "media.testagram.site", "cdn.testagram.site"}:
+              raise SystemExit("Refusing to build CI QA artifacts that target production")
+          if url.path not in ("", "/") or url.query or url.fragment or url.username or url.password:
+              raise SystemExit("CI Android artifact API target must be a clean HTTPS origin")
+          if host == "staging.invalid":
+              print("::warning::TESTAGRAM_STAGING_API_URL is not configured; CI artifacts will use a non-routable placeholder and are not for live device acceptance.")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("CI Android artifacts target the non-routable staging.invalid placeholder because TESTAGRAM_STAGING_API_URL is not configured. Use the protected staging internal-QA workflow for a live installable artifact.\\n")
+          else:
+              print("Validated non-production HTTPS API origin for CI Android artifacts.")
+          PY
       - name: Normalize Android Firebase build configuration
         shell: bash
         run: |
@@ -63,6 +86,8 @@ jobs:
             printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
           done
           echo "Normalized Android Firebase build values without printing them."
+      - name: Validate Android Firebase project and app identity
+        run: python3 -m unittest tool/test_validate_android_firebase_identity.py && python3 tool/validate_android_firebase_identity.py
       - name: Build Android debug APK
         run: |
           flutter build apk --debug \
