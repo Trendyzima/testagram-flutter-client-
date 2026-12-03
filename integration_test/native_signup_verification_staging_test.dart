@@ -88,6 +88,11 @@ void main() {
       expect(accessToken, isNotNull);
       expect(accessToken!.length, greaterThanOrEqualTo(32));
     } finally {
+      try {
+        await client.signOut();
+      } catch (_) {
+        // Always clear local credentials even if staging logout is unavailable.
+      }
       await client.clearSession();
       client.close();
     }
