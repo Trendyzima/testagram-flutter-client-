@@ -221,7 +221,7 @@ jobs:
             return 1
           }
 
-          paths=("/?release=$GITHUB_SHA" "/?mode=signin&release=$GITHUB_SHA" "/?mode=signup&release=$GITHUB_SHA" "/?mode=forgot&release=$GITHUB_SHA")
+          paths=("/?release=$GITHUB_SHA" "/?mode=signin&release=$GITHUB_SHA" "/?mode=signup&release=$GITHUB_SHA" "/?mode=forgot&release=$GITHUB_SHA" "/verify-email?token=probe-token")
           for host in testagram-flutter-web.pages.dev testagram.site www.testagram.site; do
             for path in "${paths[@]}"; do
               wait_for_release "$host" "$path"
