@@ -30,6 +30,7 @@ jobs:
       TESTAGRAM_STAGING_IMAP_USERNAME: ${{ secrets.TESTAGRAM_STAGING_IMAP_USERNAME }}
       TESTAGRAM_STAGING_IMAP_PASSWORD: ${{ secrets.TESTAGRAM_STAGING_IMAP_PASSWORD }}
       TESTAGRAM_STAGING_IMAP_FOLDER: ${{ vars.TESTAGRAM_STAGING_IMAP_FOLDER || 'INBOX' }}
+      TESTAGRAM_STAGING_AUTH_SERV_ID: ${{ vars.TESTAGRAM_STAGING_AUTH_SERV_ID || 'mx.google.com' }}
       CONFIRM_STAGING_ONLY: ${{ inputs.confirm_staging_only }}
     steps:
       - uses: actions/checkout@v5
@@ -90,10 +91,10 @@ jobs:
           PY
           )"
           username="tgqa$GITHUB_RUN_ID"
-          printf 'Signup recipient: %s\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
-          printf 'TESTAGRAM_STAGING_SIGNUP_EMAIL=%s\n' "$alias" >> "$GITHUB_ENV"
-          printf 'TESTAGRAM_STAGING_SIGNUP_USERNAME=%s\n' "$username" >> "$GITHUB_ENV"
           echo "::add-mask::$alias"
+          printf 'Generated a unique controlled staging mailbox alias (redacted).\\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'TESTAGRAM_STAGING_SIGNUP_EMAIL=%s\\n' "$alias" >> "$GITHUB_ENV"
+          printf 'TESTAGRAM_STAGING_SIGNUP_USERNAME=%s\\n' "$username" >> "$GITHUB_ENV"
       - name: Generate Android platform scaffolding and resolve dependencies
         run: |
           flutter create --org com.testagram --project-name app --platforms=android .
