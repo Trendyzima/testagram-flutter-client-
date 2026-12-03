@@ -7,6 +7,13 @@ import 'money/kes_amount.dart';
 
 import 'package:http/http.dart' as http;
 
+class PostSubmissionResult {
+  const PostSubmissionResult({required this.body, required this.statusCode});
+  final Map<String, dynamic> body;
+  final int statusCode;
+  bool get awaitingReview => statusCode == 202;
+}
+
 class PrivateMediaAccess {
   const PrivateMediaAccess({required this.url, required this.authorization, required this.expiresAt});
   final Uri url;
@@ -235,16 +242,30 @@ class BackendApi {
       _request('POST', baseUri.resolve('/api/threads'),
           body: {'body': body, 'visibility': visibility});
 
-  /// Uploads a public image through the Backend's bounded, authenticated
-  /// media gateway and verifies it before returning the ready asset.
+  /// Backwards-compatible public image upload helper.
   Future<Map<String, dynamic>> uploadPublicImage({
     required String name,
     required String contentType,
     required List<int> bytes,
-  }) => _uploadPublicMedia(
+  }) => uploadPostImage(
         name: name,
         contentType: contentType,
         bytes: bytes,
+        visibility: 'public',
+      );
+
+  /// Uploads a verified image for a post's exact audience. Restricted posts
+  /// use private storage and never receive a public object URL.
+  Future<Map<String, dynamic>> uploadPostImage({
+    required String name,
+    required String contentType,
+    required List<int> bytes,
+    required String visibility,
+  }) => _uploadPostMedia(
+        name: name,
+        contentType: contentType,
+        bytes: bytes,
+        visibility: visibility,
         allowedTypes: const {
           'image/jpeg',
           'image/png',
@@ -255,27 +276,48 @@ class BackendApi {
         mediaLabel: 'Image',
       );
 
-  /// Uploads a small public MP4/WebM clip through the same verified media
-  /// lifecycle used by images. Public post attachments are capped at 20 MiB.
+  /// Backwards-compatible public video upload helper.
   Future<Map<String, dynamic>> uploadPublicVideo({
     required String name,
     required String contentType,
     required List<int> bytes,
-  }) => _uploadPublicMedia(
+  }) => uploadPostVideo(
         name: name,
         contentType: contentType,
         bytes: bytes,
+        visibility: 'public',
+      );
+
+  /// Uploads a verified MP4/WebM clip for a post's exact audience.
+  Future<Map<String, dynamic>> uploadPostVideo({
+    required String name,
+    required String contentType,
+    required List<int> bytes,
+    required String visibility,
+  }) => _uploadPostMedia(
+        name: name,
+        contentType: contentType,
+        bytes: bytes,
+        visibility: visibility,
         allowedTypes: const {'video/mp4', 'video/webm'},
         mediaLabel: 'Video',
       );
 
-  Future<Map<String, dynamic>> _uploadPublicMedia({
+  Future<Map<String, dynamic>> _uploadPostMedia({
     required String name,
     required String contentType,
     required List<int> bytes,
+    required String visibility,
     required Set<String> allowedTypes,
     required String mediaLabel,
   }) async {
+    const allowedVisibility = {'public', 'followers', 'private'};
+    if (!allowedVisibility.contains(visibility)) {
+      throw ArgumentError.value(visibility, 'visibility', 'Unsupported post visibility');
+    }
+    // Backend media storage has public/private namespaces; followers-only
+    // posts use private objects and rely on Backend viewer authorization.
+    final mediaVisibility = visibility == 'public' ? 'public' : 'private';
     final normalizedType = contentType.toLowerCase().trim();
     if (!allowedTypes.contains(normalizedType)) {
       throw BackendApiException('Unsupported $mediaLabel content type.');
@@ -290,7 +332,7 @@ class BackendApi {
       body: {
         'name': name,
         'content_type': normalizedType,
-        'visibility': 'public',
+        'visibility': mediaVisibility,
         'size_bytes': bytes.length,
       },
     );
@@ -339,7 +381,7 @@ class BackendApi {
           baseUri.resolve('/api/media/complete'),
           body: {
             'key': key,
-            'visibility': 'public',
+            'visibility': mediaVisibility,
             'content_type': normalizedType,
             'checksum_sha256': checksum,
           },
@@ -429,7 +471,17 @@ class BackendApi {
     required String content,
     String visibility = 'public',
     required String idempotencyKey,
-  }) {
+  }) async => (await createPostSubmission(
+        content: content,
+        visibility: visibility,
+        idempotencyKey: idempotencyKey,
+      )).body;
+
+  Future<PostSubmissionResult> createPostSubmission({
+    required String content,
+    String visibility = 'public',
+    required String idempotencyKey,
+  }) async {
     final normalized = content.trim();
     const allowedVisibility = {'public', 'followers', 'private'};
     if (normalized.isEmpty || normalized.runes.length > 5000) {
@@ -441,12 +493,23 @@ class BackendApi {
     if (!RegExp(r'^[A-Za-z0-9._:-]{8,128}$').hasMatch(idempotencyKey)) {
       throw ArgumentError.value(idempotencyKey, 'idempotencyKey', 'Invalid idempotency key');
     }
-    return _request(
+    var statusCode = 0;
+    final body = await _request(
       'POST',
       baseUri.resolve('/api/social/posts'),
       body: {'content': normalized, 'visibility': visibility},
       extraHeaders: {'Idempotency-Key': idempotencyKey},
+      onResponseStatus: (value) => statusCode = value,
     );
+    return PostSubmissionResult(body: body, statusCode: statusCode);
+  }
+
+  Future<Map<String, dynamic>> getPrepublicationReviewStatus(String reviewId) {
+    final id = reviewId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) {
+      throw ArgumentError.value(reviewId, 'reviewId', 'Invalid pre-publication review UUID');
+    }
+    return _request('GET', baseUri.resolve('/api/social/moderation/reviews/${Uri.encodeComponent(id)}'));
   }
 
   Future<Map<String, dynamic>> getPost(String postId) =>
@@ -1810,6 +1873,7 @@ class BackendApi {
     Map<String, dynamic>? body,
     Map<String, String> extraHeaders = const {},
     bool authenticated = true,
+    void Function(int statusCode)? onResponseStatus,
   }) async {
     Future<http.Response> send(
       Map<String, String> headers, {
@@ -1925,6 +1989,7 @@ class BackendApi {
         response = await send(headers);
       }
     }
+    onResponseStatus?.call(response.statusCode);
     if (response.statusCode == 503 &&
         response.headers['x-testagram-recovery'] == 'ready') {
       throw const BackendApiException(

@@ -18,6 +18,7 @@ import 'social_post_text.dart';
 import '../federation/remote_post_detail_screen.dart';
 import 'feed_media_url.dart';
 import 'feed_request_policy.dart';
+import 'prepublication_review_store.dart';
 
 bool _isCanonicalFeedPostUuid(String value) {
   final parts = value.split('-');
@@ -40,19 +41,23 @@ bool _isCanonicalFeedPostUuid(String value) {
 }
 
 class FeedScreen extends StatefulWidget {
-  const FeedScreen({super.key, required this.api, required this.onSignOut, this.listId, this.feedTitle, this.composeOnOpen = false, this.initialFeedMode = 'for_you'});
+  const FeedScreen({super.key, required this.api, required this.onSignOut, this.listId, this.feedTitle, this.composeOnOpen = false, this.initialFeedMode = 'for_you', this.reviewStore});
   final BackendApi api;
   final Future<void> Function() onSignOut;
   final String? listId;
   final String? feedTitle;
   final bool composeOnOpen;
   final String initialFeedMode;
+  final PrepublicationReviewStore? reviewStore;
   @override
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
 class _FeedScreenState extends State<FeedScreen> {
   final _scroll = ScrollController();
+  Future<PrepublicationReviewStore>? _reviewStoreFuture;
+  List<PrepublicationReviewRecord> _reviews = [];
+  bool _refreshingReviews = false;
   final List<Map<String, dynamic>> _posts = [];
   final Set<String> _busy = {};
   bool _loading = false, _hasMore = true, _publishing = false;
@@ -73,6 +78,7 @@ class _FeedScreenState extends State<FeedScreen> {
         ? widget.initialFeedMode
         : 'for_you';
     _load(reset: true);
+    unawaited(_loadReviewHistory());
     if (widget.listId == null) unawaited(_loadPinnedLists());
     if (widget.composeOnOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -96,6 +102,169 @@ class _FeedScreenState extends State<FeedScreen> {
   Map<String, dynamic> _data(Map<String, dynamic> payload) {
     final value = payload['data'];
     return value is Map ? Map<String, dynamic>.from(value) : payload;
+  }
+
+  Future<PrepublicationReviewStore> _ensureReviewStore() {
+    final provided = widget.reviewStore;
+    if (provided != null) return Future.value(provided);
+    return _reviewStoreFuture ??= () async {
+      try {
+        final profile = _data(await widget.api.getMyProfile());
+        final accountId = (profile['id'] ?? '').toString().toLowerCase();
+        if (!_isCanonicalFeedPostUuid(accountId)) {
+          throw const BackendApiException('The Backend did not return the canonical account identity.');
+        }
+        return SecurePrepublicationReviewStore(accountId: accountId);
+      } catch (_) {
+        _reviewStoreFuture = null;
+        rethrow;
+      }
+    }();
+  }
+
+  Future<void> _loadReviewHistory() async {
+    try {
+      final store = await _ensureReviewStore();
+      final records = await store.read();
+      if (mounted) setState(() => _reviews = records);
+    } catch (_) {
+      // Review history is ancillary UI state. A transient profile/storage
+      // failure must not enqueue a SnackBar ahead of a user's post actions.
+      // The authoritative submission and review state remain on the Backend.
+    }
+  }
+
+  Future<void> _refreshReviewHistory() async {
+    if (_refreshingReviews) return;
+    setState(() => _refreshingReviews = true);
+    try {
+      final store = await _ensureReviewStore();
+      final refreshed = <PrepublicationReviewRecord>[];
+      for (final record in _reviews) {
+        if (record.status == 'rejected') {
+          refreshed.add(record);
+          continue;
+        }
+        final payload = _data(await widget.api.getPrepublicationReviewStatus(record.reviewId));
+        final status = (payload['status'] ?? '').toString().toLowerCase();
+        if (!const {'pending', 'approved', 'rejected', 'cancelled'}.contains(status)) {
+          throw const FormatException('Backend returned an unknown moderation review status');
+        }
+        final rawPostId = (payload['post_id'] ?? '').toString();
+        final visibility = (payload['visibility'] ?? record.visibility).toString().toLowerCase();
+        refreshed.add(PrepublicationReviewRecord(
+          reviewId: record.reviewId,
+          status: status,
+          submittedAt: record.submittedAt,
+          postId: rawPostId.isEmpty ? null : rawPostId,
+          visibility: visibility,
+        ));
+      }
+      await store.replace(refreshed);
+      if (mounted) setState(() => _reviews = refreshed);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not refresh moderation reviews: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _refreshingReviews = false);
+    }
+  }
+
+  Future<bool> _recordReviewSubmission(Map<String, dynamic> response, {required String visibility}) async {
+    final reviewId = (response['review_id'] ?? '').toString().toLowerCase();
+    final record = PrepublicationReviewRecord.fromJson({
+      'review_id': reviewId,
+      'status': 'pending',
+      'submitted_at': DateTime.now().toUtc().toIso8601String(),
+      'visibility': visibility,
+    });
+    if (record == null) return false;
+    try {
+      final store = await _ensureReviewStore();
+      await store.save(record);
+    } catch (_) {
+      // The server has already accepted the submission. Local history failure
+      // must not turn a successful 202 into a misleading publication failure.
+      return false;
+    }
+    if (mounted) {
+      setState(() {
+        _reviews = [
+          record,
+          ..._reviews.where((item) => item.reviewId != record.reviewId),
+        ].take(SecurePrepublicationReviewStore.maxRecords).toList();
+      });
+    }
+    return true;
+  }
+
+  Future<void> _attachMediaToApprovedReview(PrepublicationReviewRecord review) async {
+    final postId = review.postId;
+    if (postId == null || postId.isEmpty || _publishing) return;
+    final draft = await showModalBottomSheet<_PostDraft>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _PostComposerSheet(
+        api: widget.api,
+        mediaOnly: true,
+        initialVisibility: review.visibility,
+      ),
+    );
+    if (!mounted || draft == null || draft.media.isEmpty) return;
+
+    final uploadedKeys = <String>[];
+    final attachedKeys = <String>{};
+    setState(() => _publishing = true);
+    try {
+      for (final media in draft.media) {
+        final asset = media.contentType.startsWith('video/')
+            ? await widget.api.uploadPostVideo(
+                name: media.name,
+                contentType: media.contentType,
+                bytes: media.bytes,
+                visibility: review.visibility,
+              )
+            : await widget.api.uploadPostImage(
+                name: media.name,
+                contentType: media.contentType,
+                bytes: media.bytes,
+                visibility: review.visibility,
+              );
+        final key = (asset['key'] ?? '').toString();
+        if (key.isEmpty) {
+          throw const BackendApiException('The server did not confirm an uploaded media key.');
+        }
+        uploadedKeys.add(key);
+        await widget.api.attachPostMedia(postId, key);
+        attachedKeys.add(key);
+      }
+      if (!mounted) return;
+      await _load(reset: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Attached ${attachedKeys.length} media item(s) to your approved post.'),
+      ));
+    } catch (error) {
+      for (final key in uploadedKeys.where((key) => !attachedKeys.contains(key))) {
+        try {
+          await widget.api.deleteMedia(key);
+        } catch (_) {
+          // The Backend janitor retries orphaned-object deletion.
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Media was not fully attached: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
   }
 
   Future<void> _loadPinnedLists() async {
@@ -399,31 +568,55 @@ class _FeedScreenState extends State<FeedScreen> {
     var postId = '';
     setState(() => _publishing = true);
     try {
-      final created = _data(await widget.api.createPost(
+      final submission = await widget.api.createPostSubmission(
         content: draft.content,
         visibility: draft.visibility,
         idempotencyKey: _newIdempotencyKey(),
-      ));
+      );
+      if (submission.awaitingReview) {
+        final review = _data(submission.body);
+        final historySaved = await _recordReviewSubmission(review, visibility: draft.visibility);
+        final reviewId = (review['review_id'] ?? '').toString();
+        final mediaNotice = draft.media.isEmpty
+            ? ''
+            : ' Your media was not uploaded; reselect it after the text is approved.';
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(reviewId.isEmpty
+                ? 'Your post was submitted for moderation review.$mediaNotice'
+                : historySaved
+                    ? 'Your post is awaiting moderation review.$mediaNotice'
+                    : 'Your post was submitted for review, but this device could not save its review history.$mediaNotice'),
+          ));
+        }
+        return;
+      }
+      final created = _data(submission.body);
       postId = (created['id'] ?? '').toString();
       if (postId.isEmpty) {
         throw const BackendApiException('The server did not confirm the new post ID.');
       }
 
+      // The upload intent and Backend attachment both bind media visibility
+      // to the post audience. Restricted media stays in private storage and
+      // is delivered only with a viewer-bound authorization from the Backend.
       for (final media in draft.media) {
         final asset = media.contentType.startsWith('video/')
-            ? await widget.api.uploadPublicVideo(
+            ? await widget.api.uploadPostVideo(
                 name: media.name,
                 contentType: media.contentType,
                 bytes: media.bytes,
+                visibility: draft.visibility,
               )
-            : await widget.api.uploadPublicImage(
+            : await widget.api.uploadPostImage(
                 name: media.name,
                 contentType: media.contentType,
                 bytes: media.bytes,
+                visibility: draft.visibility,
               );
         final key = (asset['key'] ?? '').toString();
         if (key.isEmpty) {
-          throw const BackendApiException('The server did not confirm an uploaded image key.');
+          throw const BackendApiException('The server did not confirm an uploaded media key.');
         }
         uploadedKeys.add(key);
         await widget.api.attachPostMedia(postId, key);
@@ -437,8 +630,8 @@ class _FeedScreenState extends State<FeedScreen> {
           SnackBar(content: Text(draft.media.isEmpty
               ? 'Your post was published.'
               : draft.media.any((media) => media.contentType.startsWith('video/'))
-                  ? 'Your post and video were published.'
-                  : 'Your post and ${attachedKeys.length} photo(s) were published.')),
+                  ? 'Your post and video were published to your selected audience.'
+                  : 'Your post and ${attachedKeys.length} photo(s) were published to your selected audience.')),
         );
       }
     } catch (error) {
@@ -581,10 +774,72 @@ class _FeedScreenState extends State<FeedScreen> {
           ),
         ),
       ),
+      if (_reviews.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Your post reviews', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      TextButton.icon(
+                        onPressed: _refreshingReviews ? null : _refreshReviewHistory,
+                        icon: _refreshingReviews
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.refresh, size: 18),
+                        label: const Text('Refresh'),
+                      ),
+                    ],
+                  ),
+                  for (final review in _reviews.take(3))
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        review.status == 'approved'
+                            ? Icons.check_circle_outline
+                            : review.status == 'rejected'
+                                ? Icons.info_outline
+                                : review.status == 'cancelled'
+                                    ? Icons.cancel_outlined
+                                    : Icons.hourglass_top_rounded,
+                      ),
+                      title: Text(
+                        review.status == 'approved'
+                            ? 'Approved and published'
+                            : review.status == 'rejected'
+                                ? 'Not approved for publication'
+                                : review.status == 'cancelled'
+                                    ? 'Review cancelled'
+                                    : 'Awaiting moderation review',
+                      ),
+                      subtitle: Text('Submitted ${review.submittedAt.toLocal()}'),
+                      trailing: review.status == 'approved' && review.postId != null
+                          ? TextButton.icon(
+                              onPressed: _publishing ? null : () => _attachMediaToApprovedReview(review),
+                              icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                              label: const Text('Add media'),
+                            )
+                          : null,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
       Expanded(child: LayoutBuilder(
         builder: (context, constraints) {
           final timeline = RefreshIndicator(
-        onRefresh: () => _load(reset: true),
+        onRefresh: () async {
+          await _load(reset: true);
+          await _refreshReviewHistory();
+        },
         child: _loading && _posts.isEmpty
           ? ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -1008,8 +1263,14 @@ class _PostDraft {
 }
 
 class _PostComposerSheet extends StatefulWidget {
-  const _PostComposerSheet({required this.api});
+  const _PostComposerSheet({
+    required this.api,
+    this.mediaOnly = false,
+    this.initialVisibility = 'public',
+  });
   final BackendApi api;
+  final bool mediaOnly;
+  final String initialVisibility;
 
   @override
   State<_PostComposerSheet> createState() => _PostComposerSheetState();
@@ -1022,6 +1283,12 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
   List<Map<String, dynamic>> _mentionSuggestions = [];
   int _mentionGeneration = 0;
   String _activeMention = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _visibility = widget.initialVisibility;
+  }
 
   Future<void> _updateMentionSuggestions(String value) async {
     final match = RegExp(r'(?:^|\s)@([A-Za-z0-9_.]{2,30})$').firstMatch(value);
@@ -1164,11 +1431,9 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
   Widget build(BuildContext context) {
     final count = _controller.text.runes.length;
     final hasVideo = _media.any((media) => media.contentType.startsWith('video/'));
-    final canPublish = count > 0 &&
-        count <= 5000 &&
-        _media.length <= 4 &&
+    final canPublish = _media.length <= 4 &&
         (!hasVideo || _media.length == 1) &&
-        (_visibility == 'public' || _media.isEmpty);
+        (widget.mediaOnly ? _media.isNotEmpty : count > 0 && count <= 5000);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         18, 8, 18, MediaQuery.viewInsetsOf(context).bottom + 18,
@@ -1179,11 +1444,11 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(children: [
-              Expanded(child: Text('Create a post', style: Theme.of(context).textTheme.titleLarge)),
+              Expanded(child: Text(widget.mediaOnly ? 'Add media to approved post' : 'Create a post', style: Theme.of(context).textTheme.titleLarge)),
               TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
             ]),
             const SizedBox(height: 12),
-            TextField(
+            if (!widget.mediaOnly) TextField(
               controller: _controller,
               autofocus: true,
               minLines: 4,
@@ -1199,7 +1464,7 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
                 alignLabelWithHint: true,
               ),
             ),
-            if (_mentionSuggestions.isNotEmpty) ...[
+            if (!widget.mediaOnly && _mentionSuggestions.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text('Mention people', style: Theme.of(context).textTheme.labelMedium),
               const SizedBox(height: 5),
@@ -1276,28 +1541,32 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
                 ),
               ],
             ),
-            if (_media.isNotEmpty && _visibility != 'public') ...[
+            if (_media.isNotEmpty && _visibility != 'public' && !widget.mediaOnly) ...[
               const SizedBox(height: 8),
               const Text(
-                'Media attachments are currently available on public posts only. Remove media to publish to followers or privately.',
-                style: TextStyle(color: Colors.orange),
+                'These files will be stored privately and delivered only to viewers allowed by this post.',
               ),
             ],
-            const SizedBox(height: 8),
-            Text('Who can see this post?', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 8),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'public', label: Text('Everyone'), icon: Icon(Icons.public)),
-                ButtonSegment(value: 'followers', label: Text('Followers'), icon: Icon(Icons.people_outline)),
-                ButtonSegment(value: 'private', label: Text('Only me'), icon: Icon(Icons.lock_outline)),
-              ],
-              selected: {_visibility},
-              onSelectionChanged: (value) => setState(() => _visibility = value.first),
-            ),
+            if (widget.mediaOnly) ...[
+              const SizedBox(height: 8),
+              Text('Audience: ${_visibility == 'public' ? 'Everyone' : _visibility == 'followers' ? 'Followers' : 'Only me'}'),
+            ] else ...[
+              const SizedBox(height: 8),
+              Text('Who can see this post?', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'public', label: Text('Everyone'), icon: Icon(Icons.public)),
+                  ButtonSegment(value: 'followers', label: Text('Followers'), icon: Icon(Icons.people_outline)),
+                  ButtonSegment(value: 'private', label: Text('Only me'), icon: Icon(Icons.lock_outline)),
+                ],
+                selected: {_visibility},
+                onSelectionChanged: (value) => setState(() => _visibility = value.first),
+              ),
+            ],
             const SizedBox(height: 14),
             Row(children: [
-              Expanded(child: Text('$count / 5000', style: Theme.of(context).textTheme.bodySmall)),
+              Expanded(child: Text(widget.mediaOnly ? '${_media.length} selected' : '$count / 5000', style: Theme.of(context).textTheme.bodySmall)),
               FilledButton.icon(
                 onPressed: canPublish ? () => Navigator.pop(context, _PostDraft(
                   content: _controller.text.trim(),
@@ -1305,7 +1574,7 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
                   media: List<_PostMediaDraft>.from(_media),
                 )) : null,
                 icon: const Icon(Icons.send),
-                label: const Text('Publish'),
+                label: Text(widget.mediaOnly ? 'Attach media' : 'Publish'),
               ),
             ]),
             const SizedBox(height: 4),

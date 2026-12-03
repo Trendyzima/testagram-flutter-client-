@@ -317,6 +317,58 @@ void main() {
       api.close();
     });
 
+    test('preserves HTTP 202 for a post awaiting native moderation review', () async {
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/social/posts');
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'review_id': '550e8400-e29b-41d4-a716-446655440001',
+              'status': 'pending',
+              'publication': 'withheld_pending_review',
+            },
+          }), 202);
+        }),
+      );
+
+      final result = await api.createPostSubmission(
+        content: 'Needs human review',
+        visibility: 'public',
+        idempotencyKey: 'post-review-123456',
+      );
+
+      expect(result.statusCode, 202);
+      expect(result.awaitingReview, isTrue);
+      expect((result.body['data'] as Map)['status'], 'pending');
+      api.close();
+    });
+
+    test('reads only the caller-scoped pre-publication review status route', () async {
+      late http.Request captured;
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {'id': '550e8400-e29b-41d4-a716-446655440001', 'status': 'pending'},
+          }), 200);
+        }),
+      );
+
+      await api.getPrepublicationReviewStatus('550e8400-e29b-41d4-a716-446655440001');
+
+      expect(captured.method, 'GET');
+      expect(captured.url.path, '/api/social/moderation/reviews/550e8400-e29b-41d4-a716-446655440001');
+      expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
+      expect(() => api.getPrepublicationReviewStatus('not-a-uuid'), throwsArgumentError);
+      api.close();
+    });
+
     test('rejects invalid post content, visibility and idempotency locally', () {
       final api = BackendApi(
         baseUri: Uri.parse('https://api.testagram.site'),
@@ -386,6 +438,51 @@ void main() {
       expect(completionAttempts, 2);
       expect(asset['status'], 'ready');
       expect(asset['size_bytes'], 3);
+      api.close();
+    });
+
+    test('uploads followers-only post media into private storage', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/media/upload-intent') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/0123456789abcdef0123456789abcdef',
+                'url': '/api/media/upload?key=users%2Falice%2F0123456789abcdef0123456789abcdef',
+              },
+            }), 201);
+          }
+          if (request.method == 'PUT') return http.Response('', 204);
+          if (request.url.path == '/api/media/complete') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/0123456789abcdef0123456789abcdef',
+                'status': 'ready',
+                'visibility': 'private',
+              },
+            }), 201);
+          }
+          return http.Response('unexpected request', 500);
+        }),
+      );
+
+      final asset = await api.uploadPostImage(
+        name: 'followers.jpg',
+        contentType: 'image/jpeg',
+        bytes: [1, 2, 3],
+        visibility: 'followers',
+      );
+
+      expect(asset['visibility'], 'private');
+      expect(jsonDecode(requests[0].body)['visibility'], 'private');
+      expect(jsonDecode(requests[2].body)['visibility'], 'private');
+      expect(requests.map((request) => request.method), ['POST', 'PUT', 'POST']);
       api.close();
     });
 
@@ -990,6 +1087,44 @@ void main() {
         'content_type': 'image/png',
         'checksum_sha256': '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',
       });
+      api.close();
+    });
+
+    test('uploads followers-only post media into the private namespace', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/media/upload-intent') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {'key': 'media/private-key-1', 'url': '/api/media/upload?key=media%2Fprivate-key-1'},
+            }), 201);
+          }
+          if (request.method == 'PUT') return http.Response('', 204);
+          if (request.url.path == '/api/media/complete') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {'key': 'media/private-key-1', 'status': 'ready'},
+            }), 201);
+          }
+          return http.Response('unexpected request', 500);
+        }),
+      );
+
+      final asset = await api.uploadPostImage(
+        name: 'followers.png',
+        contentType: 'image/png',
+        bytes: [4, 5, 6],
+        visibility: 'followers',
+      );
+
+      expect(asset['key'], 'media/private-key-1');
+      expect(jsonDecode(requests[0].body)['visibility'], 'private');
+      expect(jsonDecode(requests[2].body)['visibility'], 'private');
+      expect(requests[2].url.path, '/api/media/complete');
       api.close();
     });
 
