@@ -1,6 +1,6 @@
 /// A strictly allow-listed destination parsed from an incoming Testagram link.
 /// This parser never accepts arbitrary hosts, redirect URLs or payment parameters.
-enum TestagramDeepLinkKind { destination, profileUsername, profileId, profileConnections, profileMedia, socialList, post, thread, wallet, hashtag }
+enum TestagramDeepLinkKind { destination, profileUsername, profileId, profileConnections, profileMedia, socialList, post, thread, videoChannel, wallet, hashtag }
 
 class TestagramDeepLink {
   const TestagramDeepLink._({
@@ -13,6 +13,7 @@ class TestagramDeepLink {
     this.connectionKind,
     this.listId,
     this.threadId,
+    this.channelId,
   });
 
   final TestagramDeepLinkKind kind;
@@ -24,6 +25,7 @@ class TestagramDeepLink {
   final String? connectionKind;
   final String? listId;
   final String? threadId;
+  final String? channelId;
 
   static const Set<String> _destinations = {
     'home', 'explore', 'search', 'notifications', 'communities', 'messages', 'inbox',
@@ -71,6 +73,15 @@ class TestagramDeepLink {
       return const TestagramDeepLink._(
         kind: TestagramDeepLinkKind.destination,
         destination: 'compose',
+      );
+    }
+    if (isCustom &&
+        uri.host.toLowerCase() == 'channel' &&
+        uri.pathSegments.length == 1 &&
+        _uuid.hasMatch(uri.pathSegments.single)) {
+      return TestagramDeepLink._(
+        kind: TestagramDeepLinkKind.videoChannel,
+        channelId: uri.pathSegments.single.toLowerCase(),
       );
     }
     if (isCustom && uri.host.toLowerCase() == 'profile' && uri.pathSegments.length == 1) {
@@ -144,6 +155,14 @@ class TestagramDeepLink {
       return const TestagramDeepLink._(
         kind: TestagramDeepLinkKind.destination,
         destination: 'federation',
+      );
+    }
+    if (segments.length == 2 &&
+        {'channel', 'channels'}.contains(segments.first.toLowerCase()) &&
+        _uuid.hasMatch(segments[1])) {
+      return TestagramDeepLink._(
+        kind: TestagramDeepLinkKind.videoChannel,
+        channelId: segments[1].toLowerCase(),
       );
     }
     if (segments.length == 2 &&

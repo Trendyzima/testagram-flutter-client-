@@ -160,6 +160,28 @@ void main() {
       expect(TestagramDeepLink.parse('/@Trendz_01/blocked'), isNull);
     });
 
+    test('resolves public creator channel deep links with canonical UUIDs', () {
+      const id = '123e4567-e89b-42d3-a456-426614174000';
+      for (final value in [
+        'https://testagram.site/channel/$id',
+        'https://www.testagram.site/channels/$id',
+        '/channel/$id',
+        '/channels/$id',
+        'testagram://channel/$id',
+      ]) {
+        final link = TestagramDeepLink.parse(value);
+        expect(link?.kind, TestagramDeepLinkKind.videoChannel, reason: value);
+        expect(link?.channelId, id, reason: value);
+      }
+      for (final value in [
+        '/channel/not-a-uuid',
+        'https://evil.example/channel/$id',
+        '/channels/$id?redirect=https://evil.example',
+      ]) {
+        expect(TestagramDeepLink.parse(value), isNull, reason: value);
+      }
+    });
+
     test('resolves individual thread detail routes with validated identifiers', () {
       const id = '123e4567-e89b-42d3-a456-426614174000';
       final link = TestagramDeepLink.parse('https://testagram.site/threads/$id');
