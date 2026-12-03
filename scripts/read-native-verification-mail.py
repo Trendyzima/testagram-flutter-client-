@@ -136,12 +136,12 @@ def extract_verification(message_bytes: bytes, expected_recipient: str) -> dict[
     # from the original message; recipient providers prepend this result.
     auth_results = message.get_all("Authentication-Results", [])
     trusted_authserv = os.environ.get("TESTAGRAM_STAGING_AUTH_SERV_ID", "mx.google.com").strip()
-    if not trusted_authserv or any(char in trusted_authserv for char in "\\r\\n;"):
+    if not trusted_authserv or any(char in trusted_authserv for char in "\r\n;"):
         fail("TESTAGRAM_STAGING_AUTH_SERV_ID is invalid.")
     recipient_auth_result = str(auth_results[0]).strip() if auth_results else ""
     if not recipient_auth_result.casefold().startswith(trusted_authserv.casefold() + ";"):
         return None
-    if not re.search(r"\\bdkim\\s*=\\s*pass\\b", recipient_auth_result, re.IGNORECASE):
+    if not re.search(r"\bdkim\s*=\s*pass\b", recipient_auth_result, re.IGNORECASE):
         return None
 
     body = html.unescape(message_bodies(message))
