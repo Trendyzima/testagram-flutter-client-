@@ -96,9 +96,9 @@ jobs:
           )"
           username="tgqa$GITHUB_RUN_ID"
           echo "::add-mask::$alias"
-          printf 'Generated a unique controlled staging mailbox alias (redacted).\\n' >> "$GITHUB_STEP_SUMMARY"
-          printf 'TESTAGRAM_STAGING_SIGNUP_EMAIL=%s\\n' "$alias" >> "$GITHUB_ENV"
-          printf 'TESTAGRAM_STAGING_SIGNUP_USERNAME=%s\\n' "$username" >> "$GITHUB_ENV"
+          printf 'Generated a unique controlled staging mailbox alias (redacted).\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'TESTAGRAM_STAGING_SIGNUP_EMAIL=%s\n' "$alias" >> "$GITHUB_ENV"
+          printf 'TESTAGRAM_STAGING_SIGNUP_USERNAME=%s\n' "$username" >> "$GITHUB_ENV"
       - name: Generate Android platform scaffolding and resolve dependencies
         run: |
           flutter create --org com.testagram --project-name app --platforms=android .
