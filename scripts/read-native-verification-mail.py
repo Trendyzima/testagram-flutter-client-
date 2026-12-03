@@ -132,8 +132,8 @@ def extract_verification(message_bytes: bytes, expected_recipient: str) -> dict[
         return None
 
     # Require the receiving mailbox's own authentication result to confirm
-    # Testagram's DKIM signature. Do not trust a sender-supplied header copied
-    # from the original message; recipient providers prepend this result.
+    # SPF, DKIM and DMARC alignment for Testagram. Do not trust a sender-
+    # supplied header copied from the original message; receivers prepend theirs.
     auth_results = message.get_all("Authentication-Results", [])
     trusted_authserv = os.environ.get("TESTAGRAM_STAGING_AUTH_SERV_ID", "mx.google.com").strip()
     if not trusted_authserv or any(char in trusted_authserv for char in "\r\n;"):
