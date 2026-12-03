@@ -191,10 +191,10 @@ def wait_for_verification(
                 uid = int(raw_uid)
                 if uid < after_uid or uid in seen:
                     continue
-                seen.add(uid)
                 raw_message = fetch_message(client, uid)
                 if raw_message is None:
                     continue
+                seen.add(uid)
                 extracted = extract_verification(raw_message, recipient)
                 if extracted is not None:
                     return extracted
