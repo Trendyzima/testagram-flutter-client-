@@ -119,8 +119,23 @@ def extract_verification(message_bytes: bytes, expected_recipient: str) -> dict[
     if expected_recipient.strip().casefold() not in recipients:
         return None
 
+    senders = {
+        address.strip().casefold()
+        for _, address in email.utils.getaddresses(message.get_all("From", []))
+        if address and "@" in address
+    }
+    if "no-reply@testagram.site" not in senders:
+        return None
+
     subject = str(message.get("Subject", ""))
     if subject.strip().casefold() != "your testagram verification code":
+        return None
+
+    # Require the receiving mailbox's own authentication result to confirm
+    # Testagram's DKIM signature. Do not trust a sender-supplied header copied
+    # from the original message; recipient providers prepend this result.
+    auth_results = " ".join(message.get_all("Authentication-Results", []))
+    if not re.search(r"\\bdkim\\s*=\\s*pass\\b", auth_results, re.IGNORECASE):
         return None
 
     body = html.unescape(message_bodies(message))
@@ -192,6 +207,7 @@ def self_test() -> None:
     sample["From"] = "Testagram <no-reply@testagram.site>"
     sample["To"] = "Test User <qa+stage@example.test>"
     sample["Subject"] = "Your Testagram verification code"
+    sample["Authentication-Results"] = "mx.google.com; dkim=pass header.i=@testagram.site; spf=pass; dmarc=pass"
     sample.set_content("Enter this verification code in Testagram:\n482615\nVerify email")
     sample.add_alternative(
         '<p>Enter this verification code in Testagram:</p>'
