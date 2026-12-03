@@ -66,6 +66,10 @@ jobs:
             printf '::error::Missing staging signup/mailbox inputs: %s\n' "${missing[*]}"
             exit 1
           fi
+          if (( ${#TESTAGRAM_STAGING_SIGNUP_PASSWORD} < 12 )); then
+            echo "::error::The staging signup password must satisfy the Backend's 12-character minimum."
+            exit 1
+          fi
           python3 - <<'PY'
           import os
           from urllib.parse import urlparse
