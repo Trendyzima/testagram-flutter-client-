@@ -8,8 +8,10 @@
 | UUID profile | `https://testagram.site/profile/{user_id}` | Open the profile using the canonical UUID |
 | Wallet | `https://testagram.site/wallet` | Open the wallet landing screen only |
 | Hashtag timeline | `https://testagram.site/tags/{tag}` | Open the Backend privacy-filtered hashtag timeline |
+| Public creator channel | `https://testagram.site/channel/{channel_id}` or `/channels/{channel_id}` | Open the public creator channel and its ready public videos through the canonical Backend API |
+| Post and thread detail | `/post/{post_id}` and `/threads/{thread_id}` | Open Backend-authorized post or thread detail |
 
-The native Testagram scheme supports `testagram://profile/{username}`, `testagram://tag/{tag}` and `testagram://wallet` when a platform runner explicitly registers it.
+The native Testagram scheme supports `testagram://profile/{username}`, `testagram://tag/{tag}`, `testagram://channel/{channel_id}` and `testagram://wallet` when a platform runner explicitly registers it.
 
 ## Security and authorization
 
@@ -35,6 +37,6 @@ This repository currently has Dart client sources but no Android or iOS runner p
 - Cold-start and warm-start link delivery must be tested on signed Android and iOS builds.
 - Web routing, this Dart parser and a successful web build do not prove native App Links or Universal Links.
 
-## Not yet in this implementation
+## Remaining link coverage
 
-Post, notification, thread and Federation activity links are not routed by this candidate. They must be added only after their Backend resource lookup, authorization and canonical route contracts are verified. In particular, no link should render content that the authenticated viewer could not otherwise read.
+Individual notification deep links and remote ActivityPub object URLs are not yet implemented. Destination-level notification and Federation settings routes, public profiles, posts, threads, hashtags, lists, wallet and creator channels are supported. No link may render content that the authenticated viewer could not otherwise read.
