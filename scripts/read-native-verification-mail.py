@@ -141,8 +141,9 @@ def extract_verification(message_bytes: bytes, expected_recipient: str) -> dict[
     recipient_auth_result = str(auth_results[0]).strip() if auth_results else ""
     if not recipient_auth_result.casefold().startswith(trusted_authserv.casefold() + ";"):
         return None
-    if not re.search(r"\bdkim\s*=\s*pass\b", recipient_auth_result, re.IGNORECASE):
-        return None
+    for mechanism in ("spf", "dkim", "dmarc"):
+        if not re.search(rf"\b{mechanism}\s*=\s*pass\b", recipient_auth_result, re.IGNORECASE):
+            return None
 
     body = html.unescape(message_bodies(message))
     readable = re.sub(r"<[^>]*>", "\n", body)
@@ -234,10 +235,14 @@ def self_test() -> None:
     if extract_verification(forged.as_bytes(), "qa+stage@example.test") is not None:
         fail("Verification email parser trusted a sender-supplied authentication result.")
     failed_dkim = email.message_from_bytes(sample.as_bytes(), policy=email.policy.default)
-    failed_dkim.replace_header("Authentication-Results", "mx.google.com; dkim=fail; spf=pass")
+    failed_dkim.replace_header("Authentication-Results", "mx.google.com; dkim=fail; spf=pass; dmarc=pass")
     if extract_verification(failed_dkim.as_bytes(), "qa+stage@example.test") is not None:
         fail("Verification email parser accepted a failed DKIM result.")
-    print("PASS: controlled-mailbox parser checks recipient, sender, trusted DKIM result, OTP and link without logging capabilities.")
+    failed_dmarc = email.message_from_bytes(sample.as_bytes(), policy=email.policy.default)
+    failed_dmarc.replace_header("Authentication-Results", "mx.google.com; dkim=pass; spf=pass; dmarc=fail")
+    if extract_verification(failed_dmarc.as_bytes(), "qa+stage@example.test") is not None:
+        fail("Verification email parser accepted a failed DMARC alignment result.")
+    print("PASS: controlled-mailbox parser checks recipient, sender, trusted SPF/DKIM/DMARC, OTP and link without logging capabilities.")
 
 
 def main() -> None:
