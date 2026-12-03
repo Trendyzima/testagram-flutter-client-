@@ -36,6 +36,8 @@ jobs:
         run: python3 tool/configure_native_push_platforms.py
       - name: Test native FCM platform scaffolding
         run: python3 -m unittest tool/test_configure_native_push_platforms.py
+      - name: Test native verification mailbox parser without credentials
+        run: python3 scripts/read-native-verification-mail.py --self-test
       - name: Test native store signing configuration guards
         run: python3 -m unittest tool/test_configure_android_signing.py tool/test_configure_android_internal_signing.py
       - name: Ensure Android Gradle plugin dependencies use Maven Central
