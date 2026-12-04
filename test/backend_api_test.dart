@@ -2230,6 +2230,33 @@ void main() {
       expect(requests.last.headers['authorization'], 'Bearer private-story-video-jwt');
       api.close();
     });
+
+    test('uses the canonical public default audience for private drafts', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'draft-default-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'ok': true, 'data': {'id': 'draft-id'}}), 200);
+        }),
+      );
+
+      await api.createSocialDraft(
+        clientDraftId: 'draft-client-default',
+        content: 'A private draft with public publish intent',
+      );
+      await api.updateSocialDraft(
+        draftId: '123e4567-e89b-42d3-a456-426614174000',
+        content: 'Updated draft content',
+      );
+
+      expect(jsonDecode(requests[0].body)['visibility'], 'public');
+      expect(jsonDecode(requests[1].body)['visibility'], 'public');
+      expect(requests.every((request) =>
+          request.headers['authorization'] == 'Bearer draft-default-jwt'), isTrue);
+      api.close();
+    });
   });
 
 }
