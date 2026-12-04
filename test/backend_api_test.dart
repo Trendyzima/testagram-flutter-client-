@@ -2068,24 +2068,24 @@ void main() {
         description: 'A private reading list',
         visibility: 'private',
       );
-      await api.getSocialList('list-1');
-      await api.updateSocialListPin('list-1', pinned: true);
-      await api.getSocialListMembers('list-1');
-      await api.addSocialListMember(listId: 'list-1', userId: 'user-2');
-      await api.removeSocialListMember(listId: 'list-1', userId: 'user-2');
-      await api.deleteSocialList('list-1');
+      await api.getSocialList('123e4567-e89b-42d3-a456-426614174000');
+      await api.updateSocialListPin('123e4567-e89b-42d3-a456-426614174000', pinned: true);
+      await api.getSocialListMembers('123e4567-e89b-42d3-a456-426614174000');
+      await api.addSocialListMember(listId: '123e4567-e89b-42d3-a456-426614174000', userId: '223e4567-e89b-42d3-a456-426614174000');
+      await api.removeSocialListMember(listId: '123e4567-e89b-42d3-a456-426614174000', userId: '223e4567-e89b-42d3-a456-426614174000');
+      await api.deleteSocialList('123e4567-e89b-42d3-a456-426614174000');
 
       expect(
         requests.map((request) => '${request.method} ${request.url.path}').toList(),
         [
           'GET /api/social/lists',
           'POST /api/social/lists',
-          'GET /api/social/lists/list-1',
-          'PUT /api/social/lists/list-1/pin',
-          'GET /api/social/lists/list-1/members',
-          'POST /api/social/lists/list-1/members',
-          'DELETE /api/social/lists/list-1/members/user-2',
-          'DELETE /api/social/lists/list-1',
+          'GET /api/social/lists/123e4567-e89b-42d3-a456-426614174000',
+          'PUT /api/social/lists/123e4567-e89b-42d3-a456-426614174000/pin',
+          'GET /api/social/lists/123e4567-e89b-42d3-a456-426614174000/members',
+          'POST /api/social/lists/123e4567-e89b-42d3-a456-426614174000/members',
+          'DELETE /api/social/lists/123e4567-e89b-42d3-a456-426614174000/members/223e4567-e89b-42d3-a456-426614174000',
+          'DELETE /api/social/lists/123e4567-e89b-42d3-a456-426614174000',
         ],
       );
       expect(jsonDecode(requests[1].body), {
@@ -2094,7 +2094,7 @@ void main() {
         'visibility': 'private',
       });
       expect(jsonDecode(requests[3].body), {'pinned': true});
-      expect(jsonDecode(requests[5].body), {'user_id': 'user-2'});
+      expect(jsonDecode(requests[5].body), {'user_id': '223e4567-e89b-42d3-a456-426614174000'});
       expect(
         requests.every((request) =>
             request.headers['authorization'] == 'Bearer social-list-jwt'),
