@@ -231,6 +231,138 @@ class BackendApi {
   Future<Map<String, dynamic>> deleteSocialList(String listId) =>
       _request('DELETE', baseUri.resolve('/api/social/lists/$listId'));
 
+  // Private drafts are always scoped by the Backend to the authenticated owner.
+  Future<Map<String, dynamic>> getSocialDrafts() =>
+      _request('GET', baseUri.resolve('/api/social/drafts'));
+
+  Future<Map<String, dynamic>> createSocialDraft({
+    required String clientDraftId,
+    required String content,
+    String visibility = 'private',
+    List<String> mediaKeys = const [],
+    Map<String, dynamic> pollPayload = const {},
+  }) {
+    final id = clientDraftId.trim();
+    if (id.length < 8 || id.length > 128) {
+      throw ArgumentError.value(clientDraftId, 'clientDraftId', 'Draft idempotency key must contain 8 to 128 characters');
+    }
+    return _request('POST', baseUri.resolve('/api/social/drafts'), body: {
+      'client_draft_id': id,
+      'content': content,
+      'visibility': visibility,
+      'media_keys': mediaKeys,
+      'poll_payload': pollPayload,
+    });
+  }
+
+  Future<Map<String, dynamic>> getSocialDraft(String draftId) {
+    final id = draftId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(draftId, 'draftId', 'Invalid Testagram Draft UUID');
+    return _request('GET', baseUri.resolve('/api/social/drafts/${Uri.encodeComponent(id)}'));
+  }
+
+  Future<Map<String, dynamic>> updateSocialDraft({
+    required String draftId,
+    required String content,
+    String visibility = 'private',
+    List<String> mediaKeys = const [],
+    Map<String, dynamic> pollPayload = const {},
+  }) {
+    final id = draftId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(draftId, 'draftId', 'Invalid Testagram Draft UUID');
+    return _request('PUT', baseUri.resolve('/api/social/drafts/${Uri.encodeComponent(id)}'), body: {
+      'content': content,
+      'visibility': visibility,
+      'media_keys': mediaKeys,
+      'poll_payload': pollPayload,
+    });
+  }
+
+  Future<Map<String, dynamic>> deleteSocialDraft(String draftId) {
+    final id = draftId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(draftId, 'draftId', 'Invalid Testagram Draft UUID');
+    return _request('DELETE', baseUri.resolve('/api/social/drafts/${Uri.encodeComponent(id)}'));
+  }
+
+  Future<Map<String, dynamic>> getSocialStories() =>
+      _request('GET', baseUri.resolve('/api/social/stories'));
+
+  Future<Map<String, dynamic>> createSocialStory({
+    required String clientStoryId,
+    required String mediaKey,
+    String caption = '',
+    String visibility = 'followers',
+  }) {
+    final id = clientStoryId.trim();
+    if (id.length < 8 || id.length > 128) {
+      throw ArgumentError.value(clientStoryId, 'clientStoryId', 'Story idempotency key must contain 8 to 128 characters');
+    }
+    if (mediaKey.trim().isEmpty || mediaKey.trim().length > 512) {
+      throw ArgumentError.value(mediaKey, 'mediaKey', 'Invalid private story media key');
+    }
+    return _request('POST', baseUri.resolve('/api/social/stories'), body: {
+      'client_story_id': id,
+      'media_key': mediaKey.trim(),
+      'caption': caption,
+      'visibility': visibility,
+    });
+  }
+
+  Future<Map<String, dynamic>> getSocialStory(String storyId) {
+    final id = storyId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
+    return _request('GET', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}'));
+  }
+
+  Future<Map<String, dynamic>> deleteSocialStory(String storyId) {
+    final id = storyId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
+    return _request('DELETE', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}'));
+  }
+
+  Future<Map<String, dynamic>> recordSocialStoryView(String storyId) {
+    final id = storyId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
+    return _request('POST', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}/views'));
+  }
+
+  Future<Map<String, dynamic>> reactToSocialStory(String storyId, {required String reaction}) {
+    final id = storyId.trim().toLowerCase();
+    final value = reaction.trim();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
+    if (value.isEmpty || value.runes.length > 32) {
+      throw ArgumentError.value(reaction, 'reaction', 'Story reaction must contain 1 to 32 characters');
+    }
+    return _request('PUT', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}/reaction'), body: {'reaction': value});
+  }
+
+  Future<Map<String, dynamic>> removeSocialStoryReaction(String storyId) {
+    final id = storyId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
+    return _request('DELETE', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}/reaction'));
+  }
+
+  Future<Map<String, dynamic>> createModerationAppeal({
+    required String actionId,
+    required String reason,
+  }) {
+    final id = actionId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(actionId, 'actionId', 'Invalid moderation action UUID');
+    if (reason.trim().runes.length < 8 || reason.trim().runes.length > 2000) {
+      throw ArgumentError.value(reason, 'reason', 'Appeal reason must contain 8 to 2000 characters');
+    }
+    return _request('POST', baseUri.resolve('/api/social/moderation/appeals'), body: {
+      'action_id': id,
+      'reason': reason.trim(),
+    });
+  }
+
+  Future<Map<String, dynamic>> getModerationAppealStatus(String appealId) {
+    final id = appealId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(appealId, 'appealId', 'Invalid moderation appeal UUID');
+    return _request('GET', baseUri.resolve('/api/social/moderation/appeals/${Uri.encodeComponent(id)}'));
+  }
+
   Future<Map<String, dynamic>> getThreads({int limit = 20, String? cursor, String tab = 'for-you'}) =>
       _request('GET', baseUri.resolve('/api/threads').replace(queryParameters: {
         'tab': tab,
