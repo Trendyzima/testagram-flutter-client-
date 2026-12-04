@@ -1,7 +1,13 @@
-name: Android staging real-mailbox signup
+name: Android staging real-mailbox signup and verification
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_staging_only:
+        description: Confirm the configured API origin, mailbox and generated accounts are staging-only
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +25,13 @@ jobs:
       TESTAGRAM_API_URL: ${{ vars.TESTAGRAM_STAGING_API_URL }}
       TESTAGRAM_STAGING_SIGNUP_EMAIL: ${{ secrets.TESTAGRAM_STAGING_SIGNUP_EMAIL }}
       TESTAGRAM_STAGING_SIGNUP_PASSWORD: ${{ secrets.TESTAGRAM_STAGING_SIGNUP_PASSWORD }}
+      TESTAGRAM_STAGING_IMAP_HOST: ${{ vars.TESTAGRAM_STAGING_IMAP_HOST || 'imap.gmail.com' }}
+      TESTAGRAM_STAGING_IMAP_PORT: ${{ vars.TESTAGRAM_STAGING_IMAP_PORT || '993' }}
+      TESTAGRAM_STAGING_IMAP_USERNAME: ${{ secrets.TESTAGRAM_STAGING_IMAP_USERNAME }}
+      TESTAGRAM_STAGING_IMAP_PASSWORD: ${{ secrets.TESTAGRAM_STAGING_IMAP_PASSWORD }}
+      TESTAGRAM_STAGING_IMAP_FOLDER: ${{ vars.TESTAGRAM_STAGING_IMAP_FOLDER || 'INBOX' }}
+      TESTAGRAM_STAGING_AUTH_SERV_ID: ${{ vars.TESTAGRAM_STAGING_AUTH_SERV_ID || 'mx.google.com' }}
+      CONFIRM_STAGING_ONLY: ${{ inputs.confirm_staging_only }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -29,17 +42,32 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Validate isolated staging origin and signup mailbox
+      - name: Validate isolated staging origin and controlled mailbox
         shell: bash
         run: |
           set -euo pipefail
-          required=(TESTAGRAM_API_URL TESTAGRAM_STAGING_SIGNUP_EMAIL TESTAGRAM_STAGING_SIGNUP_PASSWORD)
+          [[ "$CONFIRM_STAGING_ONLY" == "true" ]] || {
+            echo "::error::Explicitly confirm staging-only execution before creating test accounts or reading the controlled mailbox."
+            exit 1
+          }
+          required=(
+            TESTAGRAM_API_URL
+            TESTAGRAM_STAGING_SIGNUP_EMAIL
+            TESTAGRAM_STAGING_SIGNUP_PASSWORD
+            TESTAGRAM_STAGING_IMAP_HOST
+            TESTAGRAM_STAGING_IMAP_USERNAME
+            TESTAGRAM_STAGING_IMAP_PASSWORD
+          )
           missing=()
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || missing+=("$name")
           done
           if (( ${#missing[@]} )); then
-            printf '::error::Missing staging signup inputs: %s\n' "${missing[*]}"
+            printf '::error::Missing staging signup/mailbox inputs: %s\n' "${missing[*]}"
+            exit 1
+          fi
+          if (( ${#TESTAGRAM_STAGING_SIGNUP_PASSWORD} < 12 )); then
+            echo "::error::The staging signup password must satisfy the Backend's 12-character minimum."
             exit 1
           fi
           python3 - <<'PY'
@@ -67,17 +95,26 @@ jobs:
           PY
           )"
           username="tgqa$GITHUB_RUN_ID"
-          printf 'Signup recipient: %s\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
+          echo "::add-mask::$alias"
+          printf 'Generated a unique controlled staging mailbox alias (redacted).\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'TESTAGRAM_STAGING_SIGNUP_EMAIL=%s\n' "$alias" >> "$GITHUB_ENV"
           printf 'TESTAGRAM_STAGING_SIGNUP_USERNAME=%s\n' "$username" >> "$GITHUB_ENV"
-          echo "::add-mask::$alias"
       - name: Generate Android platform scaffolding and resolve dependencies
         run: |
           flutter create --org com.testagram --project-name app --platforms=android .
           python3 tool/configure_native_push_platforms.py
           flutter pub get
-      - name: Run actual Android public signup against staging
+      - name: Validate controlled-mailbox parser
+        run: python3 scripts/read-native-verification-mail.py --self-test
+      - name: Analyze real-mailbox verification integration test
+        run: flutter analyze integration_test/native_signup_verification_staging_test.dart
+      - name: Capture mailbox UID boundary before signup
+        id: mailbox
+        run: python3 scripts/read-native-verification-mail.py --snapshot
+      - name: Run Android signup, receive real email and verify through Flutter
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TESTAGRAM_STAGING_IMAP_START_UID: ${{ steps.mailbox.outputs.start_uid }}
         with:
           api-level: 35
           target: google_apis
@@ -85,6 +122,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
+            set -euo pipefail
             flutter drive \
               --driver=test_driver/integration_test.dart \
               --target=integration_test/native_signup_staging_test.dart \
@@ -92,4 +130,24 @@ jobs:
               --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
               --dart-define="TESTAGRAM_STAGING_SIGNUP_EMAIL=$TESTAGRAM_STAGING_SIGNUP_EMAIL" \
               --dart-define="TESTAGRAM_STAGING_SIGNUP_PASSWORD=$TESTAGRAM_STAGING_SIGNUP_PASSWORD" \
-              --dart-define="TESTAGRAM_STAGING_SIGNUP_USERNAME=$TESTAGRAM_STAGING_SIGNUP_USERNAME" 
+              --dart-define="TESTAGRAM_STAGING_SIGNUP_USERNAME=$TESTAGRAM_STAGING_SIGNUP_USERNAME"
+
+            python3 scripts/read-native-verification-mail.py \
+              --collect \
+              --after-uid "$TESTAGRAM_STAGING_IMAP_START_UID" \
+              --recipient "$TESTAGRAM_STAGING_SIGNUP_EMAIL" \
+              --output "$RUNNER_TEMP/testagram-verification.json"
+
+            verification_otp="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["otp"])' "$RUNNER_TEMP/testagram-verification.json")"
+            echo "::add-mask::$verification_otp"
+
+            flutter drive \
+              --driver=test_driver/integration_test.dart \
+              --target=integration_test/native_signup_verification_staging_test.dart \
+              -d emulator-5554 \
+              --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
+              --dart-define="TESTAGRAM_STAGING_SIGNUP_EMAIL=$TESTAGRAM_STAGING_SIGNUP_EMAIL" \
+              --dart-define="TESTAGRAM_STAGING_SIGNUP_PASSWORD=$TESTAGRAM_STAGING_SIGNUP_PASSWORD" \
+              --dart-define="TESTAGRAM_STAGING_SIGNUP_OTP=$verification_otp"
+
+            rm -f "$RUNNER_TEMP/testagram-verification.json"

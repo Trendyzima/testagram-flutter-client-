@@ -214,6 +214,7 @@ jobs:
             '/?mode=signin'
             '/?mode=signup'
             '/?mode=forgot'
+            '/verify-email?token=probe-token'
             '/?mode=verification&userId=smoke-user&secret=smoke-secret'
             '/?mode=recovery&userId=smoke-user&secret=smoke-secret'
           )

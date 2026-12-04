@@ -85,6 +85,38 @@ void main() {
         );
         expect(find.text('Verify your email'), findsOneWidget);
         expect(find.text('Resend code and link'), findsOneWidget);
+        expect(await client.accessToken(), isNull,
+            reason: 'Signup must not create an authenticated session before email verification.');
+
+        // Prove the real Backend rejects the correct password while the new
+        // account remains unverified; the UI must return to the verification page.
+        final backToSignIn = find.text('Back to sign in');
+        await tester.ensureVisible(backToSignIn);
+        await tester.tap(backToSignIn);
+        await tester.pumpAndSettle();
+        final signInFields = find.byType(TextFormField);
+        expect(signInFields, findsNWidgets(2));
+        await tester.enterText(signInFields.at(0), email);
+        await tester.enterText(signInFields.at(1), password);
+        final signInButton = find.widgetWithText(FilledButton, 'Sign in');
+        await tester.ensureVisible(signInButton);
+        await tester.tap(signInButton);
+        for (var attempt = 0; attempt < 180; attempt++) {
+          await tester.pump(const Duration(milliseconds: 500));
+          if (find.textContaining(
+            'Your password is correct, but your Testagram email is not verified yet.',
+          ).evaluate().isNotEmpty) {
+            break;
+          }
+        }
+        expect(
+          find.textContaining(
+            'Your password is correct, but your Testagram email is not verified yet.',
+          ),
+          findsOneWidget,
+        );
+        expect(await client.accessToken(), isNull,
+            reason: 'Unverified login must never expose an access token.');
       } finally {
         await client.clearSession();
         client.close();
