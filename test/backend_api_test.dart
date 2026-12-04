@@ -2182,6 +2182,54 @@ void main() {
       expect(requests.last.headers['authorization'], 'Bearer private-story-jwt');
       api.close();
     });
+
+    test('keeps private story video upload private at intent and completion', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'private-story-video-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/media/upload-intent') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/1123456789abcdef0123456789abcdef',
+                'url': '/api/media/upload?key=users%2Falice%2F1123456789abcdef0123456789abcdef',
+              },
+            }), 201);
+          }
+          if (request.method == 'PUT') return http.Response('', 204);
+          if (request.url.path == '/api/media/complete') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/1123456789abcdef0123456789abcdef',
+                'status': 'ready',
+                'visibility': 'private',
+              },
+            }), 201);
+          }
+          return http.Response('unexpected request', 500);
+        }),
+      );
+
+      final asset = await api.uploadPostVideo(
+        name: 'story.mp4',
+        contentType: 'video/mp4',
+        bytes: [1, 2, 3],
+        visibility: 'private',
+      );
+
+      expect(asset['visibility'], 'private');
+      expect(jsonDecode(requests.first.body)['visibility'], 'private');
+      expect(jsonDecode(requests.first.body)['content_type'], 'video/mp4');
+      expect(jsonDecode(requests.last.body)['visibility'], 'private');
+      expect(requests.map((request) => request.method), ['POST', 'PUT', 'POST']);
+      expect(requests.first.headers['authorization'], 'Bearer private-story-video-jwt');
+      expect(requests.last.headers['authorization'], 'Bearer private-story-video-jwt');
+      api.close();
+    });
   });
 
 }
