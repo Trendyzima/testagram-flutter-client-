@@ -238,7 +238,7 @@ class BackendApi {
   Future<Map<String, dynamic>> createSocialDraft({
     required String clientDraftId,
     required String content,
-    String visibility = 'private',
+    String visibility = 'public',
     List<String> mediaKeys = const [],
     Map<String, dynamic> pollPayload = const {},
   }) {
@@ -264,7 +264,7 @@ class BackendApi {
   Future<Map<String, dynamic>> updateSocialDraft({
     required String draftId,
     required String content,
-    String visibility = 'private',
+    String visibility = 'public',
     List<String> mediaKeys = const [],
     Map<String, dynamic> pollPayload = const {},
   }) {
@@ -297,12 +297,25 @@ class BackendApi {
     if (id.length < 8 || id.length > 128) {
       throw ArgumentError.value(clientStoryId, 'clientStoryId', 'Story idempotency key must contain 8 to 128 characters');
     }
-    if (mediaKey.trim().isEmpty || mediaKey.trim().length > 512) {
-      throw ArgumentError.value(mediaKey, 'mediaKey', 'Invalid private story media key');
+    final normalizedMediaKey = mediaKey.trim();
+    final mediaParts = normalizedMediaKey.split('/');
+    final validMediaKey = mediaParts.length == 3 &&
+        mediaParts[0] == 'users' &&
+        mediaParts[1].isNotEmpty &&
+        mediaParts[2].length == 32 &&
+        RegExp(r'^[0-9a-f]{32}$').hasMatch(mediaParts[2]);
+    if (!validMediaKey) {
+      throw ArgumentError.value(mediaKey, 'mediaKey', 'Story media key must use the private users/<owner>/<32-character-hex-key> format');
+    }
+    if (visibility != 'public' && visibility != 'followers') {
+      throw ArgumentError.value(visibility, 'visibility', 'Story visibility must be public or followers');
+    }
+    if (caption.runes.length > 1000) {
+      throw ArgumentError.value(caption, 'caption', 'Story caption must not exceed 1000 characters');
     }
     return _request('POST', baseUri.resolve('/api/social/stories'), body: {
       'client_story_id': id,
-      'media_key': mediaKey.trim(),
+      'media_key': normalizedMediaKey,
       'caption': caption,
       'visibility': visibility,
     });

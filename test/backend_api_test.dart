@@ -2050,4 +2050,213 @@ void main() {
     });
   });
 
+  group('social list and private story media contracts', () {
+    test('routes social-list lifecycle through authenticated Backend APIs', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'social-list-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'ok': true, 'data': {'items': []}}), 200);
+        }),
+      );
+
+      await api.getSocialLists();
+      await api.createSocialList(
+        name: 'Close friends',
+        description: 'A private reading list',
+        visibility: 'private',
+      );
+      await api.getSocialList('123e4567-e89b-42d3-a456-426614174000');
+      await api.updateSocialListPin('123e4567-e89b-42d3-a456-426614174000', pinned: true);
+      await api.getSocialListMembers('123e4567-e89b-42d3-a456-426614174000');
+      await api.addSocialListMember(listId: '123e4567-e89b-42d3-a456-426614174000', userId: '223e4567-e89b-42d3-a456-426614174000');
+      await api.removeSocialListMember(listId: '123e4567-e89b-42d3-a456-426614174000', userId: '223e4567-e89b-42d3-a456-426614174000');
+      await api.deleteSocialList('123e4567-e89b-42d3-a456-426614174000');
+
+      expect(
+        requests.map((request) => '${request.method} ${request.url.path}').toList(),
+        [
+          'GET /api/social/lists',
+          'POST /api/social/lists',
+          'GET /api/social/lists/123e4567-e89b-42d3-a456-426614174000',
+          'PUT /api/social/lists/123e4567-e89b-42d3-a456-426614174000/pin',
+          'GET /api/social/lists/123e4567-e89b-42d3-a456-426614174000/members',
+          'POST /api/social/lists/123e4567-e89b-42d3-a456-426614174000/members',
+          'DELETE /api/social/lists/123e4567-e89b-42d3-a456-426614174000/members/223e4567-e89b-42d3-a456-426614174000',
+          'DELETE /api/social/lists/123e4567-e89b-42d3-a456-426614174000',
+        ],
+      );
+      expect(jsonDecode(requests[1].body), {
+        'name': 'Close friends',
+        'description': 'A private reading list',
+        'visibility': 'private',
+      });
+      expect(jsonDecode(requests[3].body), {'pinned': true});
+      expect(jsonDecode(requests[5].body), {'user_id': '223e4567-e89b-42d3-a456-426614174000'});
+      expect(
+        requests.every((request) =>
+            request.headers['authorization'] == 'Bearer social-list-jwt'),
+        isTrue,
+      );
+      api.close();
+    });
+
+
+    test('rejects malformed private story media keys and unsupported audiences', () {
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      expect(
+        () => api.createSocialStory(
+          clientStoryId: 'story-client-0001',
+          mediaKey: 'users/owner/not-a-private-object-key',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => api.createSocialStory(
+          clientStoryId: 'story-client-0002',
+          mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
+          visibility: 'close_friends',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => api.createSocialStory(
+          clientStoryId: 'story-client-0003',
+          mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
+          caption: List.filled(1001, 'x').join(),
+        ),
+        throwsArgumentError,
+      );
+      api.close();
+    });
+
+    test('keeps private story image upload private at intent and completion', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'private-story-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/media/upload-intent') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/0123456789abcdef0123456789abcdef',
+                'url': '/api/media/upload?key=users%2Falice%2F0123456789abcdef0123456789abcdef',
+              },
+            }), 201);
+          }
+          if (request.method == 'PUT') return http.Response('', 204);
+          if (request.url.path == '/api/media/complete') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/0123456789abcdef0123456789abcdef',
+                'status': 'ready',
+                'visibility': 'private',
+              },
+            }), 201);
+          }
+          return http.Response('unexpected request', 500);
+        }),
+      );
+
+      final asset = await api.uploadPostImage(
+        name: 'story.jpg',
+        contentType: 'image/jpeg',
+        bytes: [1, 2, 3],
+        visibility: 'private',
+      );
+
+      expect(asset['visibility'], 'private');
+      expect(jsonDecode(requests.first.body)['visibility'], 'private');
+      expect(jsonDecode(requests.last.body)['visibility'], 'private');
+      expect(requests.map((request) => request.method), ['POST', 'PUT', 'POST']);
+      expect(requests.first.headers['authorization'], 'Bearer private-story-jwt');
+      expect(requests.last.headers['authorization'], 'Bearer private-story-jwt');
+      api.close();
+    });
+
+    test('keeps private story video upload private at intent and completion', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'private-story-video-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/media/upload-intent') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/1123456789abcdef0123456789abcdef',
+                'url': '/api/media/upload?key=users%2Falice%2F1123456789abcdef0123456789abcdef',
+              },
+            }), 201);
+          }
+          if (request.method == 'PUT') return http.Response('', 204);
+          if (request.url.path == '/api/media/complete') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/1123456789abcdef0123456789abcdef',
+                'status': 'ready',
+                'visibility': 'private',
+              },
+            }), 201);
+          }
+          return http.Response('unexpected request', 500);
+        }),
+      );
+
+      final asset = await api.uploadPostVideo(
+        name: 'story.mp4',
+        contentType: 'video/mp4',
+        bytes: [1, 2, 3],
+        visibility: 'private',
+      );
+
+      expect(asset['visibility'], 'private');
+      expect(jsonDecode(requests.first.body)['visibility'], 'private');
+      expect(jsonDecode(requests.first.body)['content_type'], 'video/mp4');
+      expect(jsonDecode(requests.last.body)['visibility'], 'private');
+      expect(requests.map((request) => request.method), ['POST', 'PUT', 'POST']);
+      expect(requests.first.headers['authorization'], 'Bearer private-story-video-jwt');
+      expect(requests.last.headers['authorization'], 'Bearer private-story-video-jwt');
+      api.close();
+    });
+
+    test('uses the canonical public default audience for private drafts', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'draft-default-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'ok': true, 'data': {'id': 'draft-id'}}), 200);
+        }),
+      );
+
+      await api.createSocialDraft(
+        clientDraftId: 'draft-client-default',
+        content: 'A private draft with public publish intent',
+      );
+      await api.updateSocialDraft(
+        draftId: '123e4567-e89b-42d3-a456-426614174000',
+        content: 'Updated draft content',
+      );
+
+      expect(jsonDecode(requests[0].body)['visibility'], 'public');
+      expect(jsonDecode(requests[1].body)['visibility'], 'public');
+      expect(requests.every((request) =>
+          request.headers['authorization'] == 'Bearer draft-default-jwt'), isTrue);
+      api.close();
+    });
+  });
+
 }
