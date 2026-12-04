@@ -2103,6 +2103,39 @@ void main() {
       api.close();
     });
 
+
+    test('rejects malformed private story media keys and unsupported audiences', () {
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      expect(
+        () => api.createSocialStory(
+          clientStoryId: 'story-client-0001',
+          mediaKey: 'users/owner/not-a-private-object-key',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => api.createSocialStory(
+          clientStoryId: 'story-client-0002',
+          mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
+          visibility: 'close_friends',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => api.createSocialStory(
+          clientStoryId: 'story-client-0003',
+          mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
+          caption: List.filled(1001, 'x').join(),
+        ),
+        throwsArgumentError,
+      );
+      api.close();
+    });
+
     test('keeps private story image upload private at intent and completion', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
