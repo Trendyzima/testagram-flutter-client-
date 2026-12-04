@@ -2050,4 +2050,105 @@ void main() {
     });
   });
 
+  group('social list and private story media contracts', () {
+    test('routes social-list lifecycle through authenticated Backend APIs', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'social-list-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'ok': true, 'data': {'items': []}}), 200);
+        }),
+      );
+
+      await api.getSocialLists();
+      await api.createSocialList(
+        name: 'Close friends',
+        description: 'A private reading list',
+        visibility: 'private',
+      );
+      await api.getSocialList('list-1');
+      await api.updateSocialListPin('list-1', pinned: true);
+      await api.getSocialListMembers('list-1');
+      await api.addSocialListMember(listId: 'list-1', userId: 'user-2');
+      await api.removeSocialListMember(listId: 'list-1', userId: 'user-2');
+      await api.deleteSocialList('list-1');
+
+      expect(
+        requests.map((request) => '${request.method} ${request.url.path}').toList(),
+        [
+          'GET /api/social/lists',
+          'POST /api/social/lists',
+          'GET /api/social/lists/list-1',
+          'PUT /api/social/lists/list-1/pin',
+          'GET /api/social/lists/list-1/members',
+          'POST /api/social/lists/list-1/members',
+          'DELETE /api/social/lists/list-1/members/user-2',
+          'DELETE /api/social/lists/list-1',
+        ],
+      );
+      expect(jsonDecode(requests[1].body), {
+        'name': 'Close friends',
+        'description': 'A private reading list',
+        'visibility': 'private',
+      });
+      expect(jsonDecode(requests[3].body), {'pinned': true});
+      expect(jsonDecode(requests[5].body), {'user_id': 'user-2'});
+      expect(
+        requests.every((request) =>
+            request.headers['authorization'] == 'Bearer social-list-jwt'),
+        isTrue,
+      );
+      api.close();
+    });
+
+    test('keeps private story image upload private at intent and completion', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.testagram.site'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'private-story-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/media/upload-intent') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/0123456789abcdef0123456789abcdef',
+                'url': '/api/media/upload?key=users%2Falice%2F0123456789abcdef0123456789abcdef',
+              },
+            }), 201);
+          }
+          if (request.method == 'PUT') return http.Response('', 204);
+          if (request.url.path == '/api/media/complete') {
+            return http.Response(jsonEncode({
+              'ok': true,
+              'data': {
+                'key': 'users/alice/0123456789abcdef0123456789abcdef',
+                'status': 'ready',
+                'visibility': 'private',
+              },
+            }), 201);
+          }
+          return http.Response('unexpected request', 500);
+        }),
+      );
+
+      final asset = await api.uploadPostImage(
+        name: 'story.jpg',
+        contentType: 'image/jpeg',
+        bytes: [1, 2, 3],
+        visibility: 'private',
+      );
+
+      expect(asset['visibility'], 'private');
+      expect(jsonDecode(requests.first.body)['visibility'], 'private');
+      expect(jsonDecode(requests.last.body)['visibility'], 'private');
+      expect(requests.map((request) => request.method), ['POST', 'PUT', 'POST']);
+      expect(requests.first.headers['authorization'], 'Bearer private-story-jwt');
+      expect(requests.last.headers['authorization'], 'Bearer private-story-jwt');
+      api.close();
+    });
+  });
+
 }
