@@ -238,7 +238,7 @@ class BackendApi {
   Future<Map<String, dynamic>> createSocialDraft({
     required String clientDraftId,
     required String content,
-    String visibility = 'private',
+    String visibility = 'public',
     List<String> mediaKeys = const [],
     Map<String, dynamic> pollPayload = const {},
   }) {
@@ -264,7 +264,7 @@ class BackendApi {
   Future<Map<String, dynamic>> updateSocialDraft({
     required String draftId,
     required String content,
-    String visibility = 'private',
+    String visibility = 'public',
     List<String> mediaKeys = const [],
     Map<String, dynamic> pollPayload = const {},
   }) {
