@@ -1,4 +1,5 @@
 name: Repair Testagram production Pages DNS
+# Scoped repair: only the apex and www website records; all mail and Worker records are preserved.
 
 on:
   push:
