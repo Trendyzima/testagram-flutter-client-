@@ -858,6 +858,7 @@ class BackendApi {
     bool? pushSocialEnabled,
     bool? pushWalletEnabled,
     bool? pushMessagesEnabled,
+    bool? pushCommerceEnabled,
   }) =>
       _request(
         'PUT',
@@ -866,6 +867,7 @@ class BackendApi {
           if (pushSocialEnabled != null) 'push_social_enabled': pushSocialEnabled,
           if (pushWalletEnabled != null) 'push_wallet_enabled': pushWalletEnabled,
           if (pushMessagesEnabled != null) 'push_messages_enabled': pushMessagesEnabled,
+          if (pushCommerceEnabled != null) 'push_commerce_enabled': pushCommerceEnabled,
         },
       );
 
