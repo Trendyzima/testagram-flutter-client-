@@ -25,6 +25,7 @@ class _EmailNotificationSettingsScreenState
   bool _pushSocial = true;
   bool _pushWallet = true;
   bool _pushMessages = true;
+  bool _pushCommerce = true;
   bool _pushSaving = false;
   bool _pushLoading = false;
   bool _pushPreferencesLoaded = false;
@@ -82,7 +83,8 @@ class _EmailNotificationSettingsScreenState
       final social = data['push_social_enabled'];
       final wallet = data['push_wallet_enabled'];
       final messages = data['push_messages_enabled'];
-      if (social is! bool || wallet is! bool || messages is! bool) {
+      final commerce = data['push_commerce_enabled'];
+      if (social is! bool || wallet is! bool || messages is! bool || commerce is! bool) {
         throw const FormatException('Push preference response is incomplete.');
       }
       if (!mounted) return;
@@ -90,6 +92,7 @@ class _EmailNotificationSettingsScreenState
         _pushSocial = social;
         _pushWallet = wallet;
         _pushMessages = messages;
+        _pushCommerce = commerce;
         _pushPreferencesLoaded = true;
         _pushPreferencesError = null;
       });
@@ -179,11 +182,13 @@ class _EmailNotificationSettingsScreenState
         pushSocialEnabled: _pushSocial,
         pushWalletEnabled: _pushWallet,
         pushMessagesEnabled: _pushMessages,
+        pushCommerceEnabled: _pushCommerce,
       ));
       final social = data['push_social_enabled'];
       final wallet = data['push_wallet_enabled'];
       final messages = data['push_messages_enabled'];
-      if (social is! bool || wallet is! bool || messages is! bool) {
+      final commerce = data['push_commerce_enabled'];
+      if (social is! bool || wallet is! bool || messages is! bool || commerce is! bool) {
         throw const FormatException('Push preference update response is incomplete.');
       }
       if (!mounted) return;
@@ -191,6 +196,7 @@ class _EmailNotificationSettingsScreenState
         _pushSocial = social;
         _pushWallet = wallet;
         _pushMessages = messages;
+        _pushCommerce = commerce;
         _notice = 'Your push notification preferences have been saved.';
       });
     } catch (_) {
@@ -324,6 +330,13 @@ class _EmailNotificationSettingsScreenState
                     onChanged: _pushSaving ? null : (value) => setState(() => _pushWallet = value),
                     title: const Text('Wallet activity'),
                     subtitle: const Text('Transfers, tips, Super Chats and deposit updates.'),
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    value: _pushCommerce,
+                    onChanged: _pushSaving ? null : (value) => setState(() => _pushCommerce = value),
+                    title: const Text('Orders & marketplace'),
+                    subtitle: const Text('Order updates, seller verification, delivery and refund activity.'),
                   ),
                   const Divider(height: 1),
                   SwitchListTile(
