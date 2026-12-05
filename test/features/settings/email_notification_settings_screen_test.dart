@@ -23,6 +23,7 @@ void main() {
               'push_social_enabled': true,
               'push_wallet_enabled': false,
               'push_messages_enabled': true,
+              'push_commerce_enabled': true,
             },
           }), 200, headers: {'content-type': 'application/json'});
         }
@@ -175,6 +176,7 @@ void main() {
               'push_social_enabled': body['push_social_enabled'],
               'push_wallet_enabled': body['push_wallet_enabled'],
               'push_messages_enabled': body['push_messages_enabled'],
+              'push_commerce_enabled': body['push_commerce_enabled'],
             },
           }), 200, headers: {'content-type': 'application/json'});
         }
@@ -211,6 +213,7 @@ void main() {
 
     
     expect(find.text('Social activity'), findsOneWidget);
+    expect(find.text('Orders & marketplace'), findsOneWidget);
     
     expect(find.text('Save push preferences'), findsOneWidget);
     await tester.tap(find.text('Save push preferences'));
