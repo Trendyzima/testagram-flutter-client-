@@ -84,9 +84,79 @@ jobs:
 
             # Preserve TXT, MX, mail, verification, and every unrelated record.
             # Keep an already-correct CNAME; remove only conflicting web A/AAAA/CNAME records.
-            while IFS=$'\t' read -r id type content; do
+            while IFS=
+                A|AAAA|CNAME)
+                  response="$(curl --retry 2 --retry-all-errors --retry-delay 2 -fsS -X DELETE \
+                    -H "$auth" "$base/$id")"
+                  if [[ "$(jq -r '.success // false' <<<"$response")" != "true" ]]; then
+                    echo "::error::Could not remove conflicting $type record for $host"
+                    jq -c '{errors,messages}' <<<"$response"
+                    exit 1
+                  fi
+                  ;;
+              esac
+            done < <(jq -r '.result[]? | [.id, .type, .content, (.proxied // false)] | @tsv' <<<"$records")
+
+            current="$(curl --retry 2 --retry-all-errors --retry-delay 2 -fsS -H "$auth" \
+              "$base?type=CNAME&name=$host&content=$PAGES_TARGET&per_page=10")"
+            if ! jq -e --arg target "$PAGES_TARGET" '.success == true and any(.result[]?; .content == $target)' <<<"$current" >/dev/null; then
+              created="$(jq -cn --arg host "$host" --arg target "$PAGES_TARGET" \
+                '{type:"CNAME",name:$host,content:$target,ttl:1,proxied:true,comment:"Testagram production Cloudflare Pages website routing"}')"
+              response="$(curl --retry 2 --retry-all-errors --retry-delay 2 -fsS -X POST \
+                -H "$auth" -H 'Content-Type: application/json' --data "$created" "$base")"
+              if [[ "$(jq -r '.success // false' <<<"$response")" != "true" ]]; then
+                echo "::error::Could not create the Pages CNAME for $host"
+                jq -c '{errors,messages}' <<<"$response"
+                exit 1
+              fi
+            fi
+            echo "Repaired website routing for $host; preserved non-web records."
+          }
+
+          repair_host testagram.site
+          repair_host www.testagram.site
+
+      - name: Verify final DNS configuration and HTTPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          base="https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records"
+          for host in testagram.site www.testagram.site; do
+            records="$(curl --retry 2 --retry-all-errors --retry-delay 2 -fsS -H "$auth" \
+              "$base?type=CNAME&name=$host&content=$PAGES_TARGET&per_page=10")"
+            jq -e --arg target "$PAGES_TARGET" '.success == true and any(.result[]?; .content == $target and .proxied == true)' <<<"$records" >/dev/null
+          done
+          echo "Both website hostnames now point to the existing Testagram Pages project through Cloudflare."
+          for host in testagram.site www.testagram.site; do
+            ok=0
+            for attempt in $(seq 1 18); do
+              if curl --fail --silent --show-error --location --max-time 20 "https://$host/" -o /dev/null; then
+                echo "HTTPS reachable: https://$host/"
+                ok=1
+                break
+              fi
+              echo "Waiting for DNS/TLS propagation for $host ($attempt/18)"
+              sleep 10
+            done
+            if [[ "$ok" != "1" ]]; then
+              echo "::error::DNS records are repaired, but HTTPS for $host is not yet ready. Check Cloudflare Pages custom-domain and edge-certificate status."
+              exit 1
+            fi
+          done
+\t' read -r id type content proxied; do
               [[ -n "$id" ]] || continue
               if [[ "$type" == "CNAME" && "$content" == "$PAGES_TARGET" ]]; then
+                if [[ "$proxied" != "true" ]]; then
+                  response="$(curl --retry 2 --retry-all-errors --retry-delay 2 -fsS -X PATCH \
+                    -H "$auth" -H 'Content-Type: application/json' \
+                    --data '{"proxied":true}' "$base/$id")"
+                  if [[ "$(jq -r '.success // false' <<<"$response")" != "true" ]]; then
+                    echo "::error::Could not enable Cloudflare proxy for the existing Pages CNAME on $host"
+                    jq -c '{errors,messages}' <<<"$response"
+                    exit 1
+                  fi
+                fi
                 continue
               fi
               case "$type" in
