@@ -145,6 +145,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (normalized.contains('like') || normalized.contains('reaction')) return Icons.favorite_border_rounded;
     if (normalized.contains('repost') || normalized.contains('share')) return Icons.repeat_rounded;
     if (normalized.contains('wallet') || normalized.contains('deposit') || normalized.contains('transfer') || normalized.contains('topup')) return Icons.account_balance_wallet_outlined;
+    if (normalized.contains('marketplace') || normalized.contains('commerce') || normalized.contains('order') || normalized.contains('delivery') || normalized.contains('refund') || normalized.contains('seller')) return Icons.storefront_outlined;
     if (normalized.contains('answer')) return Icons.lightbulb_outline_rounded;
     if (normalized.contains('moderation') || normalized.contains('security')) return Icons.shield_outlined;
     return Icons.notifications_none_rounded;
@@ -175,6 +176,43 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return 'Wallet withdrawal failed';
       default:
         return 'Wallet activity$suffix';
+    }
+  }
+
+  String _commerceNotificationTitle(String kind, Map<String, dynamic> payload) {
+    final reference = (payload['order_number'] ?? payload['order_id'] ?? '').toString();
+    final suffix = reference.isEmpty ? '' : ' · $reference';
+    switch (kind) {
+      case 'marketplace.order.placed':
+      case 'commerce.order.placed':
+      case 'order.placed':
+        return 'A new marketplace order was placed$suffix';
+      case 'marketplace.order.paid':
+      case 'commerce.order.paid':
+      case 'order.paid':
+        return 'Marketplace order payment confirmed$suffix';
+      case 'marketplace.order.shipped':
+      case 'commerce.order.shipped':
+      case 'delivery.dispatched':
+        return 'Marketplace order dispatched$suffix';
+      case 'marketplace.order.delivered':
+      case 'commerce.order.delivered':
+      case 'delivery.delivered':
+        return 'Marketplace order delivered$suffix';
+      case 'marketplace.refund.requested':
+      case 'commerce.refund.requested':
+      case 'refund.requested':
+        return 'A marketplace refund was requested$suffix';
+      case 'marketplace.refund.completed':
+      case 'commerce.refund.completed':
+      case 'refund.completed':
+        return 'Marketplace refund completed$suffix';
+      case 'seller.verification.approved':
+        return 'Your seller account is verified';
+      case 'seller.verification.rejected':
+        return 'Seller verification needs attention';
+      default:
+        return 'Marketplace update$suffix';
     }
   }
 
@@ -316,7 +354,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               for (final option in const [
                 ('all', 'All'), ('mentions', 'Mentions'), ('likes', 'Likes'),
                 ('follows', 'Follows'), ('replies', 'Replies'), ('reposts', 'Reposts'),
-                ('messages', 'Messages'), ('wallet', 'Wallet'), ('system', 'System'),
+                ('messages', 'Messages'), ('wallet', 'Wallet'), ('commerce', 'Orders & marketplace'), ('system', 'System'),
               ])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -404,7 +442,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           ? _walletNotificationTitle(rawKind, walletAmount)
                           : rawKind == 'social.reactions.aggregated'
                               ? 'People reacted to your post'
-                              : '$actorName $kind';
+                              : (rawKind.startsWith('marketplace.') || rawKind.startsWith('commerce.') || rawKind.startsWith('order.') || rawKind.startsWith('delivery.') || rawKind.startsWith('refund.') || rawKind.startsWith('seller.'))
+                                  ? _commerceNotificationTitle(rawKind, payload)
+                                  : '$actorName $kind';
                   final unread = item['read_at'] == null;
                   return ListTile(
                     leading: CircleAvatar(
