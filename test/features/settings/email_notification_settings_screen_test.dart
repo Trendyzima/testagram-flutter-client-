@@ -151,6 +151,7 @@ void main() {
               'push_social_enabled': true,
               'push_wallet_enabled': false,
               'push_messages_enabled': true,
+              'push_commerce_enabled': false,
             },
           }), 200, headers: {'content-type': 'application/json'});
         }
