@@ -7,6 +7,8 @@ import 'money/kes_amount.dart';
 
 import 'package:http/http.dart' as http;
 
+typedef MediaUploadProgressCallback = void Function(int sentBytes, int totalBytes);
+
 class PostSubmissionResult {
   const PostSubmissionResult({required this.body, required this.statusCode});
   final Map<String, dynamic> body;
@@ -392,11 +394,13 @@ class BackendApi {
     required String name,
     required String contentType,
     required List<int> bytes,
+    MediaUploadProgressCallback? onProgress,
   }) => uploadPostImage(
         name: name,
         contentType: contentType,
         bytes: bytes,
         visibility: 'public',
+        onProgress: onProgress,
       );
 
   /// Uploads a verified image for a post's exact audience. Restricted posts
@@ -406,6 +410,7 @@ class BackendApi {
     required String contentType,
     required List<int> bytes,
     required String visibility,
+    MediaUploadProgressCallback? onProgress,
   }) => _uploadPostMedia(
         name: name,
         contentType: contentType,
@@ -419,6 +424,7 @@ class BackendApi {
           'image/avif',
         },
         mediaLabel: 'Image',
+        onProgress: onProgress,
       );
 
   /// Backwards-compatible public video upload helper.
@@ -426,11 +432,13 @@ class BackendApi {
     required String name,
     required String contentType,
     required List<int> bytes,
+    MediaUploadProgressCallback? onProgress,
   }) => uploadPostVideo(
         name: name,
         contentType: contentType,
         bytes: bytes,
         visibility: 'public',
+        onProgress: onProgress,
       );
 
   /// Uploads a verified MP4/WebM clip for a post's exact audience.
@@ -439,6 +447,7 @@ class BackendApi {
     required String contentType,
     required List<int> bytes,
     required String visibility,
+    MediaUploadProgressCallback? onProgress,
   }) => _uploadPostMedia(
         name: name,
         contentType: contentType,
@@ -446,6 +455,7 @@ class BackendApi {
         visibility: visibility,
         allowedTypes: const {'video/mp4', 'video/webm'},
         mediaLabel: 'Video',
+        onProgress: onProgress,
       );
 
   Future<Map<String, dynamic>> _uploadPostMedia({
@@ -455,6 +465,7 @@ class BackendApi {
     required String visibility,
     required Set<String> allowedTypes,
     required String mediaLabel,
+    MediaUploadProgressCallback? onProgress,
   }) async {
     const allowedVisibility = {'public', 'followers', 'private'};
     if (!allowedVisibility.contains(visibility)) {
@@ -492,12 +503,24 @@ class BackendApi {
       throw const BackendApiException('The server returned an incomplete upload intent.');
     }
 
-    final request = http.Request('PUT', baseUri.resolve(uploadUrl))
+    final request = http.StreamedRequest('PUT', baseUri.resolve(uploadUrl))
       ..headers.addAll(await _headers())
       ..headers['Content-Type'] = normalizedType
-      ..bodyBytes = bytes;
+      ..contentLength = bytes.length;
+    Stream<List<int>> uploadChunks() async* {
+      const chunkBytes = 64 * 1024;
+      for (var offset = 0; offset < bytes.length; offset += chunkBytes) {
+        final end = (offset + chunkBytes < bytes.length) ? offset + chunkBytes : bytes.length;
+        yield bytes.sublist(offset, end);
+        onProgress?.call(end, bytes.length);
+      }
+    }
+    onProgress?.call(0, bytes.length);
     try {
-      final streamed = await _client.send(request).timeout(const Duration(seconds: 120));
+      final responseFuture = _client.send(request).timeout(const Duration(seconds: 120));
+      await request.sink.addStream(uploadChunks());
+      await request.sink.close();
+      final streamed = await responseFuture;
       if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
         final response = await http.Response.fromStream(streamed);
         _decodeObject(response);
