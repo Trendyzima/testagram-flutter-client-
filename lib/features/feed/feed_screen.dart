@@ -68,9 +68,9 @@ class _FeedScreenState extends State<FeedScreen> {
     if (!mounted) return;
     setState(() {
       _mediaUploadProgress = totalBytes <= 0 ? 0 : (sentBytes / totalBytes).clamp(0.0, 1.0).toDouble();
-      _mediaUploadLabel = 'Uploading ' + filename + ' · ' +
-          (sentBytes / 1024 / 1024).toStringAsFixed(1) + ' / ' +
-          (totalBytes / 1024 / 1024).toStringAsFixed(1) + ' MiB';
+      _mediaUploadLabel = 'Uploading $filename · '
+          '${(sentBytes / 1024 / 1024).toStringAsFixed(1)} / '
+          '${(totalBytes / 1024 / 1024).toStringAsFixed(1)} MiB';
     });
   }
   String _feedMode = 'for_you';
@@ -258,10 +258,12 @@ class _FeedScreenState extends State<FeedScreen> {
           throw const BackendApiException('The server did not confirm an uploaded media key.');
         }
         uploadedKeys.add(key);
-        if (mounted) setState(() {
-          _mediaUploadProgress = 1;
-          _mediaUploadLabel = 'Verifying and attaching ' + media.name + '…';
-        });
+        if (mounted) {
+          setState(() {
+            _mediaUploadProgress = 1;
+            _mediaUploadLabel = 'Verifying and attaching ${media.name}…';
+          });
+        }
         await widget.api.attachPostMedia(postId, key);
         attachedKeys.add(key);
       }
@@ -285,11 +287,13 @@ class _FeedScreenState extends State<FeedScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() {
-        _publishing = false;
-        _mediaUploadProgress = 0;
-        _mediaUploadLabel = '';
-      });
+      if (mounted) {
+        setState(() {
+          _publishing = false;
+          _mediaUploadProgress = 0;
+          _mediaUploadLabel = '';
+        });
+      }
     }
   }
 
@@ -1417,11 +1421,11 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
         final extension = file.name.toLowerCase().split('.').last;
         final contentType = types[extension];
         if (contentType == null) {
-          throw FormatException('Unsupported image ' + file.name + '. Choose JPEG, PNG, WebP, GIF or AVIF.');
+          throw FormatException('Unsupported image ${file.name}. Choose JPEG, PNG, WebP, GIF or AVIF.');
         }
         final bytes = await file.readAsBytes();
         if (bytes.isEmpty || bytes.length > MediaUploadPolicy.imageMaxBytes) {
-          throw FormatException(file.name + ' must be non-empty and 20 MiB or smaller.');
+          throw FormatException('${file.name} must be non-empty and 20 MiB or smaller.');
         }
         additions.add(_PostMediaDraft(name: file.name, contentType: contentType, bytes: bytes));
       }
@@ -1430,7 +1434,7 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not select photos: ' + error.toString())),
+          SnackBar(content: Text('Could not select photos: $error')),
         );
       }
     }
