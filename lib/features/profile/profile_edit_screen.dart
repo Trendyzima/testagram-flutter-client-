@@ -43,6 +43,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   XFile? _avatarFile;
   XFile? _coverFile;
   bool _saving = false;
+  double _uploadProgress = 0;
+  String _uploadLabel = '';
   String? _error;
 
   @override
@@ -141,6 +143,15 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       name: file.name,
       contentType: _contentType(file),
       bytes: bytes,
+      onProgress: (sent, total) {
+        if (!mounted) return;
+        setState(() {
+          _uploadProgress = total <= 0 ? 0 : (sent / total).clamp(0.0, 1.0);
+          _uploadLabel = kind + ' · ' +
+              (sent / 1024 / 1024).toStringAsFixed(1) + ' / ' +
+              (total / 1024 / 1024).toStringAsFixed(1) + ' MiB';
+        });
+      },
     );
     final key = (asset['key'] ?? '').toString();
     if (key.isEmpty) {
@@ -153,6 +164,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() {
       _saving = true;
+      _uploadProgress = 0;
+      _uploadLabel = 'Preparing profile update…';
       _error = null;
     });
     try {
@@ -164,6 +177,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (_coverFile != null && _coverBytes != null) {
         coverKey = await _upload(_coverFile!, _coverBytes!, 'Cover');
       }
+      if (mounted) setState(() {
+        _uploadProgress = 1;
+        _uploadLabel = 'Saving your profile and refreshing its media…';
+      });
       final response = await widget.api.updateMyProfile(
         displayName: _displayName.text.trim(),
         bio: _bio.text.trim(),
@@ -197,7 +214,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() {
+        _saving = false;
+        _uploadProgress = 0;
+        _uploadLabel = '';
+      });
     }
   }
 
@@ -438,6 +459,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
             ],
             const SizedBox(height: 20),
+            if (_saving) ...[
+              LinearProgressIndicator(value: _uploadProgress),
+              const SizedBox(height: 6),
+              Text(_uploadLabel, style: theme.textTheme.bodySmall),
+              const SizedBox(height: 10),
+            ],
             FilledButton.icon(
               onPressed: _saving ? null : _save,
               icon: _saving
