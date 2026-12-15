@@ -146,7 +146,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       onProgress: (sent, total) {
         if (!mounted) return;
         setState(() {
-          _uploadProgress = total <= 0 ? 0 : (sent / total).clamp(0.0, 1.0);
+          _uploadProgress = total <= 0 ? 0 : (sent / total).clamp(0.0, 1.0).toDouble();
           _uploadLabel = kind + ' · ' +
               (sent / 1024 / 1024).toStringAsFixed(1) + ' / ' +
               (total / 1024 / 1024).toStringAsFixed(1) + ' MiB';
