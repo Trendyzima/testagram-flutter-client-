@@ -147,9 +147,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         if (!mounted) return;
         setState(() {
           _uploadProgress = total <= 0 ? 0 : (sent / total).clamp(0.0, 1.0).toDouble();
-          _uploadLabel = kind + ' · ' +
-              (sent / 1024 / 1024).toStringAsFixed(1) + ' / ' +
-              (total / 1024 / 1024).toStringAsFixed(1) + ' MiB';
+          _uploadLabel = '$kind · '
+              '${(sent / 1024 / 1024).toStringAsFixed(1)} / '
+              '${(total / 1024 / 1024).toStringAsFixed(1)} MiB';
         });
       },
     );
@@ -177,10 +177,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (_coverFile != null && _coverBytes != null) {
         coverKey = await _upload(_coverFile!, _coverBytes!, 'Cover');
       }
-      if (mounted) setState(() {
-        _uploadProgress = 1;
-        _uploadLabel = 'Saving your profile and refreshing its media…';
-      });
+      if (mounted) {
+        setState(() {
+          _uploadProgress = 1;
+          _uploadLabel = 'Saving your profile and refreshing its media…';
+        });
+      }
       final response = await widget.api.updateMyProfile(
         displayName: _displayName.text.trim(),
         bio: _bio.text.trim(),
@@ -214,11 +216,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() {
-        _saving = false;
-        _uploadProgress = 0;
-        _uploadLabel = '';
-      });
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _uploadProgress = 0;
+          _uploadLabel = '';
+        });
+      }
     }
   }
 
