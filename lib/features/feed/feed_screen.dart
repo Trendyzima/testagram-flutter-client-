@@ -61,6 +61,18 @@ class _FeedScreenState extends State<FeedScreen> {
   final List<Map<String, dynamic>> _posts = [];
   final Set<String> _busy = {};
   bool _loading = false, _hasMore = true, _publishing = false;
+  double _mediaUploadProgress = 0;
+  String _mediaUploadLabel = '';
+
+  void _setMediaUploadProgress(String filename, int sentBytes, int totalBytes) {
+    if (!mounted) return;
+    setState(() {
+      _mediaUploadProgress = totalBytes <= 0 ? 0 : (sentBytes / totalBytes).clamp(0.0, 1.0);
+      _mediaUploadLabel = 'Uploading ' + filename + ' · ' +
+          (sentBytes / 1024 / 1024).toStringAsFixed(1) + ' / ' +
+          (totalBytes / 1024 / 1024).toStringAsFixed(1) + ' MiB';
+    });
+  }
   String _feedMode = 'for_you';
   String? _selectedListId;
   List<Map<String, dynamic>> _pinnedLists = [];
@@ -240,6 +252,10 @@ class _FeedScreenState extends State<FeedScreen> {
           throw const BackendApiException('The server did not confirm an uploaded media key.');
         }
         uploadedKeys.add(key);
+        if (mounted) setState(() {
+          _mediaUploadProgress = 1;
+          _mediaUploadLabel = 'Verifying and attaching ' + media.name + '…';
+        });
         await widget.api.attachPostMedia(postId, key);
         attachedKeys.add(key);
       }
@@ -566,7 +582,11 @@ class _FeedScreenState extends State<FeedScreen> {
     final uploadedKeys = <String>[];
     final attachedKeys = <String>{};
     var postId = '';
-    setState(() => _publishing = true);
+    setState(() {
+      _publishing = true;
+      _mediaUploadProgress = 0;
+      _mediaUploadLabel = draft.media.isEmpty ? '' : 'Preparing post media…';
+    });
     try {
       final submission = await widget.api.createPostSubmission(
         content: draft.content,
@@ -607,12 +627,14 @@ class _FeedScreenState extends State<FeedScreen> {
                 contentType: media.contentType,
                 bytes: media.bytes,
                 visibility: draft.visibility,
+                onProgress: (sent, total) => _setMediaUploadProgress(media.name, sent, total),
               )
             : await widget.api.uploadPostImage(
                 name: media.name,
                 contentType: media.contentType,
                 bytes: media.bytes,
                 visibility: draft.visibility,
+                onProgress: (sent, total) => _setMediaUploadProgress(media.name, sent, total),
               );
         final key = (asset['key'] ?? '').toString();
         if (key.isEmpty) {
@@ -650,7 +672,11 @@ class _FeedScreenState extends State<FeedScreen> {
         if (postId.isNotEmpty) await _load(reset: true);
       }
     } finally {
-      if (mounted) setState(() => _publishing = false);
+      if (mounted) setState(() {
+        _publishing = false;
+        _mediaUploadProgress = 0;
+        _mediaUploadLabel = '';
+      });
     }
   }
 
@@ -675,6 +701,18 @@ class _FeedScreenState extends State<FeedScreen> {
     ),
     floatingActionButton: FloatingActionButton(onPressed: _publishing ? null : _composePost, tooltip: 'Compose post', child: _publishing ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.edit)),
     body: Column(children: [
+      if (_publishing && _mediaUploadLabel.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LinearProgressIndicator(value: _mediaUploadProgress),
+              const SizedBox(height: 5),
+              Text(_mediaUploadLabel, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
       SizedBox(
         height: 54,
         child: SingleChildScrollView(
@@ -1342,16 +1380,16 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
       );
       return;
     }
-    if (_media.length >= 4) return;
+    final remaining = 4 - _media.length;
+    if (remaining <= 0) return;
     try {
-      final picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
+      final picked = await ImagePicker().pickMultiImage(
+        limit: remaining,
         imageQuality: 85,
         maxWidth: 2048,
         maxHeight: 2048,
       );
-      if (!mounted || picked == null) return;
-      final extension = picked.name.toLowerCase().split('.').last;
+      if (!mounted || picked.isEmpty) return;
       const types = {
         'jpg': 'image/jpeg',
         'jpeg': 'image/jpeg',
@@ -1360,30 +1398,25 @@ class _PostComposerSheetState extends State<_PostComposerSheet> {
         'gif': 'image/gif',
         'avif': 'image/avif',
       };
-      final contentType = types[extension];
-      if (contentType == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Choose a JPEG, PNG, WebP, GIF or AVIF image.')),
-        );
-        return;
+      final additions = <_PostMediaDraft>[];
+      for (final file in picked) {
+        final extension = file.name.toLowerCase().split('.').last;
+        final contentType = types[extension];
+        if (contentType == null) {
+          throw FormatException('Unsupported image ' + file.name + '. Choose JPEG, PNG, WebP, GIF or AVIF.');
+        }
+        final bytes = await file.readAsBytes();
+        if (bytes.isEmpty || bytes.length > MediaUploadPolicy.imageMaxBytes) {
+          throw FormatException(file.name + ' must be non-empty and 20 MiB or smaller.');
+        }
+        additions.add(_PostMediaDraft(name: file.name, contentType: contentType, bytes: bytes));
       }
-      final bytes = await picked.readAsBytes();
       if (!mounted) return;
-      if (bytes.isEmpty || bytes.length > MediaUploadPolicy.imageMaxBytes) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Each image must be 20 MiB or smaller.')),
-        );
-        return;
-      }
-      setState(() => _media.add(_PostMediaDraft(
-        name: picked.name,
-        contentType: contentType,
-        bytes: bytes,
-      )));
+      setState(() => _media.addAll(additions.take(remaining)));
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not select image: $error')),
+          SnackBar(content: Text('Could not select photos: ' + error.toString())),
         );
       }
     }
