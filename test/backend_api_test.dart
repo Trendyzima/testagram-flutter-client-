@@ -1062,12 +1062,16 @@ void main() {
         }),
       );
 
+      final progress = <(int, int)>[];
       final asset = await api.uploadPublicImage(
         name: 'photo.png',
         contentType: 'image/png',
         bytes: [1, 2, 3],
+        onProgress: (sent, total) => progress.add((sent, total)),
       );
 
+      expect(progress, isNotEmpty);
+      expect(progress.last, (3, 3));
       expect(asset['key'], 'media/key-1');
       expect(requests.map((request) => request.method), ['POST', 'PUT', 'POST']);
       expect(requests[0].url.path, '/api/media/upload-intent');
