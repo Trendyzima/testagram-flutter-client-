@@ -67,7 +67,7 @@ class _FeedScreenState extends State<FeedScreen> {
   void _setMediaUploadProgress(String filename, int sentBytes, int totalBytes) {
     if (!mounted) return;
     setState(() {
-      _mediaUploadProgress = totalBytes <= 0 ? 0 : (sentBytes / totalBytes).clamp(0.0, 1.0);
+      _mediaUploadProgress = totalBytes <= 0 ? 0 : (sentBytes / totalBytes).clamp(0.0, 1.0).toDouble();
       _mediaUploadLabel = 'Uploading ' + filename + ' · ' +
           (sentBytes / 1024 / 1024).toStringAsFixed(1) + ' / ' +
           (totalBytes / 1024 / 1024).toStringAsFixed(1) + ' MiB';
@@ -231,7 +231,11 @@ class _FeedScreenState extends State<FeedScreen> {
 
     final uploadedKeys = <String>[];
     final attachedKeys = <String>{};
-    setState(() => _publishing = true);
+    setState(() {
+      _publishing = true;
+      _mediaUploadProgress = 0;
+      _mediaUploadLabel = 'Preparing approved-post media…';
+    });
     try {
       for (final media in draft.media) {
         final asset = media.contentType.startsWith('video/')
@@ -240,12 +244,14 @@ class _FeedScreenState extends State<FeedScreen> {
                 contentType: media.contentType,
                 bytes: media.bytes,
                 visibility: review.visibility,
+                onProgress: (sent, total) => _setMediaUploadProgress(media.name, sent, total),
               )
             : await widget.api.uploadPostImage(
                 name: media.name,
                 contentType: media.contentType,
                 bytes: media.bytes,
                 visibility: review.visibility,
+                onProgress: (sent, total) => _setMediaUploadProgress(media.name, sent, total),
               );
         final key = (asset['key'] ?? '').toString();
         if (key.isEmpty) {
@@ -279,7 +285,11 @@ class _FeedScreenState extends State<FeedScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _publishing = false);
+      if (mounted) setState(() {
+        _publishing = false;
+        _mediaUploadProgress = 0;
+        _mediaUploadLabel = '';
+      });
     }
   }
 
@@ -641,6 +651,10 @@ class _FeedScreenState extends State<FeedScreen> {
           throw const BackendApiException('The server did not confirm an uploaded media key.');
         }
         uploadedKeys.add(key);
+        if (mounted) setState(() {
+          _mediaUploadProgress = 1;
+          _mediaUploadLabel = 'Verifying and attaching ' + media.name + '…';
+        });
         await widget.api.attachPostMedia(postId, key);
         attachedKeys.add(key);
       }
