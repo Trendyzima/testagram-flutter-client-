@@ -655,10 +655,12 @@ class _FeedScreenState extends State<FeedScreen> {
           throw const BackendApiException('The server did not confirm an uploaded media key.');
         }
         uploadedKeys.add(key);
-        if (mounted) setState(() {
-          _mediaUploadProgress = 1;
-          _mediaUploadLabel = 'Verifying and attaching ' + media.name + '…';
-        });
+        if (mounted) {
+          setState(() {
+            _mediaUploadProgress = 1;
+            _mediaUploadLabel = 'Verifying and attaching ${media.name}…';
+          });
+        }
         await widget.api.attachPostMedia(postId, key);
         attachedKeys.add(key);
       }
@@ -690,11 +692,13 @@ class _FeedScreenState extends State<FeedScreen> {
         if (postId.isNotEmpty) await _load(reset: true);
       }
     } finally {
-      if (mounted) setState(() {
-        _publishing = false;
-        _mediaUploadProgress = 0;
-        _mediaUploadLabel = '';
-      });
+      if (mounted) {
+        setState(() {
+          _publishing = false;
+          _mediaUploadProgress = 0;
+          _mediaUploadLabel = '';
+        });
+      }
     }
   }
 
