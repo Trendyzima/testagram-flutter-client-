@@ -10,7 +10,7 @@ The live apex and www requests both resolve to this Pages project. The `testagra
 
 `Flutter client main` → GitHub Actions (Flutter analyze, widget tests, web build and authentication marker checks) → canonical Backend signup readiness probe → existing Cloudflare Pages project `testagram-flutter-web` production branch `main` → smoke tests against both public domains.
 
-The separate `web-container-release.yml` workflow also builds and publishes an immutable GHCR image for the self-hosted Caddy origin. That image is a separate origin/fallback release; publishing it alone does not update the active Pages custom domains.
+Cloudflare Pages is the only approved Flutter web hosting target. No GHCR image, self-hosted Caddy origin, container runtime or VPS deployment is used.
 
 ## Native authentication boundary
 
@@ -27,7 +27,7 @@ A `503 IDENTITY_REVIEW_REQUIRED` response is a failed production readiness check
 ## Release sequence
 
 1. Merge the reviewed Backend native-authentication changes only after required CI and PostgreSQL integration checks pass. Confirm the backend deployment and live signup readiness probe.
-2. Merge the reviewed Flutter authentication changes only after Flutter analysis, widget tests, web build, authentication marker checks and container smoke tests pass.
+2. Merge the reviewed Flutter authentication changes only after Flutter analysis, widget tests, web build, authentication marker checks and Cloudflare Pages build and deployment smoke tests pass.
 3. The main-branch production Pages workflow verifies the existing project, confirms and deploys to its configured production branch, confirms both existing custom domains are active, and reruns the canonical Backend signup readiness probe.
 4. Deploy the built bundle to the existing Pages production branch. The workflow then verifies the same versioned bundle and the sign-in, sign-up, create-account, forgot-password and reset-password markers on both `testagram.site` and `www.testagram.site`.
 5. Verify that the apex federation Worker route remains independently fail-closed until its separate protocol acceptance is complete.
