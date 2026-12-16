@@ -188,6 +188,7 @@ class MainBloggerApi {
       throw const MainBloggerApiException('Direct Blogger image ingestion supports JPEG, PNG and GIF only.');
     }
     final idempotencyKey = newIdempotencyKey();
+    final filename = file.name.trim().isEmpty ? 'testagram-upload.${mime.split('/').last}' : file.name;
     final bytes = await file.readAsBytes();
 
     Future<http.Response> send({bool forceRefresh = false}) async {
@@ -211,7 +212,7 @@ class MainBloggerApi {
       request.files.add(http.MultipartFile.fromBytes(
         'file',
         bytes,
-        filename: file.name,
+        filename: filename,
         contentType: MediaType.parse(mime),
       ));
       final streamed = await _client.send(request).timeout(const Duration(seconds: 60));
