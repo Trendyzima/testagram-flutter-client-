@@ -337,26 +337,15 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     }
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
-      Map<String, dynamic> result;
-      final mime = (file.mimeType ?? '').toLowerCase();
-      final size = await file.length();
-      final directImageSupported = type == 'image' &&
-          size <= 3 * 1024 * 1024 &&
-          const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime);
-      if (directImageSupported) {
-        try {
-          result = await widget.api.uploadImage(blogId: blogId, file: file);
-        } on MainBloggerApiException catch (error) {
-          if (![412, 415, 503].contains(error.statusCode)) rethrow;
-          result = await widget.api.prepareBloggerEditorUpload(
-            blogId: blogId, file: file, mediaType: type,
-          );
-        }
-      } else {
-        result = await widget.api.prepareBloggerEditorUpload(
-          blogId: blogId, file: file, mediaType: type,
-        );
-      }
+      // Blogger's documented Insert image / Insert video editor is the
+      // canonical binary upload path. Blogger API v3 creates and manages
+      // posts; it is not a general binary video-upload endpoint. Keep the
+      // legacy Mail2Blogger route optional rather than silently relying on it.
+      final result = await widget.api.prepareBloggerEditorUpload(
+        blogId: blogId,
+        file: file,
+        mediaType: type,
+      );
       if (!mounted) return;
       final editorUpload = result['binaryUploaded'] == false;
       setState(() {
@@ -535,7 +524,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       const SizedBox(height: 8),
       const Text('Every post is stored in the Blogger blog owned by the signed-in Google account. Blogger remains the canonical post and media store.'),
       const SizedBox(height: 8),
-      const Text('Photos and videos are published to the selected member-owned Blogger blog. Small JPEG, PNG and GIF photos can use the connected Blogger email-to-post bridge; larger or modern image formats and videos use Blogger’s native editor. Testagram verifies the saved draft before publishing it into feeds.'),
+      const Text('Photos and videos are uploaded through your selected member-owned Blogger blog. Testagram prepares the draft; use Blogger’s Insert image or Insert video tool to upload the original file, save the draft, then synchronize it here. This uses Blogger’s documented upload path for both photos and videos.'),
       const SizedBox(height: 18),
       if (blogs.isEmpty) ...[
         const Text('Connect a writable Blogger blog before publishing.'),
@@ -562,7 +551,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         contentPadding: EdgeInsets.zero,
         leading: Icon(_mediaType == 'video' ? Icons.movie_outlined : Icons.image_outlined),
         title: Text(_selectedMedia!.name),
-        subtitle: Text(_mediaType == 'image' ? 'Blogger-owned upload. Direct delivery when configured; otherwise use Blogger’s Insert image editor.' : 'Add this file in Blogger’s Insert video editor so Blogger retains the original bytes.'),
+        subtitle: Text(_mediaType == 'image' ? 'Add this photo in Blogger’s Insert image editor so Blogger retains the media.' : 'Add this file in Blogger’s Insert video editor so Blogger retains the original bytes.'),
       ),
       if (_pendingDraft != null) ...[
         const SizedBox(height: 8),
