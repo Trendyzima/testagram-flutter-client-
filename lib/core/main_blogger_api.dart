@@ -28,7 +28,7 @@ class MainBloggerApi {
   final Future<String?> Function({bool forceRefresh}) getAccessToken;
   final http.Client _client;
 
-  String _idempotencyKey() {
+  String newIdempotencyKey() {
     final bytes = List<int>.generate(24, (_) => Random.secure().nextInt(256));
     return base64UrlEncode(bytes).replaceAll('=', '');
   }
@@ -128,7 +128,7 @@ class MainBloggerApi {
           if (sourceMediaAssetId != null && sourceMediaAssetId.isNotEmpty)
             'sourceMediaAssetId': sourceMediaAssetId,
         },
-        extraHeaders: {'Idempotency-Key': idempotencyKey ?? _idempotencyKey()},
+        extraHeaders: {'Idempotency-Key': idempotencyKey ?? newIdempotencyKey()},
       );
 
   /// Creates a Blogger draft and returns the Blogger editor/dashboard handoff.
