@@ -16,7 +16,7 @@ class NativePushPlatformConfigurationTests(unittest.TestCase):
         )
         (root / "android/app/src/main").mkdir(parents=True)
         (root / "android/app/src/main/AndroidManifest.xml").write_text(
-            '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application /></manifest>',
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><activity android:name=".MainActivity" android:exported="true"></activity></application></manifest>',
             encoding="utf-8",
         )
 
@@ -66,6 +66,10 @@ A00000000000000000000003 /* Profile */ = {
             self.assertIn("minSdk = 24", gradle)
             self.assertIn('applicationId = "com.testagram.app"', gradle)
             self.assertNotIn("com.xclone.app", gradle)
+            self.assertIn('android:scheme="testagram"', manifest)
+            self.assertIn('android:host="oauth"', manifest)
+            self.assertIn('android:path="/callback"', manifest)
+            self.assertIn('android.intent.action.VIEW', manifest)
             self.assertIn('namespace = "com.testagram.app"', gradle)
 
             manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
