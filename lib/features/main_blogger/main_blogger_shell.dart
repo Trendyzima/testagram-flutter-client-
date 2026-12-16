@@ -366,6 +366,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           'blogId': _blogId,
           'postId': (_pendingDraft?['postId'] ?? '').toString(),
           'uploadId': (_pendingDraft?['uploadId'] ?? '').toString(),
+          'provider': (_pendingDraft?['provider'] ?? '').toString(),
+          'uploadStatus': (_pendingDraft?['uploadStatus'] ?? '').toString(),
           'sessionKey': _draftSessionIdempotencyKey,
           'publishKey': _publishIdempotencyKey,
           'expectedMediaCount': _expectedMediaCount,
@@ -418,10 +420,14 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         _pendingDraft = {
           'postId': (decoded['postId'] ?? '').toString(),
           'uploadId': (decoded['uploadId'] ?? '').toString(),
+          'provider': (decoded['provider'] ?? '').toString(),
+          'uploadStatus': (decoded['uploadStatus'] ?? '').toString(),
           'idempotencyKey': sessionKey,
           'binaryUploaded': false,
         };
-        _notice = 'Recovered your pending Blogger draft and selected media count. Reopen the exact draft, then synchronize to verify it again before publishing.';
+        _notice = decoded['provider'] == 'blogger-mail2blogger'
+            ? 'Recovered your Gmail-to-Blogger image upload. Check reconciliation status; do not resend while Blogger storage is being confirmed.'
+            : 'Recovered your pending Blogger draft and selected media count. Reopen the exact draft, then synchronize to verify it again before publishing.';
       });
     } catch (_) {
       // The user can still continue with a fresh draft if local recovery fails.
@@ -537,23 +543,60 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     try {
       _draftSessionIdempotencyKey ??= widget.api.newIdempotencyKey();
       await _persistDraftState();
-      final result = await widget.api.prepareBloggerEditorUpload(
-        blogId: blogId,
-        file: file,
-        mediaType: type,
-        idempotencyKey: _draftSessionIdempotencyKey,
-      );
+      final sessionKey = _draftSessionIdempotencyKey!;
+      final name = file.name.toLowerCase();
+      final suppliedMime = (file.mimeType ?? '').toLowerCase();
+      final mime = suppliedMime.startsWith('image/')
+          ? suppliedMime
+          : name.endsWith('.png')
+              ? 'image/png'
+              : name.endsWith('.gif')
+                  ? 'image/gif'
+                  : (name.endsWith('.jpg') || name.endsWith('.jpeg'))
+                      ? 'image/jpeg'
+                      : '';
+      final directMail2Blogger = _selectedImages.length == 1 &&
+          _selectedVideo == null &&
+          type == 'image' &&
+          await file.length() <= 3 * 1024 * 1024 &&
+          const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime);
+      Map<String, dynamic> result;
+      if (directMail2Blogger) {
+        try {
+          result = await widget.api.uploadImage(
+            blogId: blogId,
+            file: file,
+            altText: _caption.text.trim(),
+            idempotencyKey: sessionKey,
+          );
+        } on MainBloggerApiException catch (error) {
+          if (error.statusCode != 412 && error.statusCode != 415) rethrow;
+          result = await widget.api.prepareBloggerEditorUpload(
+            blogId: blogId,
+            file: file,
+            mediaType: type,
+            idempotencyKey: sessionKey,
+          );
+        }
+      } else {
+        result = await widget.api.prepareBloggerEditorUpload(
+          blogId: blogId,
+          file: file,
+          mediaType: type,
+          idempotencyKey: sessionKey,
+        );
+      }
       if (!mounted) return;
-      final editorUpload = result['binaryUploaded'] == false;
+      final mail2Blogger = result['provider'] == 'blogger-mail2blogger';
       setState(() {
         _pendingDraft = result;
-        _notice = editorUpload
-            ? 'Blogger created a draft in your own blog. In Blogger, choose Insert image or Insert video, add every selected file, save the draft, then return here to synchronize and verify the Blogger-hosted media.'
-            : 'Main is reconciling the Blogger upload. Check its status before retrying so duplicate media posts are not created.';
+        _notice = mail2Blogger
+            ? 'Image sent through Gmail to your own Blogger blog. Gmail acceptance is not Blogger storage confirmation: check status until Testagram verifies the exact Blogger-hosted image before publishing.'
+            : 'Blogger created a draft in your own blog. In Blogger, choose Insert image or Insert video, add every selected file, save the draft, then return here to synchronize and verify the Blogger-hosted media.';
       });
       await _persistDraftState();
       final postId = (result['postId'] ?? '').toString();
-      if (postId.isNotEmpty && editorUpload) {
+      if (!mail2Blogger && postId.isNotEmpty) {
         await _openBloggerDraft(blogId, postId);
       }
     } catch (error) {
@@ -573,15 +616,28 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     try {
       final status = await widget.api.getUploadStatus(key);
       if (!mounted) return;
+      final rawMedia = status['media'];
+      final media = rawMedia is Map ? Map<String, dynamic>.from(rawMedia) : null;
+      final verifiedMailImage = media != null &&
+          (media['id'] ?? '').toString().isNotEmpty &&
+          (media['blog_id'] ?? '').toString() == _blogId &&
+          (media['media_url'] ?? '').toString().startsWith('https://') &&
+          (media['mime_type'] ?? '').toString().toLowerCase().startsWith('image/');
+      final mail2Blogger = _pendingDraft?['provider'] == 'blogger-mail2blogger' || verifiedMailImage;
       setState(() {
-        _pendingDraft = {...?_pendingDraft, ...status, 'idempotencyKey': key};
-        _notice = (status['postId'] ?? '').toString().isNotEmpty
-            ? 'Blogger draft found. Add every selected photo/video in Blogger, save as a draft, then synchronize it here.'
-            : 'Blogger is still reconciling the draft. Wait a moment and check again.';
+        _pendingDraft = {...?_pendingDraft, ...status, 'provider': mail2Blogger ? 'blogger-mail2blogger' : (_pendingDraft?['provider'] ?? 'blogger'), 'idempotencyKey': key};
+        if (verifiedMailImage) _verifiedMedia = [media];
+        _notice = verifiedMailImage
+            ? 'Blogger verified and registered your image. It is ready to publish from this same canonical Blogger draft.'
+            : mail2Blogger
+                ? 'Gmail delivery is not proof of Blogger storage. Testagram is still reconciling the exact draft and hosted image; check again shortly.'
+                : (status['postId'] ?? '').toString().isNotEmpty
+                    ? 'Blogger draft found. Add every selected photo/video in Blogger, save as a draft, then synchronize it here.'
+                    : 'Blogger is still reconciling the draft. Wait a moment and check again.';
       });
       await _persistDraftState();
       final postId = (status['postId'] ?? '').toString();
-      if (postId.isNotEmpty && _blogId != null) {
+      if (!mail2Blogger && postId.isNotEmpty && _blogId != null) {
         await _openBloggerDraft(_blogId!, postId);
       }
     } catch (error) {
