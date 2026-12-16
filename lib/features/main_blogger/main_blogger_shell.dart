@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -134,6 +135,18 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
     final image = RegExp(r"""<img\b[^>]*src=["']([^"']+)["']""", caseSensitive: false).firstMatch(content)?.group(1);
     final video = RegExp(r"""<video\b[^>]*src=["']([^"']+)["']""", caseSensitive: false).firstMatch(content)?.group(1);
     final plain = content.replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final postUri = postUrl.isEmpty ? null : Uri.tryParse(postUrl);
+    final safePostUrl = postUri != null && postUri.scheme == 'https' ? postUrl : '';
+    final iframeUri = iframe == null ? null : Uri.tryParse(iframe);
+    final isBloggerNativeVideo = iframeUri != null && iframeUri.scheme == 'https' &&
+        iframeUri.host == 'www.blogger.com' && iframeUri.path == '/video.g' &&
+        (iframeUri.queryParameters['token'] ?? '').length >= 8;
+    final videoUri = video == null ? null : Uri.tryParse(video);
+    final safeVideo = videoUri != null && videoUri.scheme == 'https' &&
+        (videoUri.host == 'blogger.googleusercontent.com' ||
+         videoUri.host.endsWith('.blogger.googleusercontent.com') ||
+         videoUri.host == 'googlevideo.com' ||
+         videoUri.host.endsWith('.googlevideo.com')) ? video : null;
     final imageUri = image == null ? null : Uri.tryParse(image);
     final safeImage = imageUri != null && imageUri.scheme == 'https' &&
         (imageUri.host == 'blogger.googleusercontent.com' ||
@@ -155,12 +168,15 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
           ]),
           const SizedBox(height: 12),
           if (title.isNotEmpty) Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-          if (iframe != null && iframe.isNotEmpty) ...[
+          if (iframe != null && isBloggerNativeVideo && !kIsWeb) ...[
             const SizedBox(height: 10),
             BloggerNativeVideoPlayer(key: ValueKey(iframe), url: iframe),
-          ] else if (video != null && video.isNotEmpty) ...[
+          ] else if (iframe != null && iframe.isNotEmpty) ...[
             const SizedBox(height: 10),
-            _mediaLink(video, 'Open Blogger video'),
+            _mediaLink(iframe, 'Open video'),
+          ] else if (safeVideo != null) ...[
+            const SizedBox(height: 10),
+            _mediaLink(safeVideo, 'Open Blogger video'),
           ] else if (image != null && image.isNotEmpty) ...[
             const SizedBox(height: 10),
             ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(safeImage, width: double.infinity, fit: BoxFit.cover,
@@ -170,10 +186,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
             const SizedBox(height: 8),
             Text(plain.length > 500 ? '${plain.substring(0, 500)}…' : plain),
           ],
-          if (postUrl.isNotEmpty) Align(
+          if (safePostUrl.isNotEmpty) Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
-              onPressed: () => launchUrl(Uri.parse(postUrl), mode: LaunchMode.externalApplication),
+              onPressed: () => launchUrl(Uri.parse(safePostUrl), mode: LaunchMode.externalApplication),
               icon: const Icon(Icons.open_in_new, size: 16),
               label: const Text('Open post'),
             ),
@@ -379,7 +395,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
       final asset = _verifiedMedia;
-      var html = '<p>${_escapeHtml(caption).replaceAll('\n', '<br>')}</p>';
+      var html = '<p>${_escapeHtml(caption).replaceAll('
+', '<br>')}</p>';
       String? sourceAssetId;
       if (asset != null) {
         final url = (asset['media_url'] ?? '').toString();
