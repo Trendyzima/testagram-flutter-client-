@@ -956,21 +956,7 @@ class BackendApi {
       }
       return _client.send(request).timeout(const Duration(seconds: 120));
     }
-    var response = await sendStream();
-    for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
-      if (response.statusCode != 503 ||
-          response.headers['x-testagram-recovery'] != 'attempted') {
-        break;
-      }
-      final retryAfter = int.tryParse(response.headers['retry-after'] ?? '') ??
-          (2 << retryIndex);
-      if (retryAfter > 30) break;
-      await response.stream.drain<void>();
-      if (retryAfter > 0) {
-        await Future<void>.delayed(Duration(seconds: retryAfter));
-      }
-      response = await sendStream();
-    }
+    final response = await sendStream();
     if (response.statusCode != 200 ||
         !(response.headers['content-type'] ?? '').toLowerCase().startsWith('text/event-stream')) {
       _decodeObject(await http.Response.fromStream(response));
