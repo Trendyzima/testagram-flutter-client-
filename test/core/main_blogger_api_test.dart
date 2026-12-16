@@ -52,6 +52,39 @@ void main() {
     api.close();
   });
 
+  test('saves a profile avatar by verified Blogger media asset ID', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'profileUrl': 'https://testagram.site/@creator',
+          'customAvatarUrl': 'https://blogger.googleusercontent.com/avatar.jpg',
+          'avatarUrl': 'https://blogger.googleusercontent.com/avatar.jpg',
+        }), 200);
+      }),
+    );
+
+    final result = await api.updateProfileLink(
+      username: 'creator_123',
+      bio: 'Hello',
+      website: 'https://example.com',
+      location: 'Nairobi, Kenya',
+      avatarMediaAssetId: 'med_verified_avatar_123',
+    );
+
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/profiles/link');
+    final body = jsonDecode(captured.body) as Map<String, dynamic>;
+    expect(body['username'], 'creator_123');
+    expect(body['avatarMediaAssetId'], 'med_verified_avatar_123');
+    expect(body.containsKey('avatarUrl'), isFalse);
+    expect(result['customAvatarUrl'], 'https://blogger.googleusercontent.com/avatar.jpg');
+    api.close();
+  });
+
   test('publishes through Main Blogger endpoint with canonical media source reference', () async {
     late http.Request captured;
     final api = MainBloggerApi(
