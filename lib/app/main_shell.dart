@@ -25,7 +25,6 @@ import '../features/settings/settings_screen.dart';
 import '../features/threads/threads_screen.dart';
 import '../features/wallet/wallet_screen.dart';
 import '../features/video/video_feed_screen.dart';
-import '../features/video/creator_video_channel_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/messaging/direct_messages_screen.dart';
 import '../features/calls/calls_screen.dart';
@@ -230,7 +229,7 @@ class _MainShellState extends State<MainShell> {
         break;
       case TestagramDeepLinkKind.videoChannel:
         Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => CreatorVideoChannelScreen(api: widget.api, channelId: link.channelId!),
+          builder: (_) => VideoFeedScreen(api: widget.api, videoApiBaseUri: null),
         ));
         break;
       case TestagramDeepLinkKind.profileUsername:
