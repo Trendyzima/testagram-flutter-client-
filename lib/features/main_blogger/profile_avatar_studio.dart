@@ -351,12 +351,21 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
                     icon: const Icon(Icons.refresh_rounded),
                     label: const Text('Check draft status'),
                   ),
-                if (_draft != null && pendingPostId.isNotEmpty && _verifiedAsset == null)
-                  FilledButton.tonalIcon(
-                    onPressed: _busy ? null : _verifyPhoto,
-                    icon: const Icon(Icons.sync_rounded),
-                    label: const Text('I saved it in Blogger — verify'),
+                if (_draft != null && pendingPostId.isNotEmpty) ...[
+                  OutlinedButton.icon(
+                    onPressed: _busy || _blogId == null
+                        ? null
+                        : () => _openExactDraft(_blogId!, pendingPostId),
+                    icon: const Icon(Icons.open_in_new_rounded),
+                    label: const Text('Open Blogger draft'),
                   ),
+                  if (_verifiedAsset == null)
+                    FilledButton.tonalIcon(
+                      onPressed: _busy ? null : _verifyPhoto,
+                      icon: const Icon(Icons.sync_rounded),
+                      label: const Text('I saved it in Blogger — verify'),
+                    ),
+                ],
                 if (_verifiedAsset != null)
                   FilledButton.icon(
                     onPressed: _busy ? null : _saveAvatar,
