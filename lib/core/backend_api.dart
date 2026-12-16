@@ -465,9 +465,9 @@ class BackendApi {
         'Public photos and videos must use the connected Blogger publishing pipeline. The Flutter client will not upload public media to a second storage provider.',
       );
     }
-    // Backend media storage has public/private namespaces; followers-only
-    // posts use private objects and rely on Backend viewer authorization.
-    final mediaVisibility = visibility == 'public' ? 'public' : 'private';
+    // The legacy private path is fail-closed unless the server attests encryption.
+    // Public bytes are never sent to this provider; they belong in Blogger.
+    const mediaVisibility = 'private';
     final normalizedType = contentType.toLowerCase().trim();
     if (!allowedTypes.contains(normalizedType)) {
       throw BackendApiException('Unsupported $mediaLabel content type.');
@@ -491,6 +491,11 @@ class BackendApi {
       throw const BackendApiException('The server did not return a valid upload intent.');
     }
     final data = Map<String, dynamic>.from(rawData);
+    if (data['encrypted'] != true) {
+      throw const BackendApiException(
+        'Private media upload is unavailable because the server did not confirm encrypted storage. No file bytes were sent.',
+      );
+    }
     final key = (data['key'] ?? '').toString();
     final uploadUrl = (data['url'] ?? '').toString();
     if (key.isEmpty || uploadUrl.isEmpty) {
