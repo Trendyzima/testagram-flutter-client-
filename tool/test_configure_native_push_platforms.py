@@ -66,6 +66,7 @@ A00000000000000000000003 /* Profile */ = {
             self.assertIn("minSdk = 24", gradle)
             self.assertIn('applicationId = "com.testagram.app"', gradle)
             self.assertNotIn("com.xclone.app", gradle)
+            manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
             self.assertIn('android:scheme="testagram"', manifest)
             self.assertIn('android:host="oauth"', manifest)
             self.assertIn('android:path="/callback"', manifest)
