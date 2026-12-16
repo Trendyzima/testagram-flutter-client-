@@ -388,6 +388,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
               Text(_file!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
             if (widget.blogs.isNotEmpty)
               DropdownButtonFormField<String>(
+                key: ValueKey(_blogId),
                 initialValue: _blogId,
                 decoration: const InputDecoration(labelText: 'Blogger destination'),
                 items: widget.blogs.map((blog) => DropdownMenuItem<String>(
