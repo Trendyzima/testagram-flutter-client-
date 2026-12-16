@@ -93,11 +93,6 @@ class NativeAuthClient implements NativeAuthSession {
             },
             body: jsonEncode(body ?? const <String, dynamic>{}),
           )
-          // The edge recovery path can spend up to 40 seconds resolving a
-          // provider lifecycle operation, then up to 20 seconds confirming
-          // authenticated PostgreSQL/application readiness. Keep the original
-          // request alive long enough to receive the explicit ready marker;
-          // this does not replay login credentials or change user intent.
           .timeout(const Duration(seconds: 30));
     } on TimeoutException {
       throw const NativeAuthException(
