@@ -19,6 +19,23 @@ class MainBloggerApiException implements Exception {
 /// the legacy BackendApi. Main owns Google identity, connected Blogger blogs,
 /// publishing, canonical posts and media reconciliation.
 class MainBloggerApi {
+  static const int directMail2BloggerImageMaxBytes = 3 * 1024 * 1024;
+  static const int bloggerEditorImageMaxBytes = 15 * 1024 * 1024;
+
+  static String mimeTypeForFile(XFile file) =>
+      (file.mimeType ?? _mimeFromName(file.name)).toLowerCase();
+
+  static bool supportsDirectMail2BloggerImage(int bytes, String mimeType) =>
+      bytes > 0 &&
+      bytes <= directMail2BloggerImageMaxBytes &&
+      const {'image/jpeg', 'image/png', 'image/gif'}.contains(mimeType.toLowerCase());
+
+  static bool supportsBloggerEditorImage(int bytes, String mimeType) =>
+      bytes > 0 &&
+      bytes <= bloggerEditorImageMaxBytes &&
+      const {'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif'}
+          .contains(mimeType.toLowerCase());
+
   MainBloggerApi({
     required this.baseUri,
     required this.getAccessToken,
@@ -174,7 +191,19 @@ class MainBloggerApi {
     String altText = '',
     String? idempotencyKey,
   }) async {
-    final mime = file.mimeType ?? _mimeFromName(file.name);
+    final mime = mimeTypeForFile(file);
+    final size = await file.length();
+    if (mediaType == 'image' && !supportsBloggerEditorImage(size, mime)) {
+      throw const MainBloggerApiException(
+        'Blogger editor image uploads support JPEG, PNG, GIF, WebP or AVIF up to 15 MB.',
+      );
+    }
+    if (mediaType == 'video' &&
+        !const {'video/mp4', 'video/webm', 'video/ogg'}.contains(mime)) {
+      throw const MainBloggerApiException(
+        'Blogger editor video uploads support MP4, WebM or Ogg.',
+      );
+    }
     final filename = file.name.trim().isEmpty
         ? 'testagram-upload.${mime.split('/').last}'
         : file.name;
@@ -188,7 +217,7 @@ class MainBloggerApi {
         'mediaType': mediaType,
         'mimeType': mime,
         'filename': filename,
-        'bytes': await file.length(),
+        'bytes': size,
         'altText': altText,
       },
     );
@@ -216,10 +245,12 @@ class MainBloggerApi {
     String? idempotencyKey,
   }) async {
     final size = await file.length();
-    if (size <= 0 || size > 3 * 1024 * 1024) {
-      throw const MainBloggerApiException('Choose a JPEG, PNG or GIF image no larger than 3 MB.');
+    if (size <= 0 || size > directMail2BloggerImageMaxBytes) {
+      throw const MainBloggerApiException(
+        'Direct Gmail-to-Blogger delivery supports images up to 3 MB. Larger images use the Blogger editor.',
+      );
     }
-    final mime = file.mimeType ?? _mimeFromName(file.name);
+    final mime = mimeTypeForFile(file);
     if (!const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime)) {
       throw const MainBloggerApiException('Direct Blogger image ingestion supports JPEG, PNG and GIF only.');
     }

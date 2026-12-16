@@ -544,22 +544,30 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       _draftSessionIdempotencyKey ??= widget.api.newIdempotencyKey();
       await _persistDraftState();
       final sessionKey = _draftSessionIdempotencyKey!;
-      final name = file.name.toLowerCase();
-      final suppliedMime = (file.mimeType ?? '').toLowerCase();
-      final mime = suppliedMime.startsWith('image/')
-          ? suppliedMime
-          : name.endsWith('.png')
-              ? 'image/png'
-              : name.endsWith('.gif')
-                  ? 'image/gif'
-                  : (name.endsWith('.jpg') || name.endsWith('.jpeg'))
-                      ? 'image/jpeg'
-                      : '';
+      final mime = MainBloggerApi.mimeTypeForFile(file);
+      if (type == 'image') {
+        final images = _selectedImages.isNotEmpty
+            ? _selectedImages
+            : <XFile>[file];
+        for (final image in images) {
+          final imageMime = MainBloggerApi.mimeTypeForFile(image);
+          if (!MainBloggerApi.supportsBloggerEditorImage(
+            await image.length(),
+            imageMime,
+          )) {
+            throw const MainBloggerApiException(
+              'Each Blogger image must be JPEG, PNG, GIF, WebP or AVIF and no larger than 15 MB.',
+            );
+          }
+        }
+      }
       final directMail2Blogger = _selectedImages.length == 1 &&
           _selectedVideo == null &&
           type == 'image' &&
-          await file.length() <= 3 * 1024 * 1024 &&
-          const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime);
+          MainBloggerApi.supportsDirectMail2BloggerImage(
+            await file.length(),
+            mime,
+          );
       Map<String, dynamic> result;
       if (directMail2Blogger) {
         try {
