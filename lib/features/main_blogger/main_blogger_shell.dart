@@ -469,7 +469,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
       final assets=_verifiedMedia??const <Map<String,dynamic>>[];
-      var html="<p>${_escapeHtml(caption).replaceAll('\\n','<br>')}</p>";
+      var html="<p>${_escapeHtml(caption).replaceAll('\n','<br>')}</p>";
       String? sourceAssetId;
       for(final asset in assets){
         final url=(asset['media_url']??'').toString(),mime=(asset['mime_type']??'').toString().toLowerCase(),assetId=(asset['id']??'').toString();
