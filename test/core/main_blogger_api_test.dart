@@ -158,7 +158,7 @@ void main() {
     api.close();
   });
 
-  test('syncs Blogger media draft through Main reconciliation route', async () {
+  test('syncs Blogger media draft through Main reconciliation route', () async {
     late http.Request captured;
     final api = MainBloggerApi(
       baseUri: Uri.parse(origin),
