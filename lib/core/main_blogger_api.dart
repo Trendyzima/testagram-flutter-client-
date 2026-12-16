@@ -213,6 +213,7 @@ class MainBloggerApi {
     required String blogId,
     required XFile file,
     String altText = '',
+    String? idempotencyKey,
   }) async {
     final size = await file.length();
     if (size <= 0 || size > 3 * 1024 * 1024) {
@@ -222,7 +223,7 @@ class MainBloggerApi {
     if (!const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime)) {
       throw const MainBloggerApiException('Direct Blogger image ingestion supports JPEG, PNG and GIF only.');
     }
-    final idempotencyKey = newIdempotencyKey();
+    final requestKey = idempotencyKey ?? newIdempotencyKey();
     final filename = file.name.trim().isEmpty ? 'testagram-upload.${mime.split('/').last}' : file.name;
     final bytes = await file.readAsBytes();
 
@@ -241,7 +242,7 @@ class MainBloggerApi {
       });
       request.fields.addAll({
         'blogId': blogId,
-        'idempotencyKey': idempotencyKey,
+        'idempotencyKey': requestKey,
         'altText': altText,
       });
       request.files.add(http.MultipartFile.fromBytes(
@@ -269,7 +270,7 @@ class MainBloggerApi {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) throw const FormatException();
-      return {...decoded, 'idempotencyKey': idempotencyKey};
+      return {...decoded, 'idempotencyKey': requestKey};
     } catch (_) {
       throw const MainBloggerApiException('Main returned an invalid Blogger image-upload response.');
     }
