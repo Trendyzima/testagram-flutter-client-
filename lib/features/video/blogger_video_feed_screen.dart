@@ -117,7 +117,7 @@ class BloggerVideoFeedClient {
     final path = uri.path.toLowerCase();
     return uri.scheme == 'https' && trusted &&
         (path.endsWith('.mp4') || path.endsWith('.webm') ||
-         path.endsWith('.m4v') || path.contains('/video/'));
+         path.endsWith('.m4v') || path.endsWith('.ogg') || path.endsWith('.ogv') || path.contains('/video/'));
   }
 
   static bool isBloggerNativePlayerUrl(Uri uri) =>
