@@ -61,8 +61,12 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
     return 'image/jpeg';
   }
 
-  String get _currentAvatar =>
-      (widget.user['customAvatarUrl'] ?? widget.user['avatarUrl'] ?? '').toString();
+  String get _currentAvatar {
+    final custom = (widget.user['customAvatarUrl'] ?? '').toString().trim();
+    return custom.isNotEmpty
+        ? custom
+        : (widget.user['avatarUrl'] ?? '').toString();
+  }
 
   bool _validPostId(String value) =>
       value.length >= 5 && value.length <= 30 && int.tryParse(value) != null;
