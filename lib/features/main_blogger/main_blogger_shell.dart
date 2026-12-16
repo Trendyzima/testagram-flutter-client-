@@ -358,7 +358,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       }
       return;
     }
-    final uri = Uri.https('www.blogger.com', '/blog/post/edit/' + blogId + '/' + postId);
+    final uri = Uri.https('www.blogger.com', '/blog/post/edit/$blogId/$postId');
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
       setState(() => _error = 'Blogger could not be opened. Open the exact draft in Blogger, then return to synchronize.');
@@ -404,9 +404,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       _draftSessionIdempotencyKey = null;
       _publishInDoubt = false;
       _error = null;
-      _notice = combined.length.toString() + ' photo(s) selected' +
-          (_selectedVideo == null ? '' : ' with a video') +
-          '. Add every selected item in the same Blogger draft before synchronizing.';
+      _notice = '${combined.length} photo(s) selected${_selectedVideo == null ? '' : ' with a video'}. Add every selected item in the same Blogger draft before synchronizing.';
     });
   }
 
@@ -521,15 +519,13 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       final verified = all.map((item) => Map<String, dynamic>.from(item)).toList();
       if (verified.length < _expectedMediaCount) {
         throw MainBloggerApiException(
-          'Blogger verified ' + verified.length.toString() + ' of ' +
-          _expectedMediaCount.toString() + ' selected media items. Add every selected photo/video to this same draft, save it, then synchronize again.',
+          'Blogger verified ${verified.length} of $_expectedMediaCount selected media items. Add every selected photo/video to this same draft, save it, then synchronize again.',
         );
       }
       if (!mounted) return;
       setState(() {
         _verifiedMedia = verified;
-        _notice = 'Blogger verified ' + verified.length.toString() +
-            ' media item(s). Your photo carousel and video are ready to publish.';
+        _notice = 'Blogger verified ${verified.length} media item(s). Your photo carousel and video are ready to publish.';
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -560,7 +556,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
       final assets = _verifiedMedia ?? const <Map<String, dynamic>>[];
-      var html = '<p>' + _escapeHtml(caption).replaceAll(String.fromCharCode(10), '<br>') + '</p>';
+      final escapedCaption = _escapeHtml(caption).replaceAll(String.fromCharCode(10), '<br>');
+      var html = '<p>$escapedCaption</p>';
       String? sourceAssetId;
       for (final asset in assets) {
         final url = (asset['media_url'] ?? '').toString();
@@ -572,11 +569,11 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         sourceAssetId ??= assetId;
         final safeUrl = _escapeHtml(url);
         if (mime.startsWith('image/')) {
-          html += '<p><img src="' + safeUrl + '" alt="" loading="lazy" /></p>';
+          html += '<p><img src="$safeUrl" alt="" loading="lazy" /></p>';
         } else if (mime.contains('google-apps') || url.contains('/video.g?')) {
-          html += '<iframe src="' + safeUrl + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+          html += '<iframe src="$safeUrl" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
         } else if (mime.startsWith('video/')) {
-          html += '<video controls playsinline src="' + safeUrl + '"></video>';
+          html += '<video controls playsinline src="$safeUrl"></video>';
         } else {
           throw const MainBloggerApiException('Blogger returned an unsupported media type.');
         }
@@ -680,8 +677,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       ),
       if (_hasSelectedMedia) ...[
         Text(
-          _selectedImages.length.toString() + ' photos · ' +
-          (_selectedVideo == null ? '0' : '1') + ' video selected',
+          '${_selectedImages.length} photos · ${_selectedVideo == null ? '0' : '1'} video selected',
           style: Theme.of(context).textTheme.labelLarge,
         ),
         for (final photo in _selectedImages)
@@ -749,7 +745,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.verified, color: Colors.green),
-          title: Text(_verifiedMedia!.length.toString() + ' Blogger media item(s) verified'),
+          title: Text('${_verifiedMedia!.length} Blogger media item(s) verified'),
           subtitle: Text(_verifiedMedia!.map((item) => (item['mime_type'] ?? 'unknown').toString()).join(' · ')),
         ),
         SizedBox(
