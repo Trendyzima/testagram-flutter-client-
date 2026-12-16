@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 
 class MainBloggerApiException implements Exception {
@@ -169,6 +170,74 @@ class MainBloggerApi {
         '/api/media/draft-sync',
         body: {'blogId': blogId, 'postId': postId, 'status': status},
       );
+
+  /// Sends image bytes through Main's Gmail-to-Blogger Mail2Blogger path.
+  /// Blogger remains the canonical binary store; this never uploads to a
+  /// Testagram object store.
+  Future<Map<String, dynamic>> uploadImage({
+    required String blogId,
+    required XFile file,
+    String altText = '',
+  }) async {
+    final size = await file.length();
+    if (size <= 0 || size > 15 * 1024 * 1024) {
+      throw const MainBloggerApiException('Choose an image no larger than 15 MB.');
+    }
+    final mime = file.mimeType ?? _mimeFromName(file.name);
+    if (!mime.startsWith('image/')) {
+      throw const MainBloggerApiException('Only image files can use direct Blogger image ingestion.');
+    }
+    final idempotencyKey = newIdempotencyKey();
+    final bytes = await file.readAsBytes();
+
+    Future<http.Response> send({bool forceRefresh = false}) async {
+      final token = await getAccessToken(forceRefresh: forceRefresh);
+      if (token == null || token.isEmpty) {
+        throw const MainBloggerApiException('Sign in to Testagram again.');
+      }
+      final request = http.MultipartRequest(
+        'POST',
+        baseUri.resolve('/api/media/upload'),
+      );
+      request.headers.addAll({
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      });
+      request.fields.addAll({
+        'blogId': blogId,
+        'idempotencyKey': idempotencyKey,
+        'altText': altText,
+      });
+      request.files.add(http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: file.name,
+        contentType: MediaType.parse(mime),
+      ));
+      final streamed = await _client.send(request).timeout(const Duration(seconds: 60));
+      return http.Response.fromStream(streamed);
+    }
+
+    var response = await send();
+    if (response.statusCode == 401) response = await send(forceRefresh: true);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Main could not send the image to Blogger.';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] is String) {
+          message = decoded['error'] as String;
+        }
+      } catch (_) {}
+      throw MainBloggerApiException(message, statusCode: response.statusCode);
+    }
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) throw const FormatException();
+      return {...decoded, 'idempotencyKey': idempotencyKey};
+    } catch (_) {
+      throw const MainBloggerApiException('Main returned an invalid Blogger image-upload response.');
+    }
+  }
 
   Future<Map<String, dynamic>> getUploadStatus(String idempotencyKey) =>
       _request(
