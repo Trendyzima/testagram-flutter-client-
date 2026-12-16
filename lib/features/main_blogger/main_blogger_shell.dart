@@ -347,7 +347,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         _notice = (result['postId'] ?? '').toString().isNotEmpty
           ? (type == 'image'
               ? 'Main sent the image through your authorized Gmail-to-Blogger route. Blogger is retaining the original image. Synchronize it when the Blogger post is ready.'
-              : 'Blogger draft created. In the Blogger editor, select the same video, insert it, and save as a draft. Return here and synchronize it.')
+              : 'Blogger draft created. In Blogger, using the same Google account, select the same video, insert it, and save as a draft. Return here and synchronize it.')
           : (type == 'image'
               ? 'Main sent the image to Blogger and is reconciling the resulting post. Check its status before continuing.'
               : 'Main is still reconciling the Blogger draft. Check its status before opening the editor.');
