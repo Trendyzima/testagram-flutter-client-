@@ -1,36 +1,15 @@
 name: Retired Flutter web build validation (Main owns production web)
 
 on:
-  pull_request:
-    paths:
-      - "cloudflare-pages/**"
-      - ".github/workflows/validate-pages-build.yml"
-      - ".github/workflows/deploy-cloudflare-pages.yml"
-      - ".github/workflows/web-container-release.yml"
-      - "pubspec.yaml"
-      - "lib/**"
-      - "tool/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    # Flutter is the Android client; Main owns the production website and web build.
+  retired:
+    # The Flutter repository builds Android artifacts. Main owns the production website and frontend build.
     if: false
     runs-on: ubuntu-latest
-    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - name: Run the same build script used by Cloudflare Pages
-        run: bash cloudflare-pages/build.sh
-      - name: Verify deployable artifact
-        run: |
-          test -s build/web/index.html
-          test -s build/web/flutter_bootstrap.js
-          test -s build/web/main.dart.js
+      - run: echo "The Flutter repository builds Android artifacts. Main owns the production website and frontend build."
