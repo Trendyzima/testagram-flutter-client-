@@ -45,7 +45,7 @@ void main() {
           ? rawApiHost.substring(0, rawApiHost.length - 1)
           : rawApiHost;
       expect(
-        {'api.testagram.site', 'testagram.site', 'www.testagram.site', 'media.testagram.site', 'cdn.testagram.site'}
+        {'api.testagram.site', 'api.flixnet.testagram.site', 'testagram.site', 'www.testagram.site', 'media.testagram.site', 'cdn.testagram.site'}
             .contains(apiHost),
         isFalse,
         reason: 'Android native auth staging test must never target a canonical production host',
