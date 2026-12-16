@@ -143,7 +143,7 @@ class MainBloggerApi {
     String altText = '',
   }) async {
     final mime = file.mimeType ?? _mimeFromName(file.name);
-    final idempotencyKey = _idempotencyKey();
+    final idempotencyKey = newIdempotencyKey();
     final response = await _request(
       'POST',
       '/api/media/upload-session',
