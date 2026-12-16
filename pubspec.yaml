@@ -10,6 +10,7 @@ dependencies:
   material_ui: ^1.0.0
   cupertino_icons: ^1.0.8
   http: ^1.2.2
+  app_links: ^6.4.1
   crypto: ^3.0.6
   cached_network_image: ^3.4.1
   image_picker: ^1.1.2
