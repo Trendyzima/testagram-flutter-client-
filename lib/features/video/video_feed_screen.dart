@@ -5,8 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/backend_api.dart';
-import 'creator_video_screen.dart';
-import 'creator_video_channel_screen.dart';
 
 class VideoFeedScreen extends StatefulWidget {
   const VideoFeedScreen({
@@ -52,7 +50,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       _active = widget.initialIndex.clamp(0, _videos.length - 1).toInt();
       _loading = false;
       _hasLoadedOnce = true;
-      _hydrateChannelSubscriptions();
       if (widget.isActive) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _activate(_active);
@@ -91,19 +88,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     super.dispose();
   }
 
-  Future<void> _hydrateChannelSubscriptions() async {
-    try {
-      final subscriptions = await widget.api.getCreatorVideoChannelSubscriptions();
-      if (!mounted) return;
-      setState(() {
-        _subscribedChannels
-          ..clear()
-          ..addAll(subscriptions);
-      });
-    } catch (_) {
-      // Public playback remains available when private subscription state is unavailable.
-    }
-  }
 
   Future<void> _load() async {
     _hasLoadedOnce = true;
@@ -329,19 +313,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       title: const Text('Testagram TV', style: TextStyle(fontWeight: FontWeight.w900)),
       actions: [
         IconButton(
-            tooltip: 'Create video',
-            onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => CreatorVideoScreen(api: widget.api),
-              ));
-              if (mounted) {
-                setState(() { _loading = true; _videos = []; _error = null; });
-                await _load();
-              }
-            },
-            icon: const Icon(Icons.add_box_outlined),
-          ),
-        IconButton(
           tooltip: 'Refresh videos',
           onPressed: _loading ? null : () async {
             await _player?.pause();
@@ -397,23 +368,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                   else if (posterUri == null)
                     const Center(child: Icon(Icons.play_circle_outline, color: Colors.white54, size: 76)),
                   Positioned(
-                    right: 14,
-                    bottom: 112,
-                    child: Column(children: [
-                      _VideoAction(
-                        icon: _liked.contains(id) ? Icons.favorite : Icons.favorite_border,
-                        color: _liked.contains(id) ? Colors.pinkAccent : Colors.white,
-                        label: _count(video['likes']),
-                        onTap: () => _like(video),
-                      ),
-                      const SizedBox(height: 22),
-                      _VideoAction(icon: Icons.mode_comment_outlined,
-                        label: _count(video['comments']), onTap: () => _comments(video)),
-                      const SizedBox(height: 22),
-                      _VideoAction(icon: Icons.visibility_outlined, label: _count(video['views'])),
-                    ]),
-                  ),
-                  Positioned(
                     left: 18, right: 88, bottom: 24,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text((video['title'] ?? 'Untitled video').toString(),
@@ -433,39 +387,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white70, fontSize: 12),
                       ),
-                      if ((video['channel_id'] ?? '').toString().isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        TextButton.icon(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => CreatorVideoChannelScreen(
-                                api: widget.api,
-                                channelId: (video['channel_id'] ?? '').toString(),
-                              ),
-                            ),
-                          ),
-                          style: TextButton.styleFrom(foregroundColor: Colors.white),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                          label: const Text('View channel'),
-                        ),
-                        const SizedBox(height: 4),
-                        OutlinedButton.icon(
-                          onPressed: _busyChannels.contains((video['channel_id'] ?? '').toString())
-                              ? null
-                              : () => _toggleChannelSubscription(video),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: Colors.white54),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          icon: Icon(_subscribedChannels.contains((video['channel_id'] ?? '').toString())
-                              ? Icons.check_rounded : Icons.add_rounded, size: 16),
-                          label: Text(_busyChannels.contains((video['channel_id'] ?? '').toString())
-                              ? 'Please wait'
-                              : _subscribedChannels.contains((video['channel_id'] ?? '').toString())
-                                  ? 'Subscribed' : 'Subscribe'),
-                        ),
-                      ],
+
                     ]),
                   ),
                   if (ready)
