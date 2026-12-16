@@ -85,7 +85,7 @@ def configure_android(root: Path) -> None:
             manifest_tag = re.search(r"<manifest\b[^>]*>", manifest_source)
     if 'android:scheme="testagram"' not in manifest_source:
         activity_pattern = re.compile(
-            r'(<activity\\b(?=[^>]*android:name="[^"]*MainActivity")[^>]*>)(.*?)(</activity>)',
+            r'(<activity(?=[ >])(?=[^>]*android:name="[^"]*MainActivity")[^>]*>)(.*?)(</activity>)',
             re.DOTALL,
         )
         intent_filter = """
