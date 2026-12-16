@@ -1,0 +1,108 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:app/core/main_blogger_api.dart';
+
+void main() {
+  const origin = 'https://api.flixnet.testagram.site';
+
+  test('reads the authenticated Main profile and connected Blogger blogs', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'user': {'id': 'user-1', 'email': 'creator@example.test'},
+          'blogs': [{'blog_id': '12345678901', 'name': 'Creator blog', 'role': 'ADMIN'}],
+          'preferredBlogId': '12345678901',
+        }), 200);
+      }),
+    );
+
+    final response = await api.getMe();
+    expect(captured.url.path, '/api/me');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(response['user']['email'], 'creator@example.test');
+    expect(response['blogs'].first['blog_id'], '12345678901');
+    api.close();
+  });
+
+  test('uses Main unified public posts feed rather than the unrelated home-feed API', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => null,
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'feed': {'entry': []}}), 200);
+      }),
+    );
+
+    await api.getPublicFeed();
+    expect(captured.url.path, '/api/public/posts');
+    expect(captured.url.queryParameters['maxResults'], '40');
+    expect(captured.headers.containsKey('authorization'), isFalse);
+    api.close();
+  });
+
+  test('publishes through Main Blogger endpoint with canonical media source reference', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'post': {'id': 'post-1', 'published': true, 'publishStatus': 'succeeded'},
+        }), 200);
+      }),
+    );
+
+    final response = await api.publishBloggerPost(
+      blogId: '12345678901',
+      title: 'Hello Blogger',
+      content: '<p>Hello world</p>',
+      sourceMediaAssetId: 'med_123456789012',
+      idempotencyKey: 'testagram-mobile-key-1234567890',
+    );
+
+    expect(captured.url.path, '/api/posts');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(captured.headers['idempotency-key'], 'testagram-mobile-key-1234567890');
+    final body = jsonDecode(captured.body) as Map<String, dynamic>;
+    expect(body['blogId'], '12345678901');
+    expect(body['sourceMediaAssetId'], 'med_123456789012');
+    expect(body['draft'], false);
+    expect(response['post']['publishStatus'], 'succeeded');
+    api.close();
+  });
+
+  test('syncs Blogger media draft through Main reconciliation route', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'post': {'id': '98765432101', 'status': 'DRAFT'},
+          'media': {'registeredVideos': []},
+        }), 200);
+      }),
+    );
+
+    await api.syncBloggerDraft(blogId: '12345678901', postId: '98765432101', status: 'DRAFT');
+    expect(captured.url.path, '/api/media/draft-sync');
+    expect(jsonDecode(captured.body), {
+      'blogId': '12345678901',
+      'postId': '98765432101',
+      'status': 'DRAFT',
+    });
+    api.close();
+  });
+}
