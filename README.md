@@ -38,7 +38,7 @@ Therefore:
 - Do not deploy this client as a production replacement or enable publishing until Main provides a reviewed mobile OAuth/session bridge and versioned mobile API contract.
 - Do not fake endpoints, silently create parallel accounts, return mock feed data, or report a media publish as successful before Blogger reconciliation.
 
-The authoritative current gap register and implementation sequence is [`docs/four-repository-integration.md`](docs/four-repository-integration.md). The existing native feature code is retained for migration; its feature presence is not evidence that each feature is supported by Main.
+The authoritative current gap register and implementation sequence is [`docs/four-repository-integration.md`](docs/four-repository-integration.md). App startup is deliberately fail-closed in source (`mainApiIntegrationReady = false`); a Dart define cannot override this gate. The existing native feature code is retained for migration; its feature presence is not evidence that each feature is supported by Main.
 
 ## API origin
 
