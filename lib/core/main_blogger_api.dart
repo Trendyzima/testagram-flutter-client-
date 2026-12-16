@@ -1,0 +1,195 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+
+class MainBloggerApiException implements Exception {
+  const MainBloggerApiException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+
+/// Small, typed adapter for the actual Main Worker contract.
+///
+/// This deliberately does not call the unrelated native social API routes in
+/// the legacy BackendApi. Main owns Google identity, connected Blogger blogs,
+/// publishing, canonical posts and media reconciliation.
+class MainBloggerApi {
+  MainBloggerApi({
+    required this.baseUri,
+    required this.getAccessToken,
+    http.Client? client,
+  }) : _client = client ?? http.Client();
+
+  final Uri baseUri;
+  final Future<String?> Function({bool forceRefresh}) getAccessToken;
+  final http.Client _client;
+
+  String _idempotencyKey() {
+    final bytes = List<int>.generate(24, (_) => Random.secure().nextInt(256));
+    return base64UrlEncode(bytes).replaceAll('=', '');
+  }
+
+  Future<Map<String, dynamic>> _request(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+    Map<String, String> extraHeaders = const {},
+    bool authenticated = true,
+  }) async {
+    final uri = baseUri.resolve(path).replace(
+      queryParameters: query.isEmpty ? null : query,
+    );
+    Future<http.Response> send({bool forceRefresh = false}) async {
+      final token = authenticated
+          ? await getAccessToken(forceRefresh: forceRefresh)
+          : null;
+      if (authenticated && (token == null || token.isEmpty)) {
+        throw const MainBloggerApiException('Sign in to Testagram again.');
+      }
+      final headers = <String, String>{
+        'Accept': 'application/json',
+        if (body != null) 'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+        ...extraHeaders,
+      };
+      switch (method) {
+        case 'GET':
+          return _client.get(uri, headers: headers).timeout(const Duration(seconds: 45));
+        case 'POST':
+          return _client.post(uri, headers: headers, body: jsonEncode(body ?? {}))
+              .timeout(const Duration(seconds: 60));
+        default:
+          throw ArgumentError.value(method, 'method');
+      }
+    }
+
+    var response = await send();
+    if (response.statusCode == 401 && authenticated) {
+      response = await send(forceRefresh: true);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Testagram could not complete this request.';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] is String) {
+          message = decoded['error'] as String;
+        }
+      } catch (_) {}
+      throw MainBloggerApiException(message, statusCode: response.statusCode);
+    }
+    if (response.statusCode == 204 || response.body.isEmpty) {
+      return <String, dynamic>{'ok': true};
+    }
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) throw const FormatException();
+      return decoded;
+    } catch (_) {
+      throw const MainBloggerApiException('Main returned an invalid JSON response.');
+    }
+  }
+
+  Future<Map<String, dynamic>> getMe() =>
+      _request('GET', '/api/me');
+
+  Future<Map<String, dynamic>> getPublicFeed({int maxResults = 40, int startIndex = 1}) =>
+      _request(
+        'GET',
+        '/api/public/feed',
+        authenticated: false,
+        query: {'maxResults': '$maxResults', 'startIndex': '$startIndex'},
+      );
+
+  Future<Map<String, dynamic>> refreshConnectedBlogs() =>
+      _request('POST', '/api/blogs/refresh');
+
+  Future<Map<String, dynamic>> publishBloggerPost({
+    required String blogId,
+    required String title,
+    required String content,
+    List<String> labels = const [],
+    String? idempotencyKey,
+  }) =>
+      _request(
+        'POST',
+        '/api/posts',
+        body: {
+          'blogId': blogId,
+          'title': title,
+          'content': content,
+          'labels': labels,
+          'draft': false,
+        },
+        extraHeaders: {'Idempotency-Key': idempotencyKey ?? _idempotencyKey()},
+      );
+
+  /// Creates a Blogger draft and returns the Blogger editor/dashboard handoff.
+  /// The actual binary upload must be completed in Blogger's native editor;
+  /// this is especially important for Blogger-native video.
+  Future<Map<String, dynamic>> prepareBloggerEditorUpload({
+    required String blogId,
+    required XFile file,
+    String mediaType = 'video',
+    String altText = '',
+  }) async {
+    final mime = file.mimeType ?? _mimeFromName(file.name);
+    final response = await _request(
+      'POST',
+      '/api/media/upload-session',
+      body: {
+        'blogId': blogId,
+        'idempotencyKey': _idempotencyKey(),
+        'mediaType': mediaType,
+        'mimeType': mime,
+        'filename': file.name,
+        'bytes': await file.length(),
+        'altText': altText,
+      },
+    );
+    return response;
+  }
+
+  Future<Map<String, dynamic>> syncBloggerDraft({
+    required String blogId,
+    required String postId,
+    String status = 'LIVE',
+  }) =>
+      _request(
+        'POST',
+        '/api/media/draft-sync',
+        body: {'blogId': blogId, 'postId': postId, 'status': status},
+      );
+
+  Future<Map<String, dynamic>> getUploadStatus(String idempotencyKey) =>
+      _request(
+        'GET',
+        '/api/media/upload-status',
+        query: {'key': idempotencyKey},
+      );
+
+  Future<Map<String, dynamic>> getOwnedMedia({String? blogId}) =>
+      _request(
+        'GET',
+        '/api/media',
+        query: {if (blogId != null && blogId.isNotEmpty) 'blogId': blogId},
+      );
+
+  static String _mimeFromName(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.avif')) return 'image/avif';
+    if (lower.endsWith('.webm')) return 'video/webm';
+    if (lower.endsWith('.ogg')) return 'video/ogg';
+    return 'video/mp4';
+  }
+
+  void close() => _client.close();
+}
