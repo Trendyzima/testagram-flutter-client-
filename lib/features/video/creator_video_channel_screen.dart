@@ -1,3 +1,4 @@
+// LEGACY MIGRATION ONLY: MainShell routes creator video links to the unified Blogger video feed.
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
