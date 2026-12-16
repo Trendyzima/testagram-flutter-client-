@@ -1733,7 +1733,7 @@ class BackendApi {
     // Main owns the public video inventory. It contains verified member-owned
     // Blogger posts; this client never requests a separate video/HLS service.
     final response = await _retrySafeReadDuringWake(() => _client.get(
-      baseUri.resolve('/api/public/videos?maxResults=50&startIndex=1'),
+      baseUri.resolve('/api/public/videos').replace(queryParameters: const {'maxResults': '50', 'startIndex': '1'}),
       headers: const {'Accept': 'application/json'},
     ).timeout(const Duration(seconds: 30)));
     if (response.statusCode < 200 || response.statusCode >= 300) {
