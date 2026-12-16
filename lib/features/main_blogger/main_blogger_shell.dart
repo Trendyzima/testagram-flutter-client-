@@ -52,7 +52,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       if (!mounted) return;
       setState(() {
         _me = Map<String, dynamic>.from(user);
-        _blogs = rawBlogs.whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList();
+        _blogs = rawBlogs.whereType<Map>()
+            .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
+            .map((value) => Map<String, dynamic>.from(value)).toList();
         _entries = rawEntries.whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList();
       });
     } catch (error) {
@@ -219,7 +221,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
     final response = await widget.api.getMe();
     final raw = response['blogs'];
     if (raw is List && mounted) {
-      setState(() => _blogs = raw.whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList());
+      setState(() => _blogs = raw.whereType<Map>()
+          .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
+          .map((value) => Map<String, dynamic>.from(value)).toList());
     }
   }
 
@@ -441,7 +445,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
       final asset = _verifiedMedia;
-      var html = '<p>${_escapeHtml(caption).replaceAll('\n', '<br>')}</p>';
+      var html = '<p>${_escapeHtml(caption).replaceAll('
+', '<br>')}</p>';
       String? sourceAssetId;
       if (asset != null) {
         final url = (asset['media_url'] ?? '').toString();
