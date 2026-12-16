@@ -71,8 +71,14 @@ class AppConfig {
   static String get videoApiUrl => backendApiUrl;
   static Uri get videoApiOrigin => backendOrigin;
 
+  // Fail closed until Main exposes the reviewed mobile OAuth/session and API
+  // contracts consumed by this client. A dart-define must not bypass this gate.
+  static const mainApiIntegrationReady = false;
+
   static bool get isConfigured =>
-      _isHttpsUrl(backendApiUrl) && _isHttpsUrl(siteUrl);
+      mainApiIntegrationReady &&
+      _isHttpsUrl(backendApiUrl) &&
+      _isHttpsUrl(siteUrl);
 
   static Uri get backendOrigin => Uri.parse(backendApiUrl);
 
