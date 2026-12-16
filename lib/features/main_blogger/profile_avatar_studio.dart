@@ -61,6 +61,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
           'blogId': _blogId,
           'postId': (_draft?['postId'] ?? '').toString(),
           'uploadId': (_draft?['uploadId'] ?? '').toString(),
+          'provider': (_draft?['provider'] ?? '').toString(),
           'idempotencyKey': key,
         }),
       );
@@ -101,6 +102,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
           'blogId': blogId,
           'postId': postId,
           'uploadId': (decoded['uploadId'] ?? '').toString(),
+          'provider': (decoded['provider'] ?? '').toString(),
           'idempotencyKey': key,
           'binaryUploaded': false,
         };
@@ -189,22 +191,35 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
     try {
       final key = _sessionKey ??= widget.api.newIdempotencyKey();
       await _persistDraftState();
-      final result = await widget.api.prepareBloggerEditorUpload(
-        blogId: blogId,
-        file: file,
-        mediaType: 'image',
-        idempotencyKey: key,
-      );
+      final mime = _mime(file);
+      final directMail2Blogger = await file.length() <= 3 * 1024 * 1024 &&
+          const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime);
+      final result = directMail2Blogger
+          ? await widget.api.uploadImage(
+              blogId: blogId,
+              file: file,
+              altText: 'Profile photo',
+              idempotencyKey: key,
+            )
+          : await widget.api.prepareBloggerEditorUpload(
+              blogId: blogId,
+              file: file,
+              mediaType: 'image',
+              idempotencyKey: key,
+            );
       if (!mounted) return;
+      final mail2Blogger = result['provider'] == 'blogger-mail2blogger';
       setState(() {
         _draft = {...result, 'idempotencyKey': key};
-        _notice = (result['postId'] ?? '').toString().isEmpty
-            ? 'Blogger is confirming the exact draft. Check its status before retrying.'
-            : 'Draft created in your own Blogger blog. Add the selected photo with Insert image, save the draft, then return here to verify it.';
+        _notice = mail2Blogger
+            ? 'Image sent through your Gmail-authorized Blogger email route. Blogger storage is not complete until Testagram verifies the exact hosted image; check status before retrying.'
+            : (result['postId'] ?? '').toString().isEmpty
+                ? 'Blogger is confirming the exact draft. Check its status before retrying.'
+                : 'Draft created in your own Blogger blog. Add the selected photo with Insert image, save the draft, then return here to verify it.';
       });
       await _persistDraftState();
       final postId = (result['postId'] ?? '').toString();
-      if (_validPostId(postId)) {
+      if (!mail2Blogger && _validPostId(postId)) {
         await _openExactDraft(blogId, postId);
       }
     } catch (error) {
@@ -232,15 +247,28 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
     try {
       final status = await widget.api.getUploadStatus(key);
       if (!mounted) return;
+      final rawMedia = status['media'];
+      final media = rawMedia is Map ? Map<String, dynamic>.from(rawMedia) : null;
+      final verified = media != null &&
+          (media['id'] ?? '').toString().isNotEmpty &&
+          (media['blog_id'] ?? '').toString() == _blogId &&
+          (media['media_url'] ?? '').toString().startsWith('https://') &&
+          (media['mime_type'] ?? '').toString().toLowerCase().startsWith('image/');
+      final mail2Blogger = _draft?['provider'] == 'blogger-mail2blogger' || verified;
       setState(() {
-        _draft = {...?_draft, ...status, 'idempotencyKey': key};
-        _notice = (status['postId'] ?? '').toString().isEmpty
-            ? 'Blogger has not confirmed the draft yet. Wait briefly and check again; do not create another draft.'
-            : 'Draft confirmed. Open it in Blogger, insert the photo, save, then verify it here.';
+        _draft = {...?_draft, ...status, 'provider': mail2Blogger ? 'blogger-mail2blogger' : (_draft?['provider'] ?? 'blogger'), 'idempotencyKey': key};
+        if (verified) _verifiedAsset = media;
+        _notice = verified
+            ? 'Blogger has verified and registered the hosted image. You can now save it as your Testagram profile photo.'
+            : mail2Blogger
+                ? 'Gmail delivery is not proof of Blogger storage yet. Testagram is still reconciling the exact draft and image; check again later.'
+                : (status['postId'] ?? '').toString().isEmpty
+                    ? 'Blogger has not confirmed the draft yet. Wait briefly and check again; do not create another draft.'
+                    : 'Draft confirmed. Open it in Blogger, insert the photo, save, then verify it here.';
       });
       await _persistDraftState();
       final postId = (status['postId'] ?? '').toString();
-      if (_validPostId(postId) && _blogId != null) {
+      if (!mail2Blogger && _validPostId(postId) && _blogId != null) {
         await _openExactDraft(_blogId!, postId);
       }
     } catch (error) {
@@ -259,13 +287,18 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
     }
     setState(() { _busy = true; _error = null; });
     try {
-      final response = await widget.api.syncBloggerDraft(
-        blogId: blogId,
-        postId: postId,
-        status: 'DRAFT',
-      );
+      final isMail2Blogger = _draft?['provider'] == 'blogger-mail2blogger';
+      final response = isMail2Blogger
+          ? await widget.api.getUploadStatus((_draft?['idempotencyKey'] ?? _sessionKey ?? '').toString())
+          : await widget.api.syncBloggerDraft(
+              blogId: blogId,
+              postId: postId,
+              status: 'DRAFT',
+            );
       final media = response['media'];
-      final raw = media is Map ? media['registeredImages'] : null;
+      final raw = isMail2Blogger
+          ? (media is Map ? [media] : const <dynamic>[])
+          : (media is Map ? media['registeredImages'] : null);
       final images = raw is List
           ? raw.whereType<Map>()
               .map((item) => Map<String, dynamic>.from(item))
