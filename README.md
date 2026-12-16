@@ -47,11 +47,11 @@ The Android composer uses Main's actual Blogger API contract:
 1. The user signs in through Main's Google OAuth and selects a connected, writable Blogger blog owned by that identity.
 2. Text-only posts are published through Main's `POST /api/posts`.
 3. For photo/video posts, Flutter creates a Blogger upload draft. The user completes the binary upload in Blogger's native editor, where Blogger stores the media bytes.
-4. Flutter asks Main to synchronize the exact Blogger draft. Main verifies the saved Blogger media, records its canonical URL and ownership, and returns registered media references.
+4. For photos, Flutter sends the selected bytes to Main's Mail2Blogger route; Main uses the creator's authorized Google/Gmail connection to deliver the image to that creator's Blogger blog. For native video, the user completes the upload in Blogger's native editor. Flutter asks Main to synchronize the exact resulting Blogger post. Main verifies the saved Blogger media, records its canonical URL and ownership, and returns registered media references.
 5. Flutter sends the caption, media reference and `sourceMediaAssetId` to Main. Main updates the same canonical Blogger draft and confirms publication.
 6. The unified feed reads from Main's `/api/public/posts`. Blogger native video embeds are rendered inline in an allowlisted Android WebView.
 
-The media picker currently selects and identifies the file but does not transfer its bytes directly from the app; the user re-selects it in Blogger's editor. This is an explicit Blogger-native handoff, not a fake upload success. Blogger connection is currently completed on the Testagram website before the connected blog appears in Android. A native in-app Blogger connection flow and direct photo ingestion are follow-on integration work.
+Photo bytes are sent through Main's Mail2Blogger integration, not to a Testagram object store. Native video bytes are uploaded through Blogger's editor because Blogger's native video player is the canonical playback path. Blogger connection is currently completed on the Testagram website before the connected blog appears in Android; native in-app Blogger connection and multi-photo batching remain follow-on integration work.
 
 ## API origin
 
