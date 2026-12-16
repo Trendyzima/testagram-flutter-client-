@@ -1,7 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/main_blogger_api.dart';
@@ -25,6 +28,7 @@ class ProfileAvatarStudio extends StatefulWidget {
 }
 
 class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
   final ImagePicker _picker = ImagePicker();
   String? _blogId;
   XFile? _file;
@@ -36,10 +40,67 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
   String? _error;
   String? _notice;
 
+  String get _storageKey =>
+      'testagram_profile_avatar_draft_${(widget.user['id'] ?? 'unknown').toString()}';
+
   @override
   void initState() {
     super.initState();
     _blogId = widget.blogs.isEmpty ? null : widget.blogs.first['blog_id']?.toString();
+    unawaited(_restorePendingDraft());
+  }
+
+  Future<void> _persistDraftState() async {
+    final key = _sessionKey;
+    if (key == null || key.isEmpty || _blogId == null) return;
+    await _storage.write(
+      key: _storageKey,
+      value: jsonEncode({
+        'blogId': _blogId,
+        'postId': (_draft?['postId'] ?? '').toString(),
+        'uploadId': (_draft?['uploadId'] ?? '').toString(),
+        'idempotencyKey': key,
+      }),
+    );
+  }
+
+  Future<void> _clearDraftStorage() async {
+    await _storage.delete(key: _storageKey);
+  }
+
+  Future<void> _restorePendingDraft() async {
+    try {
+      final raw = await _storage.read(key: _storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final blogId = (decoded['blogId'] ?? '').toString();
+      final key = (decoded['idempotencyKey'] ?? '').toString();
+      final postId = (decoded['postId'] ?? '').toString();
+      if (blogId.isEmpty || key.isEmpty) return;
+      if (widget.blogs.isNotEmpty &&
+          !widget.blogs.any((blog) => blog['blog_id']?.toString() == blogId)) {
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _blogId = blogId;
+        _sessionKey = key;
+        _draft = {
+          'blogId': blogId,
+          'postId': postId,
+          'uploadId': (decoded['uploadId'] ?? '').toString(),
+          'idempotencyKey': key,
+          'binaryUploaded': false,
+        };
+        _notice = postId.isEmpty
+            ? 'Recovered a pending Blogger photo draft. Check its status before creating another.'
+            : 'Recovered your Blogger photo draft. Reopen it, save the photo if needed, then verify it here.';
+      });
+    } catch (_) {
+      // Secure storage can be temporarily unavailable on first install or during
+      // platform restore. The user can still start a fresh verified upload.
+    }
   }
 
   @override
@@ -91,6 +152,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
         throw const MainBloggerApiException('Choose a photo smaller than 15 MB.');
       }
       if (!mounted) return;
+      await _clearDraftStorage();
       setState(() {
         _file = file;
         _previewBytes = bytes;
@@ -115,6 +177,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
       final key = _sessionKey ??= widget.api.newIdempotencyKey();
+      await _persistDraftState();
       final result = await widget.api.prepareBloggerEditorUpload(
         blogId: blogId,
         file: file,
@@ -128,6 +191,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
             ? 'Blogger is confirming the exact draft. Check its status before retrying.'
             : 'Draft created in your own Blogger blog. Add the selected photo with Insert image, save the draft, then return here to verify it.';
       });
+      await _persistDraftState();
       final postId = (result['postId'] ?? '').toString();
       if (_validPostId(postId)) {
         await _openExactDraft(blogId, postId);
@@ -163,6 +227,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
             ? 'Blogger has not confirmed the draft yet. Wait briefly and check again; do not create another draft.'
             : 'Draft confirmed. Open it in Blogger, insert the photo, save, then verify it here.';
       });
+      await _persistDraftState();
       final postId = (status['postId'] ?? '').toString();
       if (_validPostId(postId) && _blogId != null) {
         await _openExactDraft(_blogId!, postId);
@@ -233,6 +298,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
         location: (widget.user['location'] ?? '').toString(),
         avatarMediaAssetId: assetId,
       );
+      await _clearDraftStorage();
       await widget.onSaved();
       if (!mounted) return;
       setState(() {
@@ -261,6 +327,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
         location: (widget.user['location'] ?? '').toString(),
         clearAvatar: true,
       );
+      await _clearDraftStorage();
       await widget.onSaved();
       if (!mounted) return;
       setState(() {
@@ -325,7 +392,8 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
                         _blogId = value;
                         _verifiedAsset = null;
                         _sessionKey = null;
-                      }),
+                        });
+                      },
               )
             else
               const Text('Connect a writable Blogger blog before uploading a profile photo.'),
@@ -335,7 +403,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
               runSpacing: 8,
               children: [
                 OutlinedButton.icon(
-                  onPressed: _busy ? null : _pickPhoto,
+                  onPressed: _busy || _draft != null ? null : _pickPhoto,
                   icon: const Icon(Icons.photo_library_outlined),
                   label: const Text('Choose photo'),
                 ),
@@ -375,7 +443,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
                 if (widget.user['customAvatarUrl'] != null &&
                     widget.user['customAvatarUrl'].toString().isNotEmpty)
                   TextButton.icon(
-                    onPressed: _busy ? null : _restoreConnectedPhoto,
+                    onPressed: _busy || _draft != null ? null : _restoreConnectedPhoto,
                     icon: const Icon(Icons.restore_rounded),
                     label: const Text('Restore Google photo'),
                   ),
