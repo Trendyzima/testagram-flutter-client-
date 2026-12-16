@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/backend_api.dart';
 import '../../core/widgets/testagram_app_bar.dart';
@@ -102,6 +103,17 @@ class _FeedScreenState extends State<FeedScreen> {
   Map<String, dynamic> _data(Map<String, dynamic> payload) {
     final value = payload['data'];
     return value is Map ? Map<String, dynamic>.from(value) : payload;
+  }
+
+  Future<void> _openBloggerPublisher() async {
+    final uri = Uri.parse('https://testagram.site/');
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(opened
+          ? 'Use Testagram’s Blogger media publisher in the browser and select your media there. Public files are never uploaded to a competing storage service.'
+          : 'Could not open Testagram’s Blogger media publisher. No media was uploaded.'),
+    ));
   }
 
   Future<PrepublicationReviewStore> _ensureReviewStore() {
@@ -216,6 +228,10 @@ class _FeedScreenState extends State<FeedScreen> {
       ),
     );
     if (!mounted || draft == null || draft.media.isEmpty) return;
+    if (review.visibility == 'public') {
+      await _openBloggerPublisher();
+      return;
+    }
 
     final uploadedKeys = <String>[];
     final attachedKeys = <String>{};
@@ -562,6 +578,10 @@ class _FeedScreenState extends State<FeedScreen> {
       builder: (_) => _PostComposerSheet(api: widget.api),
     );
     if (!mounted || draft == null || _publishing) return;
+    if (draft.media.isNotEmpty && draft.visibility == 'public') {
+      await _openBloggerPublisher();
+      return;
+    }
 
     final uploadedKeys = <String>[];
     final attachedKeys = <String>{};
