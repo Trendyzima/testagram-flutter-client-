@@ -138,6 +138,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
     final postUri = postUrl.isEmpty ? null : Uri.tryParse(postUrl);
     final safePostUrl = postUri != null && postUri.scheme == 'https' ? postUrl : '';
     final iframeUri = iframe == null ? null : Uri.tryParse(iframe);
+    final safeIframeUrl = iframeUri != null && iframeUri.scheme == 'https' &&
+        (iframeUri.host == 'www.blogger.com' || iframeUri.host == 'www.youtube-nocookie.com') ? iframe : null;
     final isBloggerNativeVideo = iframeUri != null && iframeUri.scheme == 'https' &&
         iframeUri.host == 'www.blogger.com' && iframeUri.path == '/video.g' &&
         (iframeUri.queryParameters['token'] ?? '').length >= 8;
@@ -171,9 +173,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
           if (iframe != null && isBloggerNativeVideo && !kIsWeb) ...[
             const SizedBox(height: 10),
             BloggerNativeVideoPlayer(key: ValueKey(iframe), url: iframe),
-          ] else if (iframe != null && iframe.isNotEmpty) ...[
+          ] else if (safeIframeUrl != null) ...[
             const SizedBox(height: 10),
-            _mediaLink(iframe, 'Open video'),
+            _mediaLink(safeIframeUrl, 'Open video'),
           ] else if (safeVideo != null) ...[
             const SizedBox(height: 10),
             _mediaLink(safeVideo, 'Open Blogger video'),
