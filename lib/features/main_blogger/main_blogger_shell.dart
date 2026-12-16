@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/main_blogger_api.dart';
 import '../video/blogger_video_feed_screen.dart';
+import 'profile_avatar_studio.dart';
 
 class MainBloggerShell extends StatefulWidget {
   const MainBloggerShell({
@@ -230,15 +231,40 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
     }
   }
 
+  Future<void> _refreshAccount() async {
+    final response = await widget.api.getMe();
+    final user = response['user'];
+    final rawBlogs = response['blogs'];
+    if (!mounted || user is! Map || rawBlogs is! List) return;
+    setState(() {
+      _me = Map<String, dynamic>.from(user);
+      _blogs = rawBlogs.whereType<Map>()
+          .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
+          .map((value) => Map<String, dynamic>.from(value)).toList();
+    });
+  }
+
   Widget _accountPage() {
     final email = (_me['email'] ?? '').toString();
     final name = (_me['displayName'] ?? _me['display_name'] ?? '').toString();
+    final avatar = (_me['customAvatarUrl'] ?? _me['avatarUrl'] ?? '').toString();
     return ListView(padding: const EdgeInsets.all(18), children: [
-      CircleAvatar(radius: 34, child: Text(name.isNotEmpty ? name.characters.first.toUpperCase() : 'T', style: const TextStyle(fontSize: 24))),
+      Center(child: CircleAvatar(
+        radius: 38,
+        backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+        child: avatar.startsWith('https://') ? null : Text(name.isNotEmpty ? name.characters.first.toUpperCase() : 'T', style: const TextStyle(fontSize: 24)),
+      )),
       const SizedBox(height: 12),
       Text(name.isEmpty ? 'Testagram account' : name, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
       Text(email, textAlign: TextAlign.center),
-      const SizedBox(height: 24),
+      const SizedBox(height: 20),
+      ProfileAvatarStudio(
+        api: widget.api,
+        user: _me,
+        blogs: _blogs,
+        onSaved: _refreshAccount,
+      ),
+      const SizedBox(height: 20),
       Text('Your connected Blogger blogs', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
       if (_blogs.isEmpty) const Text('No writable Blogger blog is connected to this Google account. Connect one on testagram.site, then refresh here.'),
