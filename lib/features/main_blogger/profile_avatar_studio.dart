@@ -53,19 +53,27 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
   Future<void> _persistDraftState() async {
     final key = _sessionKey;
     if (key == null || key.isEmpty || _blogId == null) return;
-    await _storage.write(
-      key: _storageKey,
-      value: jsonEncode({
-        'blogId': _blogId,
-        'postId': (_draft?['postId'] ?? '').toString(),
-        'uploadId': (_draft?['uploadId'] ?? '').toString(),
-        'idempotencyKey': key,
-      }),
-    );
+    try {
+      await _storage.write(
+        key: _storageKey,
+        value: jsonEncode({
+          'blogId': _blogId,
+          'postId': (_draft?['postId'] ?? '').toString(),
+          'uploadId': (_draft?['uploadId'] ?? '').toString(),
+          'idempotencyKey': key,
+        }),
+      );
+    } catch (_) {
+      // Upload remains available if secure storage is temporarily unavailable.
+    }
   }
 
   Future<void> _clearDraftStorage() async {
-    await _storage.delete(key: _storageKey);
+    try {
+      await _storage.delete(key: _storageKey);
+    } catch (_) {
+      // A stale recovery record is harmless after a confirmed profile save.
+    }
   }
 
   Future<void> _restorePendingDraft() async {
