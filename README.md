@@ -89,27 +89,13 @@ The Flutter CI runs `tool/check_dependency_boundary.dart`, which fails if Supaba
 
 ## Six-repository Testagram integration
 
-This repository is one component of a single Testagram product. The shared ownership map, runtime request flow, security boundaries, hostname ownership and release gates are maintained in the [Testagram API integration control plane](https://github.com/Trendyzima/testagram-api). That repository is build-time contract governance only; it is not a runtime gateway.
+This repository is one component of a single six-repository Testagram product. The shared ownership map, runtime request flow, security boundaries and release gates are maintained in the [Testagram API contract repository](https://github.com/Trendyzima/testagram-api). That repository is build-time contract governance only; it is not a runtime gateway.
 
 | Repository | Responsibility |
 |---|---|
-| [Flutter Client](https://github.com/Trendyzima/testagram-flutter-client-) | Native Android/web UI and public Backend transport |
-| [Backend](https://github.com/Trendyzima/Testagram-backend-) | Canonical identity, sessions, authorization, PostgreSQL and public APIs |
-| [Data Centre](https://github.com/Trendyzima/Testagram-data-centre-) | Private infrastructure, storage, processing, backups and restore |
-| [CDN](https://github.com/Trendyzima/cdn-) | Authorized media byte delivery, edge cache and streaming transport |
-| [Federated Content](https://github.com/Trendyzima/federated-content) | ActivityPub/WebFinger protocol state and remote delivery |
-| [The Algorithm](https://github.com/Trendyzima/the-algorithm) | Private ranking of Backend-authorized candidates |
-| [Testagram API](https://github.com/Trendyzima/testagram-api) | OpenAPI, private contracts, SDKs, immutable source pins and compatibility CI |
-
-**This repository's boundary:** Native Android/web presentation, navigation, device features and public Backend API transport.
-
-**Contract entry points:** [Public API contract](https://github.com/Trendyzima/testagram-api/blob/main/contracts/openapi/testagram-v1.yaml) · [Dart client SDK](https://github.com/Trendyzima/testagram-api/tree/main/packages/dart)
-
-**Shared integration references:** [Seven-repository ownership and request flow](https://github.com/Trendyzima/testagram-api/blob/main/docs/architecture/service-ownership.md) · [Locked end-to-end acceptance gates](https://github.com/Trendyzima/testagram-api/blob/main/docs/integration/locked-seven-repository-acceptance.md) · [Machine-readable service registry](https://github.com/Trendyzima/testagram-api/blob/main/contracts/registry/services.json)
-
-Keep the ownership boundaries intact: Flutter calls only the public Backend API and approved media URLs; Backend remains the authority for user identity and product authorization; Data Centre owns storage mechanics; CDN transports bytes but does not authorize access; Federation owns protocol state but not local accounts or canonical posts; Algorithm ranks but does not authorize or hydrate product records. Never place private service credentials, database credentials or storage-provider keys in client code.
-
-
-## Owner-approved six-repository runtime correction
-
-The authoritative integration boundary is [docs/SIX_REPOSITORY_INTEGRATION.md](docs/SIX_REPOSITORY_INTEGRATION.md). This supersedes the historical multi-runtime dependency list above: Flutter calls only Main's Cloudflare Worker API; public media uploads go through Main's shared Blogger coordinator; Blogger stores the canonical public binary. This client does not require a separate Go Backend, Data Centre, CDN upload service or object store.
+| [Main Testagram](https://github.com/Trendyzima/blogger-and-GitHub-) | Sole product frontend, Worker APIs, auth, publishing, media orchestration and feed runtime |
+| [Flutter Client](https://github.com/Trendyzima/testagram-flutter-client-) | Native client and Blogger-native player |
+| [Actions Rank](https://github.com/Trendyzima/actions-rank) | Ranking contracts and CI validation only |
+| [Testagram API](https://github.com/Trendyzima/testagram-api) | OpenAPI and cross-repository contract validation only |
+| [Federation](https://github.com/Trendyzima/federation) | ActivityPub protocol library |
+| [CDN](https://github.com/Trendyzima/cdn-) | Compatibility and delivery tooling only; not canonical media storage |
