@@ -372,7 +372,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       setState(() {
         _pendingDraft = {...?_pendingDraft, ...status, 'idempotencyKey': key};
         _notice = (status['postId'] ?? '').toString().isNotEmpty
-            ? 'Blogger draft is ready. Open Blogger, add the selected media, and save as a draft.'
+            ? (_mediaType == 'image' ? 'Blogger has received the image. Synchronize it to verify the canonical media.' : 'Blogger draft is ready. Open Blogger, add the selected video, and save as a draft.')
             : 'Blogger is still reconciling the draft. Wait a moment and check again.';
       });
       final dashboard = Uri.tryParse((status['dashboardUrl'] ?? '').toString());
@@ -543,7 +543,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         if ((_pendingDraft?['postId'] ?? '').toString().isEmpty)
           OutlinedButton.icon(onPressed: _busy ? null : _checkUploadStatus, icon: const Icon(Icons.refresh), label: const Text('Check Blogger draft status'))
         else
-          OutlinedButton.icon(onPressed: _busy ? null : _syncDraft, icon: const Icon(Icons.sync), label: const Text('I saved the Blogger draft — synchronize media')),
+          OutlinedButton.icon(onPressed: _busy ? null : _syncDraft, icon: const Icon(Icons.sync), label: Text(_mediaType == 'image' ? 'Synchronize Blogger image' : 'I saved the Blogger draft — synchronize media')),
       ] else if (_selectedMedia != null) ...[
         const SizedBox(height: 8),
         FilledButton.tonalIcon(onPressed: _busy ? null : _prepareBloggerDraft, icon: Icon(_mediaType == 'image' ? Icons.cloud_upload_outlined : Icons.open_in_browser), label: Text(_mediaType == 'image' ? 'Send photo to Blogger' : 'Open Blogger editor for video')),
