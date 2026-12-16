@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -462,13 +463,16 @@ class MainMobileAuthClient implements NativeAuthSession {
       uri.scheme == 'testagram' && uri.host == 'oauth' && uri.path == '/callback';
 
   Future<void> completeInitialLink() async {
-    if (_closed) return;
+    if (_closed || kIsWeb) return;
     final uri = await AppLinks().getInitialLink();
     if (uri != null && _isCallback(uri)) await completeMobileOAuth(uri);
   }
 
   Future<Map<String, dynamic>> signInWithGoogle() async {
     if (_closed) throw StateError('Authentication client is closed.');
+    if (kIsWeb) {
+      throw const NativeAuthException('Google mobile sign-in is available in the Android app. Use testagram.site on the web.');
+    }
     final verifier = _randomToken(32);
     final state = _randomToken(32);
     final challenge = base64UrlEncode(sha256.convert(utf8.encode(verifier)).bytes)
