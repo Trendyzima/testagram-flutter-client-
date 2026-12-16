@@ -110,6 +110,37 @@ class MainBloggerApi {
   Future<Map<String, dynamic>> refreshConnectedBlogs() =>
       _request('POST', '/api/blogs/refresh');
 
+  /// Saves profile identity and a verified, member-owned Blogger avatar/cover.
+  /// The Worker resolves media asset IDs against the signed-in owner's Blogger library.
+  Future<Map<String, dynamic>> updateProfileLink({
+    String bloggerProfileUrl = '',
+    required String username,
+    String bio = '',
+    String website = '',
+    String location = '',
+    String? avatarMediaAssetId,
+    String? coverMediaAssetId,
+    bool clearAvatar = false,
+    bool clearCover = false,
+  }) =>
+      _request(
+        'POST',
+        '/api/profiles/link',
+        body: {
+          'bloggerProfileUrl': bloggerProfileUrl,
+          'username': username,
+          'bio': bio,
+          'website': website,
+          'location': location,
+          if (avatarMediaAssetId != null && avatarMediaAssetId.isNotEmpty)
+            'avatarMediaAssetId': avatarMediaAssetId,
+          if (coverMediaAssetId != null && coverMediaAssetId.isNotEmpty)
+            'coverMediaAssetId': coverMediaAssetId,
+          if (clearAvatar) 'clearAvatar': true,
+          if (clearCover) 'clearCover': true,
+        },
+      );
+
   Future<Map<String, dynamic>> publishBloggerPost({
     required String blogId,
     required String title,
