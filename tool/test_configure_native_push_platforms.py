@@ -121,10 +121,13 @@ A00000000000000000000003 /* Profile */ = {
             root = Path(directory)
             self._fixture(root)
             configure(root)
+            first_manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
             first = (root / "ios/Runner.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
             configure(root)
             second = (root / "ios/Runner.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
             self.assertEqual(first, second)
+            second_manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+            self.assertEqual(first_manifest, second_manifest)
 
 
 if __name__ == "__main__":
