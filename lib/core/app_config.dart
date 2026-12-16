@@ -66,8 +66,7 @@ class AppConfig {
       .where((host) => host.isNotEmpty)
       .toSet();
 
-  // All client video operations use the canonical Backend origin.
-  // The private Data Centre video service is never configured in Flutter.
+  // Public video discovery and playback use Main's Blogger-only feed contract.
   static String get videoApiUrl => backendApiUrl;
   static Uri get videoApiOrigin => backendOrigin;
 
