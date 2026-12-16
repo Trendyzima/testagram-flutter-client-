@@ -172,7 +172,6 @@ class _AuthGateState extends State<AuthGate> {
       if (widget.authClient is MainMobileAuthClient) {
         _mainApi = _createMainApi();
         _api = null;
-        _mainApi = null;
       } else {
         _api = _createApi();
         _mainApi = null;
@@ -342,12 +341,14 @@ class _AuthGateState extends State<AuthGate> {
       return;
     }
     _api?.close();
+    _mainApi?.close();
     if (mounted) {
       setState(() {
         _signedIn = false;
         _consentPromptChecked = false;
         _restoreError = null;
         _api = null;
+        _mainApi = null;
       });
     }
   }
@@ -359,6 +360,7 @@ class _AuthGateState extends State<AuthGate> {
       unawaited(pushRegistration.dispose());
     }
     _api?.close();
+    _mainApi?.close();
     super.dispose();
   }
 
@@ -417,6 +419,9 @@ class _AuthGateState extends State<AuthGate> {
         initialDeepLink: widget.initialDeepLink,
         enableIdentityRegistration: AppConfig.enableIdentityRegistrationUi,
       );
+    }
+    if (_mainApi != null) {
+      return MainBloggerShell(api: _mainApi!, onSignOut: _signOut);
     }
     return MainShell(
       api: _api!,
