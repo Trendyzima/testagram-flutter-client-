@@ -92,10 +92,12 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         await _activate(_active);
       }
     } catch (error) {
-      if (mounted) setState(() {
-        _loading = false;
-        _error = error.toString();
-      });
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = error.toString();
+        });
+      }
     } finally {
       _busy = false;
     }
