@@ -401,7 +401,7 @@ class _ConfigurationRequired extends StatelessWidget {
                 children: [
                   Icon(Icons.settings_suggest_outlined, size: 48),
                   SizedBox(height: 16),
-                  Text('Testagram needs a valid HTTPS Backend URL and site URL before it can start.'),
+                  Text('The Testagram mobile integration is being connected to the main Blogger-first platform. Sign-in and publishing will become available after the secure mobile API bridge is verified.'),
                 ],
               ),
             ),
