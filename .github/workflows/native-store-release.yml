@@ -93,7 +93,7 @@ jobs:
           echo "Release inputs are present. Secret values were not printed."
       - name: Generate native platform scaffolding and apply Testagram platform policy
         run: |
-          flutter create --org com.testagram --project-name app --platforms=android,web .
+          flutter create --org com.testagram --project-name app --platforms=android .
           python3 tool/configure_native_push_platforms.py
           python3 -m unittest tool/test_configure_native_push_platforms.py tool/test_configure_android_signing.py
       - name: Resolve dependencies and verify release source
