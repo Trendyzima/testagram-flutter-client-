@@ -88,7 +88,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         _loading = false;
         _active = items.isEmpty ? 0 : _active.clamp(0, items.length - 1).toInt();
       });
-      if (items.isNotEmpty && widget.isActive) await _activate(_active);
+      if (items.isNotEmpty && widget.isActive) {\n        await _activate(_active);\n      }
     } catch (error) {
       if (mounted) setState(() {
         _loading = false;
