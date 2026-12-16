@@ -98,7 +98,7 @@ class NativeAuthClient implements NativeAuthSession {
           // authenticated PostgreSQL/application readiness. Keep the original
           // request alive long enough to receive the explicit ready marker;
           // this does not replay login credentials or change user intent.
-          .timeout(const Duration(seconds: 120));
+          .timeout(const Duration(seconds: 30));
     } on TimeoutException {
       throw const NativeAuthException(
         'Testagram is taking longer than expected to respond. Wait a moment and retry.',
@@ -108,35 +108,6 @@ class NativeAuthClient implements NativeAuthSession {
       throw const NativeAuthException(
         'Testagram could not be reached. Check your connection and try again.',
         code: 'API_ORIGIN_UNAVAILABLE',
-      );
-    }
-
-    // This distinct marker is emitted only after the edge has separately
-    // confirmed the provider machine and authenticated PostgreSQL readiness.
-    // Do not replay login here: keep the user's form intent in the UI and let
-    // the user retry the same action once the ready signal is visible.
-    if (response.statusCode == 503 &&
-        response.headers['x-testagram-recovery'] == 'ready') {
-      throw const NativeAuthException(
-        'Testagram is awake and its application database is ready. Retry the action to continue.',
-        statusCode: 503,
-        code: 'API_ORIGIN_RETRY_READY',
-      );
-    }
-
-    // A recovery marker means the edge tried to reach the origin but it was
-    // unavailable while waking. Login creates a new session, so never replay
-    // this POST automatically; let the user retry after the machine is ready.
-    if (response.statusCode == 503 &&
-        response.headers['x-testagram-recovery'] == 'attempted') {
-      final retryAfter = int.tryParse(response.headers['retry-after'] ?? '');
-      final wait = retryAfter != null && retryAfter > 0
-          ? ' Wait about $retryAfter seconds, then retry.'
-          : ' Wait a moment, then retry.';
-      throw NativeAuthException(
-        'Testagram is waking up.$wait',
-        statusCode: 503,
-        code: 'API_ORIGIN_WAKING',
       );
     }
 
@@ -303,24 +274,7 @@ class NativeAuthClient implements NativeAuthSession {
           body: '{}',
         )
         // Sign-out is deliberately never replayed, but its first request must
-        // remain alive while the edge wakes InstaBox and verifies readiness.
         .timeout(const Duration(seconds: 120));
-    if (response.statusCode == 503 &&
-        response.headers['x-testagram-recovery'] == 'ready') {
-      throw const NativeAuthException(
-        'Testagram is awake and ready. Retry signing out to finish revoking this session.',
-        statusCode: 503,
-        code: 'API_ORIGIN_RETRY_READY',
-      );
-    }
-    if (response.statusCode == 503 &&
-        response.headers['x-testagram-recovery'] == 'attempted') {
-      throw const NativeAuthException(
-        'Testagram is still waking up. Retry signing out when the service is available.',
-        statusCode: 503,
-        code: 'API_ORIGIN_WAKING',
-      );
-    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw NativeAuthException(
         'Testagram could not confirm session revocation.',
