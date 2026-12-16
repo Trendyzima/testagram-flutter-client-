@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
@@ -313,7 +313,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
         await web.setNavigationDelegate(NavigationDelegate(
           onNavigationRequest: (request) {
             final uri = Uri.tryParse(request.url);
-            if (uri == null || uri.scheme != 'https') return NavigationDecision.prevent;
+            if (uri == null || uri.scheme != 'https') { return NavigationDecision.prevent; }
             final host = uri.host.toLowerCase();
             if (host.contains('youtube.com') || host.contains('youtu.be') ||
                 host.contains('ytimg.com')) return NavigationDecision.prevent;
