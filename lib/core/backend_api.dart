@@ -460,6 +460,11 @@ class BackendApi {
     if (!allowedVisibility.contains(visibility)) {
       throw ArgumentError.value(visibility, 'visibility', 'Unsupported post visibility');
     }
+    if (visibility == 'public') {
+      throw const BackendApiException(
+        'Public photos and videos must use the connected Blogger publishing pipeline. The Flutter client will not upload public media to a second storage provider.',
+      );
+    }
     // Backend media storage has public/private namespaces; followers-only
     // posts use private objects and rely on Backend viewer authorization.
     final mediaVisibility = visibility == 'public' ? 'public' : 'private';
