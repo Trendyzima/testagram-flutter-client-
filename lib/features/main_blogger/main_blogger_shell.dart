@@ -130,10 +130,16 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
     final postUrl = linkRows is List
         ? linkRows.whereType<Map>().where((item) => item['rel'] == 'alternate').map((item) => item['href']?.toString() ?? '').firstWhere((value) => value.isNotEmpty, orElse: () => '')
         : '';
-    final iframe = RegExp(r'<iframe\b[^>]*src=["\']([^"\']+)["\']', caseSensitive: false).firstMatch(content)?.group(1);
-    final image = RegExp(r'<img\b[^>]*src=["\']([^"\']+)["\']', caseSensitive: false).firstMatch(content)?.group(1);
-    final video = RegExp(r'<video\b[^>]*src=["\']([^"\']+)["\']', caseSensitive: false).firstMatch(content)?.group(1);
+    final iframe = RegExp(r"""<iframe\b[^>]*src=["']([^"']+)["']""", caseSensitive: false).firstMatch(content)?.group(1);
+    final image = RegExp(r"""<img\b[^>]*src=["']([^"']+)["']""", caseSensitive: false).firstMatch(content)?.group(1);
+    final video = RegExp(r"""<video\b[^>]*src=["']([^"']+)["']""", caseSensitive: false).firstMatch(content)?.group(1);
     final plain = content.replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final imageUri = image == null ? null : Uri.tryParse(image);
+    final safeImage = imageUri != null && imageUri.scheme == 'https' &&
+        (imageUri.host == 'blogger.googleusercontent.com' ||
+         imageUri.host.endsWith('.blogger.googleusercontent.com') ||
+         imageUri.host == 'bp.blogspot.com' ||
+         imageUri.host.endsWith('.bp.blogspot.com')) ? image : null;
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -157,7 +163,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
             _mediaLink(video, 'Open Blogger video'),
           ] else if (image != null && image.isNotEmpty) ...[
             const SizedBox(height: 10),
-            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(image, width: double.infinity, fit: BoxFit.cover,
+            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(safeImage, width: double.infinity, fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => const SizedBox(height: 100, child: Center(child: Icon(Icons.broken_image_outlined))))),
           ],
           if (plain.isNotEmpty) ...[
@@ -507,7 +513,7 @@ class _BloggerNativeVideoPlayerState extends State<BloggerNativeVideoPlayer> {
   void initState() {
     super.initState();
     final uri = Uri.tryParse(widget.url);
-    if (uri == null || !_allowed(uri) || uri.host != 'www.blogger.com' || uri.path != '/video.g') {
+    if (uri == null || !_allowed(uri) || uri.host != 'www.blogger.com' || uri.path != '/video.g' || (uri.queryParameters['token'] ?? '').length < 8) {
       _error = 'This is not a verified Blogger native video embed.';
       return;
     }
