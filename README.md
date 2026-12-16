@@ -24,9 +24,11 @@ The production mobile video feed is `BloggerVideoFeedScreen` and calls Main's `/
 
 ## Integration status
 
-**Implemented in the current integration branch:** the Main-backed public Blogger video feed, trusted playback URL validation, Android native player, Blogger-native token-player fallback, and a staging integration test that exercises real direct Blogger playback and seeking.
+**Implemented on the current mainline:** Main-owned Google OIDC mobile sign-in with S256 PKCE, cold/warm callback handling, opaque access tokens and rotating refresh sessions; Main-backed account/feed access; text publishing to the authenticated member's own Blogger blog; image ingestion through that member's authorized Mail2Blogger path; Blogger-native video draft/editor handoff and exact draft synchronization; and the Main public Blogger video feed with native Android playback for verified direct Blogger CDN files and Blogger's own player for opaque video.g tokens.
 
-**Still required before claiming full mobile fusion:** native Google OAuth/session bridge to Main; Flutter image/video publishing through the same Main-owned Blogger lifecycle; shared asset DTO adoption across the composer and feeds; live Blogger account acceptance; and real Android device verification. The web composer remains the supported video-upload handoff while the mobile publishing bridge is being integrated.
+**Still required before claiming full mobile acceptance:** shared typed media DTO adoption across the composer and feeds; multiple-photo batches and native in-app Blogger account connection; real-account Google OAuth and member-owned Blogger image/video publish/reconciliation tests; and physical Android verification of cold/warm callbacks, refresh rotation/replay revocation, logout, native seeking and Blogger token-player recovery. The staging video test is useful regression coverage, but it does not replace live provider/device acceptance.
+
+The current Main-backed mobile shell deliberately limits its supported product surface to feed, account and Blogger publishing. Legacy messaging/calls, wallet, discovery, federation settings and other modules must not be treated as complete until each is migrated to reviewed Main API contracts and accepted end to end.
 
 The previous HLS/video-manifest client screens remain only as legacy migration code and are no longer routed from the main mobile navigation. They must not be reintroduced as a parallel publishing or storage pipeline.
 
@@ -67,4 +69,4 @@ The Android client authenticates through Main's PKCE-bound Google OAuth bridge. 
 - `POST /api/mobile/auth/logout` revokes the device session.
 - `GET /api/mobile/auth/session` returns the Main-authoritative member identity.
 
-The OAuth bridge is implemented in the integration branch; production acceptance still requires a real Android device, Google OAuth consent, live Blogger publishing and session-revocation tests.
+The OAuth bridge is implemented on the current mainline. Production acceptance still requires a real Android device, Google OAuth consent, live member-owned Blogger publishing, refresh-token replay rejection and session-revocation tests.
