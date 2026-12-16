@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_signed_store_build:
-        description: Confirm a production-signed Android App Bundle build. This does not upload to Google Play.
+        description: Confirm a production-signed Android App Bundle build after Main mobile OAuth is deployed and real device/Blogger acceptance has passed. This does not upload to Google Play.
         required: true
         type: boolean
         default: false
@@ -39,6 +39,7 @@ jobs:
     timeout-minutes: 40
     env:
       TESTAGRAM_API_URL: https://api.flixnet.testagram.site
+      TESTAGRAM_MOBILE_API_READY: ${{ vars.TESTAGRAM_MOBILE_API_READY }}
       BUILD_NAME: ${{ inputs.build_name }}
       BUILD_NUMBER: ${{ inputs.build_number }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.TESTAGRAM_ANDROID_UPLOAD_KEYSTORE_BASE64 }}
@@ -74,7 +75,7 @@ jobs:
           set -euo pipefail
           [[ "$BUILD_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || { echo "::error::Invalid build_name."; exit 1; }
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build_number must be a positive integer."; exit 1; }
-          required=(ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID)
+          required=(ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID TESTAGRAM_MOBILE_API_READY)
           missing=()
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || missing+=("$name")
@@ -84,6 +85,7 @@ jobs:
             exit 1
           fi
           [[ "$TESTAGRAM_API_URL" == "https://api.flixnet.testagram.site" ]]
+          [[ "$TESTAGRAM_MOBILE_API_READY" == "true" ]] || { echo "::error::Set TESTAGRAM_MOBILE_API_READY=true only after Main mobile OAuth, D1 migration, real-device session and Blogger acceptance have passed."; exit 1; }
           if [[ -n "${TESTAGRAM_IDENTITY_REGISTRATION_UI_ENABLED:-}" ]]; then
             echo "::error::Retired identity-enrollment build override is forbidden."
             exit 1
@@ -229,7 +231,7 @@ jobs:
           url = urlparse(os.environ["TESTAGRAM_API_URL"])
           if url.scheme != "https" or not url.hostname:
               raise SystemExit("TESTAGRAM_STAGING_API_URL must be an HTTPS origin")
-          if url.hostname.lower() in {"api.testagram.site", "testagram.site", "www.testagram.site"}:
+          if url.hostname.lower() in {"api.testagram.site", "api.flixnet.testagram.site", "testagram.site", "www.testagram.site"}:
               raise SystemExit("Refusing to create an internal QA APK targeting the production Backend")
           if url.path not in ("", "/") or url.query or url.fragment:
               raise SystemExit("TESTAGRAM_STAGING_API_URL must be an origin")
