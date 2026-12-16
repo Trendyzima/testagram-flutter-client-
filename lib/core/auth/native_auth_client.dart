@@ -453,7 +453,8 @@ class MainMobileAuthClient implements NativeAuthSession {
   bool _closed = false;
 
   String _randomToken([int length = 32]) {
-    final bytes = List<int>.generate(length, (_) => Random.secure().nextInt(256));
+    final random = Random.secure();
+    final bytes = List<int>.generate(length, (_) => random.nextInt(256));
     return base64UrlEncode(bytes).replaceAll('=', '');
   }
 
