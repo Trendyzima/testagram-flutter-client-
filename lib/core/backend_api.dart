@@ -1740,17 +1740,14 @@ class BackendApi {
   }
 
   Future<List<Map<String, dynamic>>> getVideoFeed() async {
-    // Main owns the public video inventory. It contains verified member-owned
-    // Blogger posts; this client never requests a separate video/HLS service.
-    final response = await _retrySafeReadDuringWake(() => _client.get(
-      baseUri.resolve('/api/public/videos').replace(queryParameters: const {'maxResults': '50', 'startIndex': '1'}),
-      headers: const {'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 30)));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception('Blogger video feed unavailable (${response.statusCode}).');
-    }
-    final payload = jsonDecode(response.body);
-    if (payload is! Map<String, dynamic> || payload['feed'] is! Map) {
+    // Main owns the public video inventory; this client has no VPS wake or HLS dependency.
+    final payload = await _request(
+      'GET',
+      baseUri.resolve('/api/public/videos').replace(
+        queryParameters: const {'maxResults': '50', 'startIndex': '1'},
+      ),
+    );
+    if (payload['feed'] is! Map) {
       throw const FormatException('Main returned an invalid Blogger video feed.');
     }
     final feed = payload['feed'] as Map;
@@ -1763,8 +1760,7 @@ class BackendApi {
       final content = ((raw['content'] as Map?)?['\$t'] ?? '').toString();
       final id = ((raw['id'] as Map?)?['\$t'] ?? '').toString();
       final authorRows = raw['author'] is List ? raw['author'] as List : const [];
-      final author = authorRows.isNotEmpty && authorRows.first is Map
-          ? authorRows.first as Map : const {};
+      final author = authorRows.isNotEmpty && authorRows.first is Map ? authorRows.first as Map : const {};
       final authorName = ((author['name'] as Map?)?['\$t'] ?? 'Testagram creator').toString();
       final thumbnail = ((raw['media\$thumbnail'] as Map?)?['url'] ?? '').toString();
       final attrs = RegExp(r'''(?:src|href)\s*=\s*["']([^"']+)["']''',
@@ -1785,8 +1781,7 @@ class BackendApi {
           nativePlayerUrl ??= uri.toString();
           continue;
         }
-        final videoPath = uri.path.toLowerCase();
-        if (bloggerHost && RegExp(r'\.(mp4|m4v|webm|ogv|ogg)$').hasMatch(videoPath)) {
+        if (bloggerHost && RegExp(r'\.(mp4|m4v|webm|ogv|ogg)$').hasMatch(uri.path.toLowerCase())) {
           videoUrl ??= uri.toString();
         }
       }
@@ -1806,16 +1801,7 @@ class BackendApi {
     return items;
   }
 
-  // All read-only API surfaces share the same bounded recovery behavior.
-  // The edge has already attempted the provider wake; these retries allow a
-  // slow application/database cold start to finish without replaying writes.
-    final value = int.tryParse(response.headers['retry-after']?.trim() ?? '');
-    return value != null && value >= 0 ? value : null;
-  }
-
   Map<String, dynamic> _decodeObject(http.Response response) {
-    // HTTP 204 is a successful response with no representation. Treat it as
-    // an empty object so DELETE endpoints do not fail JSON decoding.
     if (response.statusCode == 204 ||
         (response.statusCode >= 200 && response.statusCode < 300 && response.body.trim().isEmpty)) {
       return <String, dynamic>{};
@@ -1824,36 +1810,27 @@ class BackendApi {
     try {
       decoded = jsonDecode(response.body);
     } on FormatException {
-      throw BackendApiException('The server returned an invalid response.',
-          statusCode: response.statusCode);
+      throw BackendApiException(
+        'The server returned an invalid response.',
+        statusCode: response.statusCode,
+      );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final error = decoded is Map ? decoded['error'] : null;
       final message = decoded is Map
           ? (decoded['message'] ?? (error is Map ? error['message'] : error))?.toString()
           : null;
-      final retryAfterSeconds = _retryAfterSeconds(response);
-      final isMachineRecovery = response.statusCode == 503 &&
-          response.headers['x-testagram-recovery'] == 'attempted';
-      final errorCode = error is Map
-          ? error['code']?.toString()
-          : isMachineRecovery && error is String
-              ? error
-              : null;
-      final readableMessage = isMachineRecovery
-          ? (retryAfterSeconds != null && retryAfterSeconds > 30
-              ? 'Testagram is temporarily unavailable. Please try again in $retryAfterSeconds seconds.'
-              : 'Testagram is waking up. Please try again shortly.')
-          : (message?.isNotEmpty == true ? message! : 'Request failed. Please try again.');
+      final errorCode = error is Map ? error['code']?.toString() : null;
       throw BackendApiException(
-        readableMessage,
+        message?.isNotEmpty == true ? message! : 'Request failed. Please try again.',
         statusCode: response.statusCode,
         code: errorCode,
-        retryAfter: retryAfterSeconds == null ? null : Duration(seconds: retryAfterSeconds),
       );
     }
-    if (decoded is Map<String, dynamic>) return decoded;
-    throw const BackendApiException('The server returned an unexpected response.');
+    if (decoded is! Map<String, dynamic>) {
+      throw const BackendApiException('The server returned an invalid response.');
+    }
+    return decoded;
   }
 
   void close() => _client.close();
