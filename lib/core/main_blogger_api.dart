@@ -141,18 +141,19 @@ class MainBloggerApi {
     required XFile file,
     String mediaType = 'video',
     String altText = '',
+    String? idempotencyKey,
   }) async {
     final mime = file.mimeType ?? _mimeFromName(file.name);
     final filename = file.name.trim().isEmpty
         ? 'testagram-upload.${mime.split('/').last}'
         : file.name;
-    final idempotencyKey = newIdempotencyKey();
+    final requestKey = idempotencyKey ?? newIdempotencyKey();
     final response = await _request(
       'POST',
       '/api/media/upload-session',
       body: {
         'blogId': blogId,
-        'idempotencyKey': idempotencyKey,
+        'idempotencyKey': requestKey,
         'mediaType': mediaType,
         'mimeType': mime,
         'filename': filename,
@@ -160,7 +161,7 @@ class MainBloggerApi {
         'altText': altText,
       },
     );
-    return {...response, 'idempotencyKey': idempotencyKey};
+    return {...response, 'idempotencyKey': requestKey};
   }
 
   Future<Map<String, dynamic>> syncBloggerDraft({
