@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -107,13 +107,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
   Future<void> _load() async {
     _hasLoadedOnce = true;
-    if (kIsWeb) {
-      setState(() {
-        _loading = false;
-        _error = 'Browser playback is not enabled yet. Native mobile playback is routed through the Testagram Backend; web needs a browser-compatible HLS player.';
-      });
-      return;
-    }
     try {
       final items = await widget.api.getVideoFeed();
       List<String> subscriptions = const [];
@@ -144,13 +137,26 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     await old?.dispose();
     if (!mounted) return;
 
-    final id = (_videos[index]['id'] ?? '').toString();
-    final headers = await widget.api.videoPlaybackHeaders();
-    if (!mounted) return;
-    final player = VideoPlayerController.networkUrl(
-      widget.api.videoManifestUri(id),
-      httpHeaders: headers,
-    );
+    final videoUrl = (_videos[index]['video_url'] ?? '').toString().trim();
+    final uri = Uri.tryParse(videoUrl);
+    final host = uri?.host.toLowerCase() ?? '';
+    final trustedBloggerHost = host == 'blogger.googleusercontent.com' ||
+        host.endsWith('.blogger.googleusercontent.com') ||
+        host == 'bp.blogspot.com' || host.endsWith('.bp.blogspot.com');
+    if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty ||
+        uri.hasPort || !trustedBloggerHost ||
+        !RegExp(r'\\.(mp4|m4v|webm|ogv|ogg)$', caseSensitive: false).hasMatch(uri.path)) {
+      if (mounted) setState(() {
+        _active = index;
+        _error = null;
+      });
+      return;
+    }
+    final player = VideoPlayerController.networkUrl(uri);
+    setState(() {
+      _active = index;
+      _error = null;
+    });
     _player = player;
     setState(() => _active = index);
     try {
@@ -370,6 +376,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 final player = index == _active ? _player : null;
                 final ready = player?.value.isInitialized == true;
                 final posterPath = (video['poster_url'] ?? '').toString().trim();
+                final nativePlayerUrl = (video['native_player_url'] ?? '').toString().trim();
                 final posterUri = posterPath.isEmpty
                     ? null
                     : widget.api.baseUri.resolve(posterPath);
@@ -385,6 +392,12 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     Center(child: AspectRatio(
                       aspectRatio: player!.value.aspectRatio,
                       child: VideoPlayer(player),
+                    ))
+                  else if (nativePlayerUrl.isNotEmpty)
+                    Center(child: FilledButton.icon(
+                      onPressed: () => launchUrl(Uri.parse(nativePlayerUrl), mode: LaunchMode.externalApplication),
+                      icon: const Icon(Icons.open_in_new_rounded),
+                      label: const Text('Open Blogger video player'),
                     ))
                   else if (posterUri == null)
                     const Center(child: Icon(Icons.play_circle_outline, color: Colors.white54, size: 76)),
