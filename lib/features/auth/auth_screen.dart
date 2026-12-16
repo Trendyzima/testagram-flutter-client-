@@ -713,7 +713,9 @@ class _AuthScreenState extends State<AuthScreen> {
       _Page.identity => 'Identity verification',
     };
     final subtitle = switch (_page) {
-      _Page.signIn => widget.authClient is MainMobileAuthClient\n          ? 'Continue securely with your Google account.'\n          : 'Sign in to catch up with your people.',
+      _Page.signIn => widget.authClient is MainMobileAuthClient
+          ? 'Continue securely with your Google account.'
+          : 'Sign in to catch up with your people.',
       _Page.signUp => 'Join Testagram with your email address. Verify your email to activate your account. You do not need an ID document, ID number, selfie or identity approval to create an account.',
       _Page.forgot => 'We’ll send a secure link if an account matches that email.',
       _Page.verify => 'One quick step to secure your Testagram account.',
@@ -1050,7 +1052,10 @@ class _AuthScreenState extends State<AuthScreen> {
             if (_error != null) ...[const SizedBox(height: 16), statusMessage(_error!, error: true)],
             if (_notice != null) ...[const SizedBox(height: 16), statusMessage(_notice!, error: false)],
             const SizedBox(height: 20),
-            if (_page == _Page.signIn) primaryAction(\n              widget.authClient is MainMobileAuthClient ? 'Continue with Google' : 'Sign in',\n              widget.authClient is MainMobileAuthClient ? _signInWithGoogle : _signIn,\n            ),
+            if (_page == _Page.signIn) primaryAction(
+              widget.authClient is MainMobileAuthClient ? 'Continue with Google' : 'Sign in',
+              widget.authClient is MainMobileAuthClient ? _signInWithGoogle : _signIn,
+            ),
             if (_page == _Page.signUp)
               primaryAction('Create account', _signUp),
             if (_page == _Page.forgot) primaryAction('Send reset link', _forgot),
@@ -1120,7 +1125,8 @@ class _AuthScreenState extends State<AuthScreen> {
           Text('Testagram', style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900, letterSpacing: -0.8)),
         ]),
         const SizedBox(height: 36),
-        const Text('More than a feed.\nA world of voices.', style: TextStyle(color: Colors.white, fontSize: 39, height: 1.08, fontWeight: FontWeight.w900, letterSpacing: -1.6)),
+        const Text('More than a feed.
+A world of voices.', style: TextStyle(color: Colors.white, fontSize: 39, height: 1.08, fontWeight: FontWeight.w900, letterSpacing: -1.6)),
         const SizedBox(height: 16),
         const Text('Follow what moves you. Share what matters. Find your people.', style: TextStyle(color: Color(0xFFDCEAFF), fontSize: 16, height: 1.55)),
         const SizedBox(height: 28),
@@ -1156,7 +1162,8 @@ class _AuthScreenState extends State<AuthScreen> {
           ]),
           const SizedBox(height: 28),
           const Text(
-            'More than a feed.\nA world of voices.',
+            'More than a feed.
+A world of voices.',
             style: TextStyle(color: Colors.white, fontSize: 30, height: 1.08, fontWeight: FontWeight.w900, letterSpacing: -1.1),
           ),
           const SizedBox(height: 10),
