@@ -641,8 +641,20 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         const SizedBox(height: 8),
         if ((_pendingDraft?['postId'] ?? '').toString().isEmpty)
           OutlinedButton.icon(onPressed: _busy ? null : _checkUploadStatus, icon: const Icon(Icons.refresh), label: const Text('Check Blogger draft status'))
-        else
-          OutlinedButton.icon(onPressed: _busy ? null : _syncDraft, icon: const Icon(Icons.sync), label: const Text('Synchronize Blogger media')),
+        else ...[
+          OutlinedButton.icon(
+            onPressed: _busy || _blogId == null
+                ? null
+                : () => _openBloggerDraft(_blogId!, (_pendingDraft?['postId'] ?? '').toString()),
+            icon: const Icon(Icons.open_in_new_rounded),
+            label: const Text('Open Blogger draft'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _syncDraft,
+            icon: const Icon(Icons.sync),
+            label: const Text('Synchronize Blogger media'),
+          ),
+        ],
       ] else if (_hasSelectedMedia) ...[
         const SizedBox(height: 8),
         FilledButton.tonalIcon(onPressed: _busy ? null : _prepareBloggerDraft, icon: const Icon(Icons.cloud_upload_outlined), label: const Text('Prepare Blogger media draft')),
