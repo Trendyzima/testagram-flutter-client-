@@ -11,7 +11,7 @@ class AppConfig {
   );
   static const backendApiUrl = String.fromEnvironment(
     'TESTAGRAM_API_URL',
-    defaultValue: 'https://api.testagram.site',
+    defaultValue: 'https://api.flixnet.testagram.site',
   );
   static const siteUrl = String.fromEnvironment(
     'TESTAGRAM_SITE_URL',
@@ -78,7 +78,7 @@ class AppConfig {
 
   /// Main Blogger-first Worker origin. Public video discovery and playback
   /// resolve through the authoritative Main repository, not the legacy HLS API.
-  static Uri get mainWorkerOrigin => Uri.parse(siteUrl);
+  static Uri get mainWorkerOrigin => backendOrigin;
 
   static bool _isHttpsUrl(String value) {
     final uri = Uri.tryParse(value);
