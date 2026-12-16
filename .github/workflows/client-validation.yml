@@ -59,7 +59,8 @@ jobs:
             .github/workflows/tv-health-monitor.yml \
             .github/workflows/deploy-cloudflare-pages.yml \
             .github/workflows/deploy-cloudflare-pages-production.yml \
-            .github/workflows/web-container-release.yml
+             .github/workflows/web-container-release.yml \
+            .github/workflows/validate-pages-build.yml
           python3 - <<'PY'
           from pathlib import Path
 
@@ -82,7 +83,8 @@ jobs:
           assert "'/api/public/posts'" in main_api and "sourceMediaAssetId" in main_api, "Feed and media publishing must use Main canonical contracts"
           assert "BloggerNativeVideoPlayer" in mobile_shell and "draft-sync" in main_api, "Blogger-native video and media reconciliation must be present"
 
-          for workflow, name in ((pages_production, "production Pages"), (pages_preview, "Pages preview"), (web_container, "web container")):
+          pages_validation = Path(".github/workflows/validate-pages-build.yml").read_text()
+          for workflow, name in ((pages_production, "production Pages"), (pages_preview, "Pages preview"), (web_container, "web container"), (pages_validation, "Pages validation")):
               assert "if: false" in workflow, f"Flutter {name} deployment must be disabled; Main owns production web/runtime"
 
           assert "TESTAGRAM_MOBILE_API_READY" in store_release and "api.flixnet.testagram.site" in store_release, "Android store signing must use Main API and require mobile acceptance gate"
@@ -94,7 +96,7 @@ jobs:
 
       - name: Generate Android platform scaffolding and configure OAuth callback
         run: |
-          flutter create --org com.testagram --project-name app --platforms=android,web .
+          flutter create --org com.testagram --project-name app --platforms=android .
           python3 tool/configure_native_push_platforms.py
 
       - name: Test Android app-link and signing configuration
