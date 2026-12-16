@@ -7,7 +7,8 @@ void main() {
     test('uses the canonical Testagram Backend and website origins', () {
       expect(AppConfig.backendOrigin.toString(), 'https://api.flixnet.testagram.site');
       expect(AppConfig.siteUrl, 'https://testagram.site');
-      expect(AppConfig.isConfigured, isTrue);
+      expect(AppConfig.isConfigured, isFalse);
+      expect(AppConfig.mainApiIntegrationReady, isFalse);
     });
 
     test('keeps public identity enrollment disabled by default', () {
