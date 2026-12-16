@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/main_blogger_api.dart';
+import '../video/blogger_video_feed_screen.dart';
 
 class MainBloggerShell extends StatefulWidget {
   const MainBloggerShell({
@@ -68,6 +69,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   Widget build(BuildContext context) {
     final pages = [
       _feedPage(),
+      BloggerVideoFeedScreen(mainWorkerBaseUri: widget.api.baseUri, isActive: _tab == 1),
       _composePage(),
       _accountPage(),
     ];
@@ -88,6 +90,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         onDestinationSelected: (value) => setState(() => _tab = value),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Feed'),
+          NavigationDestination(icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library), label: 'Videos'),
           NavigationDestination(icon: Icon(Icons.add_box_outlined), selectedIcon: Icon(Icons.add_box), label: 'Publish'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Account'),
         ],
