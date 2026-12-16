@@ -1,4 +1,4 @@
-name: Validate Cloudflare Pages Flutter build
+name: Retired Flutter web build validation (Main owns production web)
 
 on:
   pull_request:
@@ -17,6 +17,8 @@ permissions:
 
 jobs:
   build:
+    # Flutter is the Android client; Main owns the production website and web build.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
