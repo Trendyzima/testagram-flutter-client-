@@ -74,7 +74,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       _accountPage(),
     ];
     return Scaffold(
-      appBar: AppBar(
+      appBar: _tab == 1 ? null : AppBar(
         title: const Text('testagram'),
         actions: [
           IconButton(
@@ -90,7 +90,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         onDestinationSelected: (value) => setState(() => _tab = value),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Feed'),
-          NavigationDestination(icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library), label: 'Videos'),
+          NavigationDestination(icon: Icon(Icons.play_circle_outline_rounded), selectedIcon: Icon(Icons.play_circle_rounded), label: 'Watch'),
           NavigationDestination(icon: Icon(Icons.add_box_outlined), selectedIcon: Icon(Icons.add_box), label: 'Publish'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Account'),
         ],
@@ -337,26 +337,40 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     }
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
-      final result = type == 'image'
-          ? await widget.api.uploadImage(blogId: blogId, file: file)
-          : await widget.api.prepareBloggerEditorUpload(
-              blogId: blogId,
-              file: file,
-              mediaType: type,
-            );
+      Map<String, dynamic> result;
+      final mime = (file.mimeType ?? '').toLowerCase();
+      final size = await file.length();
+      final directImageSupported = type == 'image' &&
+          size <= 3 * 1024 * 1024 &&
+          const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime);
+      if (directImageSupported) {
+        try {
+          result = await widget.api.uploadImage(blogId: blogId, file: file);
+        } on MainBloggerApiException catch (error) {
+          if (![412, 415, 503].contains(error.statusCode)) rethrow;
+          result = await widget.api.prepareBloggerEditorUpload(
+            blogId: blogId, file: file, mediaType: type,
+          );
+        }
+      } else {
+        result = await widget.api.prepareBloggerEditorUpload(
+          blogId: blogId, file: file, mediaType: type,
+        );
+      }
       if (!mounted) return;
+      final editorUpload = result['binaryUploaded'] == false;
       setState(() {
         _pendingDraft = result;
-        _notice = (result['postId'] ?? '').toString().isNotEmpty
-          ? (type == 'image'
-              ? 'Main sent the image through your authorized Gmail-to-Blogger route. Blogger is retaining the original image. Synchronize it when the Blogger post is ready.'
-              : 'Blogger draft created. In Blogger, using the same Google account, select the same video, insert it, and save as a draft. Return here and synchronize it.')
-          : (type == 'image'
-              ? 'Main sent the image to Blogger and is reconciling the resulting post. Check its status before continuing.'
-              : 'Main is still reconciling the Blogger draft. Check its status before opening the editor.');
+        _notice = editorUpload
+          ? 'Blogger created a draft in your own blog. In Blogger, choose Insert image or Insert video, add the selected file, save the draft, then return here to synchronize and verify the Blogger-hosted media.'
+          : (result['postId'] ?? '').toString().isNotEmpty
+            ? 'Main delivered the image through your authorized Blogger email-to-post connection. Blogger is retaining the original. Synchronize it here once the draft is ready.'
+            : 'Main is reconciling the Blogger upload. Check its status before retrying so duplicate media posts are not created.';
       });
       final dashboard = Uri.tryParse((result['dashboardUrl'] ?? '').toString());
-      if ((result['postId'] ?? '').toString().isNotEmpty && type == 'video' && dashboard != null && dashboard.scheme == 'https' && dashboard.host == 'draft.blogger.com') {
+      if ((result['postId'] ?? '').toString().isNotEmpty &&
+          (type == 'video' || editorUpload) && dashboard != null &&
+          dashboard.scheme == 'https' && dashboard.host == 'draft.blogger.com') {
         await launchUrl(dashboard, mode: LaunchMode.externalApplication);
       }
     } catch (error) {
@@ -378,8 +392,11 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       if (!mounted) return;
       setState(() {
         _pendingDraft = {...?_pendingDraft, ...status, 'idempotencyKey': key};
+        final editorUpload = _pendingDraft?['binaryUploaded'] == false;
         _notice = (status['postId'] ?? '').toString().isNotEmpty
-            ? (_mediaType == 'image' ? 'Blogger has received the image. Synchronize it to verify the canonical media.' : 'Blogger draft is ready. Open Blogger, add the selected video, and save as a draft.')
+            ? (editorUpload
+                ? 'Blogger draft found. Add the selected media in Blogger’s editor, save as a draft, then synchronize it here.'
+                : 'Blogger has received the image. Synchronize it to verify the canonical media.')
             : 'Blogger is still reconciling the draft. Wait a moment and check again.';
       });
       final dashboard = Uri.tryParse((status['dashboardUrl'] ?? '').toString());
@@ -518,7 +535,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       const SizedBox(height: 8),
       const Text('Every post is stored in the Blogger blog owned by the signed-in Google account. Blogger remains the canonical post and media store.'),
       const SizedBox(height: 8),
-      const Text('Photo sending requires Gmail authorization and Blogger Save emails as draft posts to be configured in Testagram Settings. Native videos are uploaded in Blogger’s editor.'),
+      const Text('Photos and videos are published to the selected member-owned Blogger blog. Small JPEG, PNG and GIF photos can use the connected Blogger email-to-post bridge; larger or modern image formats and videos use Blogger’s native editor. Testagram verifies the saved draft before publishing it into feeds.'),
       const SizedBox(height: 18),
       if (blogs.isEmpty) ...[
         const Text('Connect a writable Blogger blog before publishing.'),
@@ -545,7 +562,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         contentPadding: EdgeInsets.zero,
         leading: Icon(_mediaType == 'video' ? Icons.movie_outlined : Icons.image_outlined),
         title: Text(_selectedMedia!.name),
-        subtitle: Text(_mediaType == 'image' ? 'Main will send the image through Blogger Mail2Blogger.' : 'Re-select this video in Blogger editor to upload canonical bytes.'),
+        subtitle: Text(_mediaType == 'image' ? 'Blogger-owned upload. Direct delivery when configured; otherwise use Blogger’s Insert image editor.' : 'Add this file in Blogger’s Insert video editor so Blogger retains the original bytes.'),
       ),
       if (_pendingDraft != null) ...[
         const SizedBox(height: 8),
@@ -555,7 +572,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           OutlinedButton.icon(onPressed: _busy ? null : _syncDraft, icon: const Icon(Icons.sync), label: Text(_mediaType == 'image' ? 'Synchronize Blogger image' : 'I saved the Blogger draft — synchronize media')),
       ] else if (_selectedMedia != null) ...[
         const SizedBox(height: 8),
-        FilledButton.tonalIcon(onPressed: _busy ? null : _prepareBloggerDraft, icon: Icon(_mediaType == 'image' ? Icons.cloud_upload_outlined : Icons.open_in_browser), label: Text(_mediaType == 'image' ? 'Send photo to Blogger' : 'Open Blogger editor for video')),
+        FilledButton.tonalIcon(onPressed: _busy ? null : _prepareBloggerDraft, icon: const Icon(Icons.cloud_upload_outlined), label: Text(_mediaType == 'image' ? 'Upload photo to Blogger' : 'Upload video to Blogger')),
       ],
       if (_verifiedMedia != null) ...[
         const SizedBox(height: 8),
