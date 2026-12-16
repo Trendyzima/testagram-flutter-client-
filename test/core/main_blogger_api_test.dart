@@ -187,7 +187,7 @@ void main() {
     final body = jsonDecode(captured.body) as Map<String, dynamic>;
     expect(body['mediaType'], 'image');
     expect(body['mimeType'], 'image/jpeg');
-    expect(body['filename'], 'photo.jpg');
+    expect(body['filename'], 'testagram-upload.jpeg');
     expect(result['binaryUploaded'], isFalse);
     api.close();
   });
