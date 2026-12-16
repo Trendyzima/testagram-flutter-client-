@@ -24,7 +24,7 @@ import '../features/polls/polls_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/threads/threads_screen.dart';
 import '../features/wallet/wallet_screen.dart';
-import '../features/video/video_feed_screen.dart';
+import '../features/video/blogger_video_feed_screen.dart';
 import '../features/video/creator_video_channel_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/messaging/direct_messages_screen.dart';
@@ -897,9 +897,8 @@ class _MainShellState extends State<MainShell> {
         KnowledgeHubScreen(api: widget.api),
         NotificationsScreen(api: widget.api),
         ProfileScreen.currentUser(api: widget.api),
-        VideoFeedScreen(
-          api: widget.api,
-          videoApiBaseUri: AppConfig.videoApiOrigin,
+        BloggerVideoFeedScreen(
+          mainWorkerBaseUri: AppConfig.mainWorkerOrigin,
           isActive: _index == 5,
         ),
         ShortsScreen(api: widget.api, isActive: _index == 6),
