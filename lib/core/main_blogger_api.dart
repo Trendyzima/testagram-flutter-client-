@@ -100,7 +100,7 @@ class MainBloggerApi {
   Future<Map<String, dynamic>> getPublicFeed({int maxResults = 40, int startIndex = 1}) =>
       _request(
         'GET',
-        '/api/public/feed',
+        '/api/public/posts',
         authenticated: false,
         query: {'maxResults': '$maxResults', 'startIndex': '$startIndex'},
       );
@@ -114,6 +114,7 @@ class MainBloggerApi {
     required String content,
     List<String> labels = const [],
     String? idempotencyKey,
+    String? sourceMediaAssetId,
   }) =>
       _request(
         'POST',
@@ -124,6 +125,8 @@ class MainBloggerApi {
           'content': content,
           'labels': labels,
           'draft': false,
+          if (sourceMediaAssetId != null && sourceMediaAssetId.isNotEmpty)
+            'sourceMediaAssetId': sourceMediaAssetId,
         },
         extraHeaders: {'Idempotency-Key': idempotencyKey ?? _idempotencyKey()},
       );
@@ -138,12 +141,13 @@ class MainBloggerApi {
     String altText = '',
   }) async {
     final mime = file.mimeType ?? _mimeFromName(file.name);
+    final idempotencyKey = _idempotencyKey();
     final response = await _request(
       'POST',
       '/api/media/upload-session',
       body: {
         'blogId': blogId,
-        'idempotencyKey': _idempotencyKey(),
+        'idempotencyKey': idempotencyKey,
         'mediaType': mediaType,
         'mimeType': mime,
         'filename': file.name,
@@ -151,7 +155,7 @@ class MainBloggerApi {
         'altText': altText,
       },
     );
-    return response;
+    return {...response, 'idempotencyKey': idempotencyKey};
   }
 
   Future<Map<String, dynamic>> syncBloggerDraft({
