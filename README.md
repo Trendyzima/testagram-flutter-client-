@@ -40,6 +40,8 @@ The Main mobile OAuth bridge is being added in Main PR [#509](https://github.com
 
 The mobile access token is held in memory; the refresh token and pending OAuth verifier/state use Android secure storage. The Main server hashes tokens at rest and rejects reused refresh tokens by revoking the device session.
 
+The current Main-backed Android shell intentionally exposes the verified core journey (feed, account, text publishing and Blogger media publishing). Legacy messaging, calls, wallet, discovery, federation settings and other native feature modules have not all been migrated to Main's public contract; they are not represented as working production features by this shell. They must be ported organ-by-organ against Main-owned endpoints before being re-enabled.
+
 ## Blogger-first publishing
 
 The Android composer uses Main's actual Blogger API contract:
