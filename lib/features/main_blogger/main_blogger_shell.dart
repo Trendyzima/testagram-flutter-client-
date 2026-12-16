@@ -502,6 +502,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   }
 
   void _removeSelectedPhoto(XFile file) {
+    unawaited(_clearDraftStorage());
     setState(() {
       _selectedImages.remove(file);
       _restoredExpectedMediaCount = 0;
@@ -513,6 +514,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   }
 
   void _removeSelectedVideo() {
+    unawaited(_clearDraftStorage());
     setState(() {
       _selectedVideo = null;
       _restoredExpectedMediaCount = 0;
@@ -718,10 +720,11 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       if (mounted) {
         setState(() {
           _error = error.toString();
-          if (error is MainBloggerApiException && const [409, 429, 502].contains(error.statusCode)) {
+          if (error is MainBloggerApiException && const [409, 429, 502, 503].contains(error.statusCode)) {
             _publishInDoubt = true;
           }
         });
+        await _persistDraftState();
       }
     } finally {
       if (mounted) setState(() => _busy = false);
