@@ -81,6 +81,25 @@ void main() {
     client.close();
   });
 
+  test('resolves Blogger token player without inventing a direct media URL', () async {
+    final client = BloggerVideoFeedClient(
+      Uri.parse('https://testagram.site'),
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'provider': 'blogger',
+        'resolved': true,
+        'playerMode': 'blogger_native',
+        'rangeVerified': false,
+        'mimeType': 'video/x-blogger-embed',
+        'videoUrl': 'https://www.blogger.com/video.g?token=opaque-token',
+      }), 200)),
+    );
+
+    final playback = await client.resolve('https://creator.blogspot.com/video-post.html');
+    expect(playback.mode, BloggerPlaybackMode.bloggerNative);
+    expect(playback.url.toString(), 'https://www.blogger.com/video.g?token=opaque-token');
+    client.close();
+  });
+
   test('accepts only Blogger native token players and rejects YouTube URLs', () async {
     expect(BloggerVideoFeedClient.isBloggerNativePlayerUrl(
       Uri.parse('https://www.blogger.com/video.g?token=opaque-token')), isTrue);
