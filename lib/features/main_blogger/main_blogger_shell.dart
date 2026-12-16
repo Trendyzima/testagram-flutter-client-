@@ -175,7 +175,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
             BloggerNativeVideoPlayer(key: ValueKey(iframe), url: iframe),
           ] else if (safeIframeUrl != null) ...[
             const SizedBox(height: 10),
-            _mediaLink(safeIframeUrl, 'Open video'),
+            _mediaLink(safeIframeUrl!, 'Open video'),
           ] else if (safeVideo != null) ...[
             const SizedBox(height: 10),
             _mediaLink(safeVideo, 'Open Blogger video'),
@@ -435,8 +435,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
       final asset = _verifiedMedia;
-      var html = '<p>${_escapeHtml(caption).replaceAll('
-', '<br>')}</p>';
+      var html = '<p>${_escapeHtml(caption).replaceAll('\n', '<br>')}</p>';
       String? sourceAssetId;
       if (asset != null) {
         final url = (asset['media_url'] ?? '').toString();
