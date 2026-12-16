@@ -247,7 +247,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   Widget _accountPage() {
     final email = (_me['email'] ?? '').toString();
     final name = (_me['displayName'] ?? _me['display_name'] ?? '').toString();
-    final avatar = (_me['customAvatarUrl'] ?? _me['avatarUrl'] ?? '').toString();
+    final customAvatar = (_me['customAvatarUrl'] ?? '').toString().trim();
+    final avatar = customAvatar.isNotEmpty
+        ? customAvatar
+        : (_me['avatarUrl'] ?? '').toString();
     return ListView(padding: const EdgeInsets.all(18), children: [
       Center(child: CircleAvatar(
         radius: 38,
