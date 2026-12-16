@@ -420,13 +420,6 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     if (mounted) setState(() {});
   }
 
-  Future<void> _fullscreen() async {
-    final player = _player;
-    if (player == null || !player.value.isInitialized) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
-      _FullscreenBloggerPlayer(controller: player)));
-  }
-
   Future<void> _copyPostLink() async {
     await Clipboard.setData(ClipboardData(text: widget.post.postKey));
     if (!mounted) return;
@@ -644,36 +637,3 @@ class _BloggerVideoRailAction extends StatelessWidget {
   );
 }
 
-class _FullscreenBloggerPlayer extends StatefulWidget {
-  const _FullscreenBloggerPlayer({required this.controller});
-  final VideoPlayerController controller;
-  @override
-  State<_FullscreenBloggerPlayer> createState() => _FullscreenBloggerPlayerState();
-}
-
-class _FullscreenBloggerPlayerState extends State<_FullscreenBloggerPlayer> {
-  @override
-  void initState() {
-    super.initState();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  }
-  @override
-  void dispose() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    super.dispose();
-  }
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    body: Stack(children: [
-      Center(child: AspectRatio(
-        aspectRatio: widget.controller.value.aspectRatio,
-        child: VideoPlayer(widget.controller))),
-      Positioned(top: 8, left: 8, child: IconButton(
-        color: Colors.white, onPressed: () => Navigator.pop(context),
-        icon: const Icon(Icons.close_fullscreen))),
-      Positioned(left: 16, right: 16, bottom: 16,
-        child: VideoProgressIndicator(widget.controller, allowScrubbing: true)),
-    ]),
-  );
-}
