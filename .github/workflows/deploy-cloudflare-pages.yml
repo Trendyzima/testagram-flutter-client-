@@ -1,4 +1,4 @@
-name: Deploy Testagram Flutter Web Preview
+name: Retired Flutter Pages deployment (Main owns production web)
 
 # This workflow deploys preview builds only. Production testagram.site and www.testagram.site remain on the existing testagram-flutter-web Pages project and are updated by deploy-cloudflare-pages-production.yml. Preview deployment never changes custom-domain bindings or federation Worker routes.
 
@@ -20,7 +20,8 @@ permissions:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && inputs.confirm_pages_preview_deploy == true
+    # Testagram production web hosting and all custom-domain bindings belong to Main.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: production
