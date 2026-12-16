@@ -626,7 +626,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       final mail2Blogger = _pendingDraft?['provider'] == 'blogger-mail2blogger' || verifiedMailImage;
       setState(() {
         _pendingDraft = {...?_pendingDraft, ...status, 'provider': mail2Blogger ? 'blogger-mail2blogger' : (_pendingDraft?['provider'] ?? 'blogger'), 'idempotencyKey': key};
-        if (verifiedMailImage) _verifiedMedia = [media!];
+        if (verifiedMailImage) _verifiedMedia = [media];
         _notice = verifiedMailImage
             ? 'Blogger verified and registered your image. It is ready to publish from this same canonical Blogger draft.'
             : mail2Blogger
