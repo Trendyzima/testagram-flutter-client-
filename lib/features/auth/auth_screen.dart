@@ -1070,7 +1070,7 @@ class _AuthScreenState extends State<AuthScreen> {
               )),
             ],
             const SizedBox(height: 12),
-            if (_page == _Page.signIn) ...[
+            if (_page == _Page.signIn && widget.authClient is! MainMobileAuthClient) ...[
               Align(alignment: Alignment.center, child: TextButton(onPressed: _busy ? null : () => _go(_Page.forgot), child: const Text('Forgot password?'))),
               ...[
                 const SizedBox(height: 8),
