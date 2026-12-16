@@ -1,6 +1,6 @@
 # Main Worker mobile integration contract
 
-Status: implementation branch; not yet production accepted.
+Status: implemented on the current Flutter mainline; production acceptance remains pending.
 
 ## Contract owner
 
