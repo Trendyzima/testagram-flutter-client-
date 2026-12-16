@@ -330,20 +330,26 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     }
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
-      final result = await widget.api.prepareBloggerEditorUpload(
-        blogId: blogId,
-        file: file,
-        mediaType: type,
-      );
+      final result = type == 'image'
+          ? await widget.api.uploadImage(blogId: blogId, file: file)
+          : await widget.api.prepareBloggerEditorUpload(
+              blogId: blogId,
+              file: file,
+              mediaType: type,
+            );
       if (!mounted) return;
       setState(() {
         _pendingDraft = result;
         _notice = (result['postId'] ?? '').toString().isNotEmpty
-          ? 'Blogger draft created. In the Blogger editor, select the same file, insert it, and save as a draft. Return here and synchronize it.'
-          : 'Main is still reconciling the Blogger draft. Check its status before opening the editor.';
+          ? (type == 'image'
+              ? 'Main sent the image through your authorized Gmail-to-Blogger route. Blogger is retaining the original image. Synchronize it when the Blogger post is ready.'
+              : 'Blogger draft created. In the Blogger editor, select the same video, insert it, and save as a draft. Return here and synchronize it.')
+          : (type == 'image'
+              ? 'Main sent the image to Blogger and is reconciling the resulting post. Check its status before continuing.'
+              : 'Main is still reconciling the Blogger draft. Check its status before opening the editor.');
       });
       final dashboard = Uri.tryParse((result['dashboardUrl'] ?? '').toString());
-      if ((result['postId'] ?? '').toString().isNotEmpty && dashboard != null && dashboard.scheme == 'https' && dashboard.host == 'draft.blogger.com') {
+      if ((result['postId'] ?? '').toString().isNotEmpty && type == 'video' && dashboard != null && dashboard.scheme == 'https' && dashboard.host == 'draft.blogger.com') {
         await launchUrl(dashboard, mode: LaunchMode.externalApplication);
       }
     } catch (error) {
@@ -530,7 +536,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         contentPadding: EdgeInsets.zero,
         leading: Icon(_mediaType == 'video' ? Icons.movie_outlined : Icons.image_outlined),
         title: Text(_selectedMedia!.name),
-        subtitle: Text('Selected locally. Re-select it in Blogger editor to upload canonical bytes.'),
+        subtitle: Text(_mediaType == 'image' ? 'Main will send the image through Blogger Mail2Blogger.' : 'Re-select this video in Blogger editor to upload canonical bytes.'),
       ),
       if (_pendingDraft != null) ...[
         const SizedBox(height: 8),
@@ -540,7 +546,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           OutlinedButton.icon(onPressed: _busy ? null : _syncDraft, icon: const Icon(Icons.sync), label: const Text('I saved the Blogger draft — synchronize media')),
       ] else if (_selectedMedia != null) ...[
         const SizedBox(height: 8),
-        FilledButton.tonalIcon(onPressed: _busy ? null : _prepareBloggerDraft, icon: const Icon(Icons.open_in_browser), label: const Text('Open Blogger editor for upload')),
+        FilledButton.tonalIcon(onPressed: _busy ? null : _prepareBloggerDraft, icon: Icon(_mediaType == 'image' ? Icons.cloud_upload_outlined : Icons.open_in_browser), label: Text(_mediaType == 'image' ? 'Send photo to Blogger' : 'Open Blogger editor for video')),
       ],
       if (_verifiedMedia != null) ...[
         const SizedBox(height: 8),
