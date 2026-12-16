@@ -1796,23 +1796,6 @@ class BackendApi {
     return items;
   }
 
-  Future<List<Map<String, dynamic>>> _requestList(Uri uri) async {
-    Future<http.Response> send({bool forceRefresh = false}) async =>
-        _client.get(uri, headers: await _headers(forceRefresh: forceRefresh))
-            .timeout(const Duration(seconds: 120));
-    var forceRefresh = false;
-    var response = await send();
-    if (response.statusCode == 401) {
-      forceRefresh = true;
-      response = await send(forceRefresh: true);
-    }
-    response = await _retrySafeReadDuringWake(
-      () => send(forceRefresh: forceRefresh),
-      initialResponse: response,
-    );
-    return _decodeList(response);
-  }
-
   // All read-only API surfaces share the same bounded recovery behavior.
   // The edge has already attempted the provider wake; these retries allow a
   // slow application/database cold start to finish without replaying writes.
