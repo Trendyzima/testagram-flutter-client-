@@ -112,7 +112,7 @@ void main() {
     expect(captured.headers['content-type'], startsWith('multipart/form-data;'));
     expect(captured.body, contains('12345678901'));
     expect(captured.body, contains('filename='));
-    expect(captured.body, contains('.jpg'));
+    expect(captured.body, contains('.jpeg'));
     expect(result['provider'], 'blogger-mail2blogger');
     expect(result['uploadStatus'], 'processing_blogger_email');
     expect(result['idempotencyKey'], isA<String>());
