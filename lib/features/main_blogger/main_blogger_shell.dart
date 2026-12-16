@@ -179,7 +179,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
           ] else if (safeVideo != null) ...[
             const SizedBox(height: 10),
             _mediaLink(safeVideo, 'Open Blogger video'),
-          ] else if (image != null && image.isNotEmpty) ...[
+          ] else if (safeImage != null) ...[
             const SizedBox(height: 10),
             ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(safeImage, width: double.infinity, fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => const SizedBox(height: 100, child: Center(child: Icon(Icons.broken_image_outlined))))),
