@@ -110,6 +110,37 @@ class MainBloggerApi {
   Future<Map<String, dynamic>> refreshConnectedBlogs() =>
       _request('POST', '/api/blogs/refresh');
 
+  /// Saves profile identity and a verified, member-owned Blogger avatar/cover.
+  /// The Worker resolves media asset IDs against the signed-in owner's Blogger library.
+  Future<Map<String, dynamic>> updateProfileLink({
+    String bloggerProfileUrl = '',
+    required String username,
+    String bio = '',
+    String website = '',
+    String location = '',
+    String? avatarMediaAssetId,
+    String? coverMediaAssetId,
+    bool clearAvatar = false,
+    bool clearCover = false,
+  }) =>
+      _request(
+        'POST',
+        '/api/profiles/link',
+        body: {
+          'bloggerProfileUrl': bloggerProfileUrl,
+          'username': username,
+          'bio': bio,
+          'website': website,
+          'location': location,
+          if (avatarMediaAssetId != null && avatarMediaAssetId.isNotEmpty)
+            'avatarMediaAssetId': avatarMediaAssetId,
+          if (coverMediaAssetId != null && coverMediaAssetId.isNotEmpty)
+            'coverMediaAssetId': coverMediaAssetId,
+          if (clearAvatar) 'clearAvatar': true,
+          if (clearCover) 'clearCover': true,
+        },
+      );
+
   Future<Map<String, dynamic>> publishBloggerPost({
     required String blogId,
     required String title,
@@ -141,23 +172,27 @@ class MainBloggerApi {
     required XFile file,
     String mediaType = 'video',
     String altText = '',
+    String? idempotencyKey,
   }) async {
     final mime = file.mimeType ?? _mimeFromName(file.name);
-    final idempotencyKey = newIdempotencyKey();
+    final filename = file.name.trim().isEmpty
+        ? 'testagram-upload.${mime.split('/').last}'
+        : file.name;
+    final requestKey = idempotencyKey ?? newIdempotencyKey();
     final response = await _request(
       'POST',
       '/api/media/upload-session',
       body: {
         'blogId': blogId,
-        'idempotencyKey': idempotencyKey,
+        'idempotencyKey': requestKey,
         'mediaType': mediaType,
         'mimeType': mime,
-        'filename': file.name,
+        'filename': filename,
         'bytes': await file.length(),
         'altText': altText,
       },
     );
-    return {...response, 'idempotencyKey': idempotencyKey};
+    return {...response, 'idempotencyKey': requestKey};
   }
 
   Future<Map<String, dynamic>> syncBloggerDraft({
@@ -178,6 +213,7 @@ class MainBloggerApi {
     required String blogId,
     required XFile file,
     String altText = '',
+    String? idempotencyKey,
   }) async {
     final size = await file.length();
     if (size <= 0 || size > 3 * 1024 * 1024) {
@@ -187,7 +223,7 @@ class MainBloggerApi {
     if (!const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime)) {
       throw const MainBloggerApiException('Direct Blogger image ingestion supports JPEG, PNG and GIF only.');
     }
-    final idempotencyKey = newIdempotencyKey();
+    final requestKey = idempotencyKey ?? newIdempotencyKey();
     final filename = file.name.trim().isEmpty ? 'testagram-upload.${mime.split('/').last}' : file.name;
     final bytes = await file.readAsBytes();
 
@@ -206,7 +242,7 @@ class MainBloggerApi {
       });
       request.fields.addAll({
         'blogId': blogId,
-        'idempotencyKey': idempotencyKey,
+        'idempotencyKey': requestKey,
         'altText': altText,
       });
       request.files.add(http.MultipartFile.fromBytes(
@@ -234,7 +270,7 @@ class MainBloggerApi {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) throw const FormatException();
-      return {...decoded, 'idempotencyKey': idempotencyKey};
+      return {...decoded, 'idempotencyKey': requestKey};
     } catch (_) {
       throw const MainBloggerApiException('Main returned an invalid Blogger image-upload response.');
     }

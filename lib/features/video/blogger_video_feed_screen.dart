@@ -10,10 +10,11 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 class BloggerVideoPost {
   const BloggerVideoPost({required this.postKey, required this.title,
-    required this.author, this.thumbnailUrl});
+    required this.author, this.description = '', this.thumbnailUrl});
   final String postKey;
   final String title;
   final String author;
+  final String description;
   final String? thumbnailUrl;
 
   static String _text(dynamic value) =>
@@ -38,6 +39,7 @@ class BloggerVideoPost {
       postKey: key,
       title: _text(row['title']).trim().isEmpty ? 'Blogger video' : _text(row['title']).trim(),
       author: author.trim().isEmpty ? 'Testagram creator' : author.trim(),
+      description: _text(row['summary']).replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim(),
       thumbnailUrl: thumb is Map ? thumb['url']?.toString() : null,
     );
   }
@@ -152,7 +154,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
     super.initState();
     _pages = PageController();
     _client = BloggerVideoFeedClient(widget.mainWorkerBaseUri);
-    _load();
+    if (widget.isActive) _load();
   }
 
   @override
@@ -175,27 +177,74 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant BloggerVideoFeedScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      if (_posts.isEmpty) {
+        _load();
+      } else if (mounted) {
+        setState(() {});
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
-    appBar: AppBar(
-      backgroundColor: Colors.black, foregroundColor: Colors.white,
-      title: const Text('Blogger videos', style: TextStyle(fontWeight: FontWeight.w800)),
-      actions: [IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _load,
-        icon: const Icon(Icons.refresh_rounded))],
-    ),
     body: _loading
       ? const Center(child: CircularProgressIndicator(color: Colors.white))
       : _error != null && _posts.isEmpty
         ? _empty(_error!, retry: true)
         : _posts.isEmpty
           ? _empty('No public Blogger videos are ready yet.')
-          : PageView.builder(
-              controller: _pages, scrollDirection: Axis.vertical,
-              itemCount: _posts.length,
-              onPageChanged: (index) => setState(() => _active = index),
-              itemBuilder: (_, index) => _BloggerVideoCard(
-                key: ValueKey(_posts[index].postKey), post: _posts[index],
-                client: _client, active: widget.isActive && index == _active)),
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                PageView.builder(
+                  controller: _pages,
+                  scrollDirection: Axis.vertical,
+                  pageSnapping: true,
+                  itemCount: _posts.length,
+                  onPageChanged: (index) => setState(() => _active = index),
+                  itemBuilder: (_, index) => _BloggerVideoCard(
+                    key: ValueKey(_posts[index].postKey),
+                    post: _posts[index],
+                    client: _client,
+                    active: widget.isActive && index == _active,
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  left: 16,
+                  right: 12,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Row(
+                      children: [
+                        const Text('VIDEOS', style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.5,
+                          shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                        )),
+                        const Spacer(),
+                        const Text('For you', style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                        )),
+                        IconButton(
+                          tooltip: 'Refresh videos',
+                          onPressed: _loading ? null : _load,
+                          color: Colors.white,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
   );
 
   Widget _empty(String message, {bool retry = false}) => Center(
@@ -309,33 +358,38 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
       } else if (kIsWeb) {
         await launchUrl(playback.url, mode: LaunchMode.externalApplication);
       } else {
-        final web = WebViewController();
-        await web.setJavaScriptMode(JavaScriptMode.unrestricted);
-        await web.setBackgroundColor(Colors.black);
-        await web.setNavigationDelegate(NavigationDelegate(
-          onNavigationRequest: (request) {
-            final uri = Uri.tryParse(request.url);
-            if (uri == null || uri.scheme != 'https') { return NavigationDecision.prevent; }
-            final host = uri.host.toLowerCase();
-            if (host.contains('youtube.com') || host.contains('youtu.be') ||
-                host.contains('ytimg.com')) { return NavigationDecision.prevent; }
-            final allowed = host == 'www.blogger.com' ||
-                host == 'blogger.googleusercontent.com' ||
-                host.endsWith('.blogger.googleusercontent.com') ||
-                host == 'bp.blogspot.com' || host.endsWith('.bp.blogspot.com') ||
-                host.endsWith('.googleusercontent.com') || host.endsWith('.gstatic.com') ||
-                host.endsWith('.googleapis.com');
-            return allowed ? NavigationDecision.navigate : NavigationDecision.prevent;
-          },
-          onPageFinished: (_) { if (mounted) setState(() => _loading = false); },
-          onWebResourceError: (error) {
-            if (error.isForMainFrame == true && mounted) {
-              setState(() { _failed = true; _error = error.description; _loading = false; });
-            }
-          },
-        ));
-        _web = web;
-        await web.loadRequest(playback.url);
+        final existingWeb = _web;
+        if (existingWeb != null) {
+          await existingWeb.loadRequest(playback.url);
+        } else {
+          final web = WebViewController();
+          await web.setJavaScriptMode(JavaScriptMode.unrestricted);
+          await web.setBackgroundColor(Colors.black);
+          await web.setNavigationDelegate(NavigationDelegate(
+            onNavigationRequest: (request) {
+              final uri = Uri.tryParse(request.url);
+              if (uri == null || uri.scheme != 'https') { return NavigationDecision.prevent; }
+              final host = uri.host.toLowerCase();
+              if (host.contains('youtube.com') || host.contains('youtu.be') ||
+                  host.contains('ytimg.com')) { return NavigationDecision.prevent; }
+              final allowed = host == 'www.blogger.com' ||
+                  host == 'blogger.googleusercontent.com' ||
+                  host.endsWith('.blogger.googleusercontent.com') ||
+                  host == 'bp.blogspot.com' || host.endsWith('.bp.blogspot.com') ||
+                  host.endsWith('.googleusercontent.com') || host.endsWith('.gstatic.com') ||
+                  host.endsWith('.googleapis.com');
+              return allowed ? NavigationDecision.navigate : NavigationDecision.prevent;
+            },
+            onPageFinished: (_) { if (mounted) setState(() => _loading = false); },
+            onWebResourceError: (error) {
+              if (error.isForMainFrame == true && mounted) {
+                setState(() { _failed = true; _error = error.description; _loading = false; });
+              }
+            },
+          ));
+          _web = web;
+          await web.loadRequest(playback.url);
+        }
       }
       if (mounted) setState(() => _loading = false);
     } catch (error) {
@@ -366,110 +420,220 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     if (mounted) setState(() {});
   }
 
-  Future<void> _fullscreen() async {
-    final player = _player;
-    if (player == null || !player.value.isInitialized) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
-      _FullscreenBloggerPlayer(controller: player)));
+  Future<void> _copyPostLink() async {
+    await Clipboard.setData(ClipboardData(text: widget.post.postKey));
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('Blogger video link copied')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final player = _player;
     final ready = player?.value.isInitialized == true;
-    return Stack(fit: StackFit.expand, children: [
-      const ColoredBox(color: Color(0xFF08090D)),
-      if (_playback?.mode == BloggerPlaybackMode.bloggerNative &&
-          _web != null && widget.active && !kIsWeb)
-        WebViewWidget(controller: _web!),
-      if (ready) Center(child: AspectRatio(
-        aspectRatio: player!.value.aspectRatio, child: VideoPlayer(player))),
-      if (!ready && _playback == null && widget.post.thumbnailUrl != null)
-        Image.network(widget.post.thumbnailUrl!, fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-      if (_loading) const Center(child: CircularProgressIndicator(color: Colors.white)),
-      if (_failed) Center(child: Padding(padding: const EdgeInsets.all(24),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.error_outline, color: Colors.white70, size: 42),
-          Text(_error ?? 'Blogger video unavailable', textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white)),
-          const SizedBox(height: 12),
-          FilledButton.icon(onPressed: _start, icon: const Icon(Icons.refresh),
-            label: const Text('Retry')),
-          TextButton(onPressed: _openPost, child: const Text('Open Blogger post')),
-        ]))),
-      if (ready) Positioned.fill(child: GestureDetector(
-        behavior: HitTestBehavior.translucent, onTap: _togglePlay,
-        child: Center(child: AnimatedOpacity(
-          opacity: player!.value.isPlaying ? 0 : 1,
-          duration: const Duration(milliseconds: 150),
-          child: const CircleAvatar(radius: 30, backgroundColor: Color(0x99000000),
-            child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 42)),
-        )),
-      )),
-      if (ready) Positioned(left: 8, right: 8, bottom: 92, child: Row(children: [
-        IconButton(onPressed: _toggleMute, color: Colors.white,
-          tooltip: _muted ? 'Unmute' : 'Mute',
-          icon: Icon(_muted ? Icons.volume_off : Icons.volume_up)),
-        Expanded(child: VideoProgressIndicator(player!, allowScrubbing: true,
-          colors: const VideoProgressColors(playedColor: Colors.white,
-            bufferedColor: Colors.white54, backgroundColor: Colors.white24))),
-        IconButton(onPressed: _fullscreen, color: Colors.white,
-          tooltip: 'Fullscreen', icon: const Icon(Icons.fullscreen)),
-      ])),
-      Positioned(left: 18, right: 18, bottom: 20, child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.post.author, style: const TextStyle(
-            color: Colors.white, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 4),
-          Text(widget.post.title, maxLines: 3, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white, fontSize: 16)),
-          Row(children: [
-            const Icon(Icons.cloud_done_outlined, color: Colors.white70, size: 15),
-            const SizedBox(width: 5),
-            const Text('Stored in Blogger', style: TextStyle(color: Colors.white70, fontSize: 12)),
-            const Spacer(),
-            TextButton.icon(onPressed: _openPost,
-              style: TextButton.styleFrom(foregroundColor: Colors.white),
-              icon: const Icon(Icons.open_in_new, size: 16),
-              label: const Text('Blogger post')),
-          ]),
-        ],
-      )),
-    ]);
+    final description = widget.post.description.trim();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: Color(0xFF08090D)),
+        if (_playback?.mode == BloggerPlaybackMode.bloggerNative &&
+            _web != null && widget.active && !kIsWeb)
+          WebViewWidget(controller: _web!),
+        if (ready)
+          Positioned.fill(
+            child: FittedBox(
+              fit: BoxFit.cover,
+              clipBehavior: Clip.hardEdge,
+              child: SizedBox(
+                width: player!.value.size.width,
+                height: player.value.size.height,
+                child: VideoPlayer(player),
+              ),
+            ),
+          ),
+        if (!ready && _playback == null && widget.post.thumbnailUrl != null)
+          Positioned.fill(
+            child: Image.network(
+              widget.post.thumbnailUrl!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+        if (_loading)
+          const Center(child: CircularProgressIndicator(color: Colors.white)),
+        if (_failed)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.error_outline, color: Colors.white70, size: 42),
+                  Text(_error ?? 'Blogger video unavailable',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white)),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _start,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
+                  ),
+                  TextButton(
+                    onPressed: _openPost,
+                    child: const Text('Open Blogger post'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (ready)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _togglePlay,
+              child: Center(
+                child: AnimatedOpacity(
+                  opacity: player!.value.isPlaying ? 0 : 1,
+                  duration: const Duration(milliseconds: 150),
+                  child: const CircleAvatar(
+                    radius: 32,
+                    backgroundColor: Color(0x99000000),
+                    child: Icon(Icons.play_arrow_rounded,
+                      color: Colors.white, size: 46),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        const Positioned(
+          top: 0, left: 0, right: 0, height: 150,
+          child: IgnorePointer(child: DecoratedBox(
+            decoration: BoxDecoration(gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x99000000), Colors.transparent],
+            )),
+          )),
+        ),
+        const Positioned(
+          bottom: 0, left: 0, right: 0, height: 230,
+          child: IgnorePointer(child: DecoratedBox(
+            decoration: BoxDecoration(gradient: LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [Color(0xCC000000), Colors.transparent],
+            )),
+          )),
+        ),
+        Positioned(
+          right: 12, bottom: 112,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 23,
+                backgroundColor: Colors.white,
+                child: Text(
+                  widget.post.author.trim().isEmpty
+                      ? 'T' : widget.post.author.trim().substring(0, 1).toUpperCase(),
+                  style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900),
+                ),
+              ),
+              const SizedBox(height: 18),
+              _BloggerVideoRailAction(icon: Icons.share_rounded,
+                label: 'Share', onTap: _copyPostLink),
+              if (_player != null) ...[
+                const SizedBox(height: 18),
+                _BloggerVideoRailAction(
+                  icon: _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                  label: _muted ? 'Muted' : 'Sound',
+                  onTap: _toggleMute,
+                ),
+              ],
+              const SizedBox(height: 18),
+              _BloggerVideoRailAction(icon: Icons.open_in_new_rounded,
+                label: 'Blogger', onTap: _openPost),
+            ],
+          ),
+        ),
+        Positioned(
+          left: 18, right: 86, bottom: 38,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(children: [
+                const Icon(Icons.person_rounded, color: Colors.white70, size: 17),
+                const SizedBox(width: 6),
+                Expanded(child: Text(widget.post.author,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white,
+                    fontWeight: FontWeight.w900, fontSize: 15,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 8)]))),
+              ]),
+              const SizedBox(height: 7),
+              Text(widget.post.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  shadows: [Shadow(color: Colors.black87, blurRadius: 8)])),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(description, maxLines: 3, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 13,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 8)])),
+              ],
+              const SizedBox(height: 7),
+              const Row(children: [
+                Icon(Icons.cloud_done_outlined, color: Colors.white70, size: 14),
+                SizedBox(width: 5),
+                Text('Original media on Blogger',
+                  style: TextStyle(color: Colors.white70, fontSize: 11)),
+              ]),
+            ],
+          ),
+        ),
+        if (ready)
+          Positioned(left: 0, right: 0, bottom: 0,
+            child: VideoProgressIndicator(
+              player!, allowScrubbing: true,
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              colors: const VideoProgressColors(
+                playedColor: Colors.white,
+                bufferedColor: Colors.white54,
+                backgroundColor: Colors.white24,
+              ),
+            )),
+      ],
+    );
   }
 }
 
-class _FullscreenBloggerPlayer extends StatefulWidget {
-  const _FullscreenBloggerPlayer({required this.controller});
-  final VideoPlayerController controller;
-  @override
-  State<_FullscreenBloggerPlayer> createState() => _FullscreenBloggerPlayerState();
-}
+class _BloggerVideoRailAction extends StatelessWidget {
+  const _BloggerVideoRailAction({
+    required this.icon, required this.label, required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
 
-class _FullscreenBloggerPlayerState extends State<_FullscreenBloggerPlayer> {
   @override
-  void initState() {
-    super.initState();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  }
-  @override
-  void dispose() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    super.dispose();
-  }
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    body: Stack(children: [
-      Center(child: AspectRatio(
-        aspectRatio: widget.controller.value.aspectRatio,
-        child: VideoPlayer(widget.controller))),
-      Positioned(top: 8, left: 8, child: IconButton(
-        color: Colors.white, onPressed: () => Navigator.pop(context),
-        icon: const Icon(Icons.close_fullscreen))),
-      Positioned(left: 16, right: 16, bottom: 16,
-        child: VideoProgressIndicator(widget.controller, allowScrubbing: true)),
-    ]),
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Material(
+        color: const Color(0x55000000),
+        shape: const CircleBorder(),
+        child: IconButton(
+          onPressed: onTap, color: Colors.white, iconSize: 25,
+          tooltip: label, icon: Icon(icon),
+        ),
+      ),
+      const SizedBox(height: 3),
+      Text(label, style: const TextStyle(color: Colors.white,
+        fontSize: 10, fontWeight: FontWeight.w700,
+        shadows: [Shadow(color: Colors.black87, blurRadius: 6)])),
+    ],
   );
 }
+

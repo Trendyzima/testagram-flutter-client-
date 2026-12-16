@@ -52,6 +52,39 @@ void main() {
     api.close();
   });
 
+  test('saves a profile avatar by verified Blogger media asset ID', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'profileUrl': 'https://testagram.site/@creator',
+          'customAvatarUrl': 'https://blogger.googleusercontent.com/avatar.jpg',
+          'avatarUrl': 'https://blogger.googleusercontent.com/avatar.jpg',
+        }), 200);
+      }),
+    );
+
+    final result = await api.updateProfileLink(
+      username: 'creator_123',
+      bio: 'Hello',
+      website: 'https://example.com',
+      location: 'Nairobi, Kenya',
+      avatarMediaAssetId: 'med_verified_avatar_123',
+    );
+
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/profiles/link');
+    final body = jsonDecode(captured.body) as Map<String, dynamic>;
+    expect(body['username'], 'creator_123');
+    expect(body['avatarMediaAssetId'], 'med_verified_avatar_123');
+    expect(body.containsKey('avatarUrl'), isFalse);
+    expect(result['customAvatarUrl'], 'https://blogger.googleusercontent.com/avatar.jpg');
+    api.close();
+  });
+
   test('publishes through Main Blogger endpoint with canonical media source reference', () async {
     late http.Request captured;
     final api = MainBloggerApi(
@@ -104,6 +137,7 @@ void main() {
       blogId: '12345678901',
       file: XFile.fromData(Uint8List.fromList([1, 2, 3, 4]), name: 'photo.jpg', mimeType: 'image/jpeg'),
       altText: 'Test photo',
+      idempotencyKey: 'mobile-stable-image-key-123456',
     );
 
     expect(captured.method, 'POST');
@@ -113,9 +147,91 @@ void main() {
     expect(captured.body, contains('12345678901'));
     expect(captured.body, contains('filename='));
     expect(captured.body, contains('.jpeg'));
+    expect(captured.body, contains('mobile-stable-image-key-123456'));
+    expect(result['idempotencyKey'], 'mobile-stable-image-key-123456');
     expect(result['provider'], 'blogger-mail2blogger');
     expect(result['uploadStatus'], 'processing_blogger_email');
+    expect(result.containsKey('media'), isFalse,
+        reason: 'Gmail acceptance must not be treated as verified Blogger storage.');
+    expect(result['uploadStatus'], 'processing_blogger_email');
     expect(result['idempotencyKey'], isA<String>());
+    api.close();
+  });
+
+  test('creates a member-owned Blogger editor upload session for video bytes', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'uploadId': 'mup_1234567890123456',
+          'uploadStatus': 'awaiting_blogger_editor_upload',
+          'postId': '98765432101',
+          'binaryUploaded': false,
+          'provider': 'blogger',
+          'dashboardUrl': 'https://draft.blogger.com/blog/posts/12345678901',
+        }), 202);
+      }),
+    );
+
+    final result = await api.prepareBloggerEditorUpload(
+      blogId: '12345678901',
+      file: XFile.fromData(Uint8List.fromList([1, 2, 3, 4]),
+        name: 'clip.mp4', mimeType: 'video/mp4'),
+      mediaType: 'video',
+    );
+
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/media/upload-session');
+    final body = jsonDecode(captured.body) as Map<String, dynamic>;
+    expect(body['blogId'], '12345678901');
+    expect(body['mediaType'], 'video');
+    expect(body['mimeType'], 'video/mp4');
+    expect(body['filename'], 'testagram-upload.mp4');
+    expect(body['bytes'], 4);
+    expect(result['binaryUploaded'], isFalse);
+    expect(result['provider'], 'blogger');
+    expect(result['idempotencyKey'], isA<String>());
+    api.close();
+  });
+
+  test('creates a Blogger editor upload session for photo bytes', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'uploadId': 'mup_1234567890123457',
+          'uploadStatus': 'awaiting_blogger_editor_upload',
+          'postId': '98765432102',
+          'binaryUploaded': false,
+          'provider': 'blogger',
+          'dashboardUrl': 'https://draft.blogger.com/blog/posts/12345678902',
+        }), 202);
+      }),
+    );
+
+    final result = await api.prepareBloggerEditorUpload(
+      blogId: '12345678901',
+      file: XFile.fromData(Uint8List.fromList([1, 2, 3]),
+        name: 'photo.jpg', mimeType: 'image/jpeg'),
+      mediaType: 'image',
+      idempotencyKey: 'testagram-profile-media-session-123456',
+    );
+
+    expect(captured.url.path, '/api/media/upload-session');
+    expect((jsonDecode(captured.body) as Map<String, dynamic>)['idempotencyKey'],
+        'testagram-profile-media-session-123456');
+    expect(result['idempotencyKey'], 'testagram-profile-media-session-123456');
+    final body = jsonDecode(captured.body) as Map<String, dynamic>;
+    expect(body['mediaType'], 'image');
+    expect(body['mimeType'], 'image/jpeg');
+    expect(body['filename'], 'testagram-upload.jpeg');
+    expect(result['binaryUploaded'], isFalse);
     api.close();
   });
 
