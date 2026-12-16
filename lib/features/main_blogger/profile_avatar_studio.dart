@@ -384,14 +384,19 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
                 decoration: const InputDecoration(labelText: 'Blogger destination'),
                 items: widget.blogs.map((blog) => DropdownMenuItem<String>(
                   value: blog['blog_id']?.toString(),
-                  child: Text((blog['name'] ?? 'Blogger blog').toString(), overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    (blog['name'] ?? 'Blogger blog').toString(),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 )).toList(),
                 onChanged: _busy || _draft != null
                     ? null
-                    : (value) => setState(() {
-                        _blogId = value;
-                        _verifiedAsset = null;
-                        _sessionKey = null;
+                    : (value) {
+                        unawaited(_clearDraftStorage());
+                        setState(() {
+                          _blogId = value;
+                          _verifiedAsset = null;
+                          _sessionKey = null;
                         });
                       },
               )
