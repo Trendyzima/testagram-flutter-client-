@@ -316,7 +316,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
             if (uri == null || uri.scheme != 'https') { return NavigationDecision.prevent; }
             final host = uri.host.toLowerCase();
             if (host.contains('youtube.com') || host.contains('youtu.be') ||
-                host.contains('ytimg.com')) return NavigationDecision.prevent;
+                host.contains('ytimg.com')) { return NavigationDecision.prevent; }
             final allowed = host == 'www.blogger.com' ||
                 host == 'blogger.googleusercontent.com' ||
                 host.endsWith('.blogger.googleusercontent.com') ||
