@@ -445,8 +445,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
       final asset = _verifiedMedia;
-      var html = '<p>${_escapeHtml(caption).replaceAll('
-', '<br>')}</p>';
+      var html = "<p>${_escapeHtml(caption).replaceAll('\n', '<br>')}</p>";
       String? sourceAssetId;
       if (asset != null) {
         final url = (asset['media_url'] ?? '').toString();
