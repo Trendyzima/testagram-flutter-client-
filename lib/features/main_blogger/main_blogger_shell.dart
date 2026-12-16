@@ -319,7 +319,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       if(file==null||!mounted)return;
       setState(()=>_selectedVideo=file);
     }else{
-      final files=await picker.pickMultiImage(source:ImageSource.gallery);
+      final files=await picker.pickMultiImage();
       if(files.isEmpty||!mounted)return;
       final combined=<XFile>[..._selectedImages];
       for(final file in files){if(!combined.any((item)=>item.path==file.path&&item.name==file.name))combined.add(file);}
@@ -428,10 +428,10 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       final all = [...images, ...videos];
       if (all.isEmpty) throw const MainBloggerApiException('Blogger has not returned a verified photo or video yet. Check that you saved the media in the correct draft.');
       if (!mounted) return;
+      final verified=all.map((item)=>Map<String,dynamic>.from(item)).toList();
+      final expectedCount=_selectedImages.length+(_selectedVideo==null?0:1);
+      if(verified.length<expectedCount)throw MainBloggerApiException('Blogger verified ${verified.length} of ${expectedCount} selected media items. Add every selected photo/video to this same draft, save it, then synchronize again.');
       setState(() {
-        final verified=all.map((item)=>Map<String,dynamic>.from(item)).toList();
-        final expectedCount=_selectedImages.length+(_selectedVideo==null?0:1);
-        if(verified.length<expectedCount)throw MainBloggerApiException('Blogger verified ${verified.length} of ${expectedCount} selected media items. Add every selected photo/video to this same draft, save it, then synchronize again.');
         _verifiedMedia=verified;
         _notice='Blogger verified ${verified.length} media item(s). Your photo carousel and video are ready to publish.';
       });
