@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -214,6 +218,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   );
 
   Widget _composePage() => _MainBloggerComposer(
+    ownerId: (_me['id'] ?? 'unknown').toString(),
     blogs: _blogs,
     onRefreshBlogs: _refreshBlogs,
     onPublished: _load,
@@ -289,11 +294,13 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
 
 class _MainBloggerComposer extends StatefulWidget {
   const _MainBloggerComposer({
+    required this.ownerId,
     required this.blogs,
     required this.api,
     required this.onRefreshBlogs,
     required this.onPublished,
   });
+  final String ownerId;
   final List<Map<String, dynamic>> blogs;
   final MainBloggerApi api;
   final Future<void> Function() onRefreshBlogs;
@@ -304,6 +311,7 @@ class _MainBloggerComposer extends StatefulWidget {
 }
 
 class _MainBloggerComposerState extends State<_MainBloggerComposer> {
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
   final _title = TextEditingController();
   final _caption = TextEditingController();
   String? _blogId;
@@ -317,17 +325,26 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   String? _draftSessionIdempotencyKey;
   String? _error;
   String? _notice;
+  int _restoredExpectedMediaCount = 0;
+  bool _restoreAttempted = false;
 
-  bool get _hasSelectedMedia => _selectedImages.isNotEmpty || _selectedVideo != null;
+  String get _storageKey => 'testagram_blogger_composer_${widget.ownerId}';
+  bool get _hasSelectedMedia =>
+      _selectedImages.isNotEmpty || _selectedVideo != null || _restoredExpectedMediaCount > 0;
   XFile? get _draftSeedFile => _selectedImages.isNotEmpty ? _selectedImages.first : _selectedVideo;
   String get _draftMediaType => _selectedImages.isNotEmpty ? 'image' : 'video';
-  int get _expectedMediaCount => _selectedImages.length + (_selectedVideo == null ? 0 : 1);
+  int get _expectedMediaCount => _restoredExpectedMediaCount > 0
+      ? _restoredExpectedMediaCount
+      : _selectedImages.length + (_selectedVideo == null ? 0 : 1);
 
   @override
   void didUpdateWidget(covariant _MainBloggerComposer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_blogId == null && widget.blogs.isNotEmpty) {
       _blogId = widget.blogs.first['blog_id']?.toString();
+    }
+    if (oldWidget.blogs.isEmpty && widget.blogs.isNotEmpty && !_restoreAttempted) {
+      unawaited(_restorePendingDraft());
     }
   }
 
@@ -336,6 +353,78 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     super.initState();
     if (widget.blogs.isNotEmpty) {
       _blogId = widget.blogs.first['blog_id']?.toString();
+    }
+    unawaited(_restorePendingDraft());
+  }
+
+  Future<void> _persistDraftState() async {
+    if (!_hasSelectedMedia && _pendingDraft == null) return;
+    try {
+      await _storage.write(
+        key: _storageKey,
+        value: jsonEncode({
+          'blogId': _blogId,
+          'postId': (_pendingDraft?['postId'] ?? '').toString(),
+          'uploadId': (_pendingDraft?['uploadId'] ?? '').toString(),
+          'sessionKey': _draftSessionIdempotencyKey,
+          'publishKey': _publishIdempotencyKey,
+          'expectedMediaCount': _expectedMediaCount,
+          'title': _title.text,
+          'caption': _caption.text,
+          'publishInDoubt': _publishInDoubt,
+        }),
+      );
+    } catch (_) {
+      // Publishing remains available if secure storage is temporarily unavailable.
+    }
+  }
+
+  Future<void> _clearDraftStorage() async {
+    try {
+      await _storage.delete(key: _storageKey);
+    } catch (_) {
+      // A stale recovery record cannot change Blogger ownership or publish state.
+    }
+  }
+
+  Future<void> _restorePendingDraft() async {
+    if (_restoreAttempted || widget.blogs.isEmpty) return;
+    _restoreAttempted = true;
+    try {
+      final raw = await _storage.read(key: _storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final blogId = (decoded['blogId'] ?? '').toString();
+      final sessionKey = (decoded['sessionKey'] ?? '').toString();
+      final expectedCount = decoded['expectedMediaCount'] is num
+          ? (decoded['expectedMediaCount'] as num).toInt()
+          : int.tryParse((decoded['expectedMediaCount'] ?? '').toString()) ?? 0;
+      if (blogId.isEmpty || expectedCount < 1 ||
+          !widget.blogs.any((blog) => blog['blog_id']?.toString() == blogId)) {
+        return;
+      }
+      if (!mounted) return;
+      _title.text = (decoded['title'] ?? '').toString();
+      _caption.text = (decoded['caption'] ?? '').toString();
+      setState(() {
+        _blogId = blogId;
+        _restoredExpectedMediaCount = expectedCount;
+        _draftSessionIdempotencyKey = sessionKey.isEmpty ? null : sessionKey;
+        _publishIdempotencyKey = (decoded['publishKey'] ?? '').toString().isEmpty
+            ? null
+            : (decoded['publishKey'] ?? '').toString();
+        _publishInDoubt = decoded['publishInDoubt'] == true;
+        _pendingDraft = {
+          'postId': (decoded['postId'] ?? '').toString(),
+          'uploadId': (decoded['uploadId'] ?? '').toString(),
+          'idempotencyKey': sessionKey,
+          'binaryUploaded': false,
+        };
+        _notice = 'Recovered your pending Blogger draft and selected media count. Reopen the exact draft, then synchronize to verify it again before publishing.';
+      });
+    } catch (_) {
+      // The user can still continue with a fresh draft if local recovery fails.
     }
   }
 
@@ -370,8 +459,10 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     if (video) {
       final file = await picker.pickVideo(source: ImageSource.gallery);
       if (file == null || !mounted) return;
+      unawaited(_clearDraftStorage());
       setState(() {
         _selectedVideo = file;
+        _restoredExpectedMediaCount = 0;
         _pendingDraft = null;
         _verifiedMedia = null;
         _publishIdempotencyKey = null;
@@ -394,10 +485,12 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       setState(() => _error = 'A Testagram post can contain up to 10 photos and one video.');
       return;
     }
+    unawaited(_clearDraftStorage());
     setState(() {
       _selectedImages
         ..clear()
         ..addAll(combined);
+      _restoredExpectedMediaCount = 0;
       _pendingDraft = null;
       _verifiedMedia = null;
       _publishIdempotencyKey = null;
@@ -411,6 +504,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   void _removeSelectedPhoto(XFile file) {
     setState(() {
       _selectedImages.remove(file);
+      _restoredExpectedMediaCount = 0;
       _pendingDraft = null;
       _verifiedMedia = null;
       _publishIdempotencyKey = null;
@@ -421,6 +515,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   void _removeSelectedVideo() {
     setState(() {
       _selectedVideo = null;
+      _restoredExpectedMediaCount = 0;
       _pendingDraft = null;
       _verifiedMedia = null;
       _publishIdempotencyKey = null;
@@ -438,11 +533,13 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     }
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
+      _draftSessionIdempotencyKey ??= widget.api.newIdempotencyKey();
+      await _persistDraftState();
       final result = await widget.api.prepareBloggerEditorUpload(
         blogId: blogId,
         file: file,
         mediaType: type,
-        idempotencyKey: _draftSessionIdempotencyKey ??= widget.api.newIdempotencyKey(),
+        idempotencyKey: _draftSessionIdempotencyKey,
       );
       if (!mounted) return;
       final editorUpload = result['binaryUploaded'] == false;
@@ -452,6 +549,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
             ? 'Blogger created a draft in your own blog. In Blogger, choose Insert image or Insert video, add every selected file, save the draft, then return here to synchronize and verify the Blogger-hosted media.'
             : 'Main is reconciling the Blogger upload. Check its status before retrying so duplicate media posts are not created.';
       });
+      await _persistDraftState();
       final postId = (result['postId'] ?? '').toString();
       if (postId.isNotEmpty && editorUpload) {
         await _openBloggerDraft(blogId, postId);
@@ -479,6 +577,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
             ? 'Blogger draft found. Add every selected photo/video in Blogger, save as a draft, then synchronize it here.'
             : 'Blogger is still reconciling the draft. Wait a moment and check again.';
       });
+      await _persistDraftState();
       final postId = (status['postId'] ?? '').toString();
       if (postId.isNotEmpty && _blogId != null) {
         await _openBloggerDraft(_blogId!, postId);
@@ -527,6 +626,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         _verifiedMedia = verified;
         _notice = 'Blogger verified ${verified.length} media item(s). Your photo carousel and video are ready to publish.';
       });
+      await _persistDraftState();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -579,6 +679,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         }
       }
       _publishIdempotencyKey ??= widget.api.newIdempotencyKey();
+      await _persistDraftState();
       final result = await widget.api.publishBloggerPost(
         blogId: blogId,
         title: title,
@@ -602,13 +703,17 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           _verifiedMedia = null;
           _selectedImages.clear();
           _selectedVideo = null;
+          _restoredExpectedMediaCount = 0;
           _draftSessionIdempotencyKey = null;
           _publishIdempotencyKey = null;
           _title.clear();
           _caption.clear();
         }
       });
-      if (succeeded) await widget.onPublished();
+      if (succeeded) {
+        await _clearDraftStorage();
+        await widget.onPublished();
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -648,16 +753,18 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
             : (value) => setState(() {
                 _blogId = value;
                 _verifiedMedia = null;
+                _restoredExpectedMediaCount = 0;
                 _selectedImages.clear();
                 _selectedVideo = null;
                 _draftSessionIdempotencyKey = null;
                 _publishIdempotencyKey = null;
+                unawaited(_clearDraftStorage());
               }),
       ),
       const SizedBox(height: 14),
-      TextField(controller: _title, enabled: !_busy && !_publishInDoubt, decoration: const InputDecoration(labelText: 'Post title', border: OutlineInputBorder())),
+      TextField(controller: _title, enabled: !_busy && !_publishInDoubt, onChanged: (_) => unawaited(_persistDraftState()), decoration: const InputDecoration(labelText: 'Post title', border: OutlineInputBorder())),
       const SizedBox(height: 12),
-      TextField(controller: _caption, enabled: !_busy && !_publishInDoubt, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Caption / text', border: OutlineInputBorder())),
+      TextField(controller: _caption, enabled: !_busy && !_publishInDoubt, onChanged: (_) => unawaited(_persistDraftState()), minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Caption / text', border: OutlineInputBorder())),
       const SizedBox(height: 12),
       Wrap(
         spacing: 8,
@@ -675,7 +782,9 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           ),
         ],
       ),
-      if (_hasSelectedMedia) ...[
+      if (_restoredExpectedMediaCount > 0 && _selectedImages.isEmpty && _selectedVideo == null)
+        Text('Recovered draft: ' + _restoredExpectedMediaCount.toString() + ' selected media item(s). Synchronize the saved Blogger draft to continue.'),
+      if (_hasSelectedMedia && _restoredExpectedMediaCount == 0) ...[
         Text(
           '${_selectedImages.length} photos · ${_selectedVideo == null ? '0' : '1'} video selected',
           style: Theme.of(context).textTheme.labelLarge,
