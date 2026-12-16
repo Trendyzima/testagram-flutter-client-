@@ -280,10 +280,13 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   final _title = TextEditingController();
   final _caption = TextEditingController();
   String? _blogId;
-  XFile? _selectedMedia;
-  String? _mediaType;
+  final List<XFile> _selectedImages = <XFile>[];
+  XFile? _selectedVideo;
   Map<String, dynamic>? _pendingDraft;
-  Map<String, dynamic>? _verifiedMedia;
+  List<Map<String, dynamic>>? _verifiedMedia;
+  bool get _hasSelectedMedia => _selectedImages.isNotEmpty || _selectedVideo != null;
+  XFile? get _draftSeedFile => _selectedImages.isNotEmpty ? _selectedImages.first : _selectedVideo;
+  String get _draftMediaType => _selectedImages.isNotEmpty ? 'image' : 'video';
   bool _busy = false;
   bool _publishInDoubt = false;
   String? _publishIdempotencyKey;
@@ -310,29 +313,33 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   }
 
   Future<void> _pickMedia(bool video) async {
-    final picker = ImagePicker();
-    final file = video
-        ? await picker.pickVideo(source: ImageSource.gallery)
-        : await picker.pickImage(source: ImageSource.gallery);
-    if (file == null || !mounted) return;
-    setState(() {
-      _selectedMedia = file;
-      _mediaType = video ? 'video' : 'image';
-      _pendingDraft = null;
-      _verifiedMedia = null;
-      _publishIdempotencyKey = null;
-      _publishInDoubt = false;
-      _error = null;
-      _notice = '${file.name} selected. Blogger will handle the actual media upload and retain the canonical bytes.';
+    final picker=ImagePicker();
+    if(video){
+      final file=await picker.pickVideo(source:ImageSource.gallery);
+      if(file==null||!mounted)return;
+      setState(()=>_selectedVideo=file);
+    }else{
+      final files=await picker.pickMultiImage(source:ImageSource.gallery);
+      if(files.isEmpty||!mounted)return;
+      final combined=<XFile>[..._selectedImages];
+      for(final file in files){if(!combined.any((item)=>item.path==file.path&&item.name==file.name))combined.add(file);}
+      if(combined.length>10){setState(()=>_error='A Testagram post can contain up to 10 photos and one video.');return;}
+      setState((){_selectedImages..clear()..addAll(combined);});
+    }
+    setState((){
+      _pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;_publishInDoubt=false;_error=null;
+      _notice='Media selected. Add every selected item in the same Blogger draft before synchronizing.';
     });
   }
+  void _removeSelectedPhoto(XFile file){setState((){_selectedImages.remove(file);_pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;});}
+  void _removeSelectedVideo(){setState((){_selectedVideo=null;_pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;});}
 
   Future<void> _prepareBloggerDraft() async {
     final blogId = _blogId;
-    final file = _selectedMedia;
-    final type = _mediaType;
+    final file = _draftSeedFile;
+    final type = _hasSelectedMedia ? _draftMediaType : null;
     if (blogId == null || file == null || type == null) {
-      setState(() => _error = 'Choose one of your connected Blogger blogs and a photo or video.');
+      setState(() => _error = 'Choose a connected Blogger blog and at least one photo or video.');
       return;
     }
     setState(() { _busy = true; _error = null; _notice = null; });
@@ -422,8 +429,11 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       if (all.isEmpty) throw const MainBloggerApiException('Blogger has not returned a verified photo or video yet. Check that you saved the media in the correct draft.');
       if (!mounted) return;
       setState(() {
-        _verifiedMedia = Map<String, dynamic>.from(all.first);
-        _notice = 'Blogger media verified. Add your title and caption, then publish from Testagram. The existing Blogger draft will become the canonical post.';
+        final verified=all.map((item)=>Map<String,dynamic>.from(item)).toList();
+        final expectedCount=_selectedImages.length+(_selectedVideo==null?0:1);
+        if(verified.length<expectedCount)throw MainBloggerApiException('Blogger verified ${verified.length} of ${expectedCount} selected media items. Add every selected photo/video to this same draft, save it, then synchronize again.');
+        _verifiedMedia=verified;
+        _notice='Blogger verified ${verified.length} media item(s). Your photo carousel and video are ready to publish.';
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -443,8 +453,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     final blogId = _blogId;
     final title = _title.text.trim();
     final caption = _caption.text.trim();
-    if (_selectedMedia != null && _verifiedMedia == null) {
-      setState(() => _error = 'Complete the Blogger editor upload and synchronize its verified media before publishing.');
+    if (_hasSelectedMedia && _verifiedMedia == null) {
+      setState(() => _error = 'Complete the Blogger editor upload and synchronize every selected photo/video before publishing.');
       return;
     }
     if (blogId == null || title.isEmpty || caption.isEmpty) {
@@ -453,24 +463,18 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     }
     setState(() { _busy = true; _error = null; _notice = null; });
     try {
-      final asset = _verifiedMedia;
-      var html = "<p>${_escapeHtml(caption).replaceAll('\n', '<br>')}</p>";
+      final assets=_verifiedMedia??const <Map<String,dynamic>>[];
+      var html="<p>${_escapeHtml(caption).replaceAll('\\n','<br>')}</p>";
       String? sourceAssetId;
-      if (asset != null) {
-        final url = (asset['media_url'] ?? '').toString();
-        final mime = (asset['mime_type'] ?? '').toString().toLowerCase();
-        sourceAssetId = (asset['id'] ?? '').toString();
-        if (url.isEmpty || sourceAssetId.isEmpty) throw const MainBloggerApiException('The verified Blogger media record is incomplete.');
-        final safeUrl = _escapeHtml(url);
-        if (mime.startsWith('image/')) {
-          html += '<p><img src="$safeUrl" alt="" /></p>';
-        } else if (mime.contains('google-apps') || url.contains('/video.g?')) {
-          html += '<iframe src="$safeUrl" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
-        } else if (mime.startsWith('video/')) {
-          html += '<video controls playsinline src="$safeUrl"></video>';
-        } else {
-          throw const MainBloggerApiException('Blogger returned an unsupported media type.');
-        }
+      for(final asset in assets){
+        final url=(asset['media_url']??'').toString(),mime=(asset['mime_type']??'').toString().toLowerCase(),assetId=(asset['id']??'').toString();
+        if(url.isEmpty||assetId.isEmpty)throw const MainBloggerApiException('A verified Blogger media record is incomplete.');
+        sourceAssetId??=assetId;
+        final safeUrl=_escapeHtml(url);
+        if(mime.startsWith('image/'))html+='<p><img src="$safeUrl" alt="" loading="lazy" /></p>';
+        else if(mime.contains('google-apps')||url.contains('/video.g?'))html+='<iframe src="$safeUrl" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+        else if(mime.startsWith('video/'))html+='<video controls playsinline src="$safeUrl"></video>';
+        else throw const MainBloggerApiException('Blogger returned an unsupported media type.');
       }
       _publishIdempotencyKey ??= widget.api.newIdempotencyKey();
       final result = await widget.api.publishBloggerPost(
@@ -494,8 +498,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         if (succeeded) {
           _pendingDraft = null;
           _verifiedMedia = null;
-          _selectedMedia = null;
-          _mediaType = null;
+          _selectedImages.clear();
+          _selectedVideo = null;
           _publishIdempotencyKey = null;
           _title.clear();
           _caption.clear();
@@ -536,32 +540,32 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           value: blog['blog_id']?.toString(),
           child: Text((blog['name'] ?? 'Blogger blog').toString(), overflow: TextOverflow.ellipsis),
         )).toList(),
-        onChanged: _busy || _publishInDoubt ? null : (value) => setState(() { _blogId = value; _pendingDraft = null; _verifiedMedia = null; _selectedMedia = null; _publishIdempotencyKey = null; }),
+        onChanged: _busy || _publishInDoubt ? null : (value) => setState(() { _blogId = value; _pendingDraft = null; _verifiedMedia = null; _selectedImages.clear(); _selectedVideo = null; _publishIdempotencyKey = null; }),
       ),
       const SizedBox(height: 14),
       TextField(controller: _title, enabled: !_busy && !_publishInDoubt, decoration: const InputDecoration(labelText: 'Post title', border: OutlineInputBorder())),
       const SizedBox(height: 12),
       TextField(controller: _caption, enabled: !_busy && !_publishInDoubt, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Caption / text', border: OutlineInputBorder())),
       const SizedBox(height: 12),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        OutlinedButton.icon(onPressed: _busy || _publishInDoubt ? null : () => _pickMedia(false), icon: const Icon(Icons.photo_outlined), label: const Text('Choose photo')),
-        OutlinedButton.icon(onPressed: _busy || _publishInDoubt ? null : () => _pickMedia(true), icon: const Icon(Icons.video_library_outlined), label: const Text('Choose video')),
+      Wrap(spacing:8,runSpacing:8,children:[
+        OutlinedButton.icon(onPressed:_busy||_publishInDoubt?null:()=>_pickMedia(false),icon:const Icon(Icons.photo_library_outlined),label:const Text('Add photos')),
+        OutlinedButton.icon(onPressed:_busy||_publishInDoubt?null:()=>_pickMedia(true),icon:const Icon(Icons.video_library_outlined),label:const Text('Add video')),
       ]),
-      if (_selectedMedia != null) ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(_mediaType == 'video' ? Icons.movie_outlined : Icons.image_outlined),
-        title: Text(_selectedMedia!.name),
-        subtitle: Text(_mediaType == 'image' ? 'Add this photo in Blogger’s Insert image editor so Blogger retains the media.' : 'Add this file in Blogger’s Insert video editor so Blogger retains the original bytes.'),
-      ),
+      if(_selectedImages.isNotEmpty||_selectedVideo!=null)...[
+        Text('${_selectedImages.length} photos · ${_selectedVideo==null?0:1} video selected',style:Theme.of(context).textTheme.labelLarge),
+        for(final photo in _selectedImages) ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:const Icon(Icons.image_outlined),title:Text(photo.name,maxLines:1,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'Remove photo',onPressed:_busy||_publishInDoubt?null:()=>_removeSelectedPhoto(photo),icon:const Icon(Icons.close))),
+        if(_selectedVideo!=null) ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:const Icon(Icons.movie_outlined),title:Text(_selectedVideo!.name,maxLines:1,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'Remove video',onPressed:_busy||_publishInDoubt?null:_removeSelectedVideo,icon:const Icon(Icons.close))),
+        const Text('In the one Blogger draft, insert every selected photo and the selected video. Save once, return to Testagram and synchronize all media before publishing.'),
+      ],
       if (_pendingDraft != null) ...[
         const SizedBox(height: 8),
         if ((_pendingDraft?['postId'] ?? '').toString().isEmpty)
           OutlinedButton.icon(onPressed: _busy ? null : _checkUploadStatus, icon: const Icon(Icons.refresh), label: const Text('Check Blogger draft status'))
         else
-          OutlinedButton.icon(onPressed: _busy ? null : _syncDraft, icon: const Icon(Icons.sync), label: Text(_mediaType == 'image' ? 'Synchronize Blogger image' : 'I saved the Blogger draft — synchronize media')),
-      ] else if (_selectedMedia != null) ...[
+          OutlinedButton.icon(onPressed: _busy ? null : _syncDraft, icon: const Icon(Icons.sync), label: Text('Synchronize Blogger media')),
+      ] else if (_hasSelectedMedia) ...[
         const SizedBox(height: 8),
-        FilledButton.tonalIcon(onPressed: _busy ? null : _prepareBloggerDraft, icon: const Icon(Icons.cloud_upload_outlined), label: Text(_mediaType == 'image' ? 'Upload photo to Blogger' : 'Upload video to Blogger')),
+        FilledButton.tonalIcon(onPressed: _busy ? null : _prepareBloggerDraft, icon: const Icon(Icons.cloud_upload_outlined), label: Text('Prepare Blogger media draft')),
       ],
       if (_verifiedMedia != null) ...[
         const SizedBox(height: 8),
