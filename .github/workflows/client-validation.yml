@@ -59,7 +59,7 @@ jobs:
             .github/workflows/tv-health-monitor.yml \
             .github/workflows/deploy-cloudflare-pages.yml \
             .github/workflows/deploy-cloudflare-pages-production.yml \
-             .github/workflows/web-container-release.yml \
+            .github/workflows/web-container-release.yml \
             .github/workflows/validate-pages-build.yml
           python3 - <<'PY'
           from pathlib import Path
