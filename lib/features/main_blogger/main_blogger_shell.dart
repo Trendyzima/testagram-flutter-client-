@@ -510,6 +510,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       Text('Publish to Blogger', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
       const SizedBox(height: 8),
       const Text('Every post is stored in the Blogger blog owned by the signed-in Google account. Blogger remains the canonical post and media store.'),
+      const SizedBox(height: 8),
+      const Text('Photo sending requires Gmail authorization and Blogger Save emails as draft posts to be configured in Testagram Settings. Native videos are uploaded in Blogger’s editor.'),
       const SizedBox(height: 18),
       if (blogs.isEmpty) ...[
         const Text('Connect a writable Blogger blog before publishing.'),
