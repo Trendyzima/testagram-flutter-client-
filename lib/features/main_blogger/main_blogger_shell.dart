@@ -290,6 +290,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   bool _busy = false;
   bool _publishInDoubt = false;
   String? _publishIdempotencyKey;
+  String? _draftSessionIdempotencyKey;
   String? _error;
   String? _notice;
 
@@ -327,12 +328,12 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       setState((){_selectedImages..clear()..addAll(combined);});
     }
     setState((){
-      _pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;_publishInDoubt=false;_error=null;
+      _pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;_draftSessionIdempotencyKey=null;_publishInDoubt=false;_error=null;
       _notice='Media selected. Add every selected item in the same Blogger draft before synchronizing.';
     });
   }
-  void _removeSelectedPhoto(XFile file){setState((){_selectedImages.remove(file);_pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;});}
-  void _removeSelectedVideo(){setState((){_selectedVideo=null;_pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;});}
+  void _removeSelectedPhoto(XFile file){setState((){_selectedImages.remove(file);_pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;_draftSessionIdempotencyKey=null;});}
+  void _removeSelectedVideo(){setState((){_selectedVideo=null;_pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;_draftSessionIdempotencyKey=null;});}
 
   Future<void> _prepareBloggerDraft() async {
     final blogId = _blogId;
@@ -352,6 +353,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         blogId: blogId,
         file: file,
         mediaType: type,
+        idempotencyKey: _draftSessionIdempotencyKey ??= widget.api.newIdempotencyKey(),
       );
       if (!mounted) return;
       final editorUpload = result['binaryUploaded'] == false;
@@ -510,6 +512,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           _verifiedMedia = null;
           _selectedImages.clear();
           _selectedVideo = null;
+          _draftSessionIdempotencyKey = null;
           _publishIdempotencyKey = null;
           _title.clear();
           _caption.clear();
@@ -550,7 +553,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           value: blog['blog_id']?.toString(),
           child: Text((blog['name'] ?? 'Blogger blog').toString(), overflow: TextOverflow.ellipsis),
         )).toList(),
-        onChanged: _busy || _publishInDoubt ? null : (value) => setState(() { _blogId = value; _pendingDraft = null; _verifiedMedia = null; _selectedImages.clear(); _selectedVideo = null; _publishIdempotencyKey = null; }),
+        onChanged: _busy || _publishInDoubt ? null : (value) => setState(() { _blogId = value; _pendingDraft = null; _verifiedMedia = null; _selectedImages.clear(); _selectedVideo = null; _draftSessionIdempotencyKey = null; _publishIdempotencyKey = null; }),
       ),
       const SizedBox(height: 14),
       TextField(controller: _title, enabled: !_busy && !_publishInDoubt, decoration: const InputDecoration(labelText: 'Post title', border: OutlineInputBorder())),
