@@ -795,7 +795,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       const SizedBox(height: 8),
       const Text('Every post is stored in the Blogger blog owned by the signed-in Google account. Blogger remains the canonical post and media store.'),
       const SizedBox(height: 8),
-      const Text('Photos and videos are uploaded through your selected member-owned Blogger blog. Testagram prepares the draft; use Blogger’s Insert image or Insert video tool to upload the original file, save the draft, then synchronize it here.'),
+      const Text('A single JPEG, PNG or GIF photo up to 3 MB can be delivered directly through your Gmail-authorized Blogger email route. Multi-photo posts, larger/unsupported images and videos use one Blogger editor draft so every item remains attached to the same canonical post. Testagram verifies Blogger storage before publishing.'),
       const SizedBox(height: 18),
       if (blogs.isEmpty) ...[
         const Text('Connect a writable Blogger blog before publishing.'),
@@ -880,7 +880,21 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       ],
       if (_pendingDraft != null) ...[
         const SizedBox(height: 8),
-        if ((_pendingDraft?['postId'] ?? '').toString().isEmpty)
+        if (_pendingDraft?['provider'] == 'blogger-mail2blogger')
+          if (_verifiedMedia == null)
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _checkUploadStatus,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Check Blogger image verification'),
+            )
+          else
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.verified, color: Colors.green),
+              title: Text('Mail2Blogger image verified'),
+              subtitle: Text('Blogger-hosted media is ready to publish.'),
+            )
+        else if ((_pendingDraft?['postId'] ?? '').toString().isEmpty)
           OutlinedButton.icon(
             onPressed: _busy ? null : _checkUploadStatus,
             icon: const Icon(Icons.refresh),
