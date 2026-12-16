@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'package:testagram/core/main_blogger_api.dart';
 
@@ -79,6 +80,40 @@ void main() {
     expect(body['sourceMediaAssetId'], 'med_123456789012');
     expect(body['draft'], false);
     expect(response['post']['publishStatus'], 'succeeded');
+    api.close();
+  });
+
+  test('sends photo bytes through Main Mail2Blogger, not an object store', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'uploadId': 'mup_1234567890123456',
+          'uploadStatus': 'processing_blogger_email',
+          'provider': 'blogger-mail2blogger',
+          'emailAccepted': true,
+        }), 202);
+      }),
+    );
+
+    final result = await api.uploadImage(
+      blogId: '12345678901',
+      file: XFile.fromData([1, 2, 3, 4], name: 'photo.jpg', mimeType: 'image/jpeg'),
+      altText: 'Test photo',
+    );
+
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/media/upload');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(captured.headers['content-type'], startsWith('multipart/form-data;'));
+    expect(captured.body, contains('12345678901'));
+    expect(captured.body, contains('photo.jpg'));
+    expect(result['provider'], 'blogger-mail2blogger');
+    expect(result['uploadStatus'], 'processing_blogger_email');
+    expect(result['idempotencyKey'], isA<String>());
     api.close();
   });
 
