@@ -1,4 +1,4 @@
-name: Build Testagram Flutter web container
+name: Retired Flutter web container publisher (no separate runtime)
 
 on:
   push:
@@ -36,7 +36,8 @@ concurrency:
 
 jobs:
   build-and-publish:
-    if: github.repository == 'Trendyzima/testagram-flutter-client-'
+    # The four-repository architecture has no independent Flutter web container runtime.
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
