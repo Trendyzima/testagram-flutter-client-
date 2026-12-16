@@ -39,7 +39,7 @@ class BloggerVideoPost {
       postKey: key,
       title: _text(row['title']).trim().isEmpty ? 'Blogger video' : _text(row['title']).trim(),
       author: author.trim().isEmpty ? 'Testagram creator' : author.trim(),
-      description: _text(row['summary']).replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim(),
+      description: _text(row['summary']).replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim(),
       thumbnailUrl: thumb is Map ? thumb['url']?.toString() : null,
     );
   }
@@ -642,7 +642,7 @@ class _BloggerVideoRailAction extends StatelessWidget {
         shadows: [Shadow(color: Colors.black87, blurRadius: 6)])),
     ],
   );
-
+}
 
 class _FullscreenBloggerPlayer extends StatefulWidget {
   const _FullscreenBloggerPlayer({required this.controller});
