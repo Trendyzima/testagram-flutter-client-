@@ -16,16 +16,16 @@ void main() {
             'entry': [
               {
                 'provider': 'blogger',
-                'id': {'$t': 'https://creator.blogspot.com/2026/12/video.html'},
-                'title': {'$t': 'My Blogger video'},
-                'author': [{'name': {'$t': 'Creator'}}],
+                'id': {r'$t': 'https://creator.blogspot.com/2026/12/video.html'},
+                'title': {r'$t': 'My Blogger video'},
+                'author': [{'name': {r'$t': 'Creator'}}],
                 'link': [{'rel': 'alternate', 'href': 'https://creator.blogspot.com/2026/12/video.html'}],
-                'media$thumbnail': {'url': 'https://blogger.googleusercontent.com/thumb.jpg'},
+                r'media$thumbnail': {'url': 'https://blogger.googleusercontent.com/thumb.jpg'},
               },
               {
                 'provider': 'youtube',
-                'id': {'$t': 'https://youtube.com/watch?v=abcdefghijk'},
-                'title': {'$t': 'External video'},
+                'id': {r'$t': 'https://youtube.com/watch?v=abcdefghijk'},
+                'title': {r'$t': 'External video'},
               },
             ],
           },
