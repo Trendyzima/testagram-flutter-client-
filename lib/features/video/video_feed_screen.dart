@@ -1,3 +1,4 @@
+// LEGACY MIGRATION ONLY: MainShell now routes to BloggerVideoFeedScreen. Do not restore this HLS/video-manifest path as the production feed.
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';

@@ -6,7 +6,14 @@ void main() {
     test('uses the canonical Backend origin for video operations', () {
       expect(AppConfig.videoApiOrigin, AppConfig.backendOrigin);
       expect(AppConfig.videoApiUrl, AppConfig.backendApiUrl);
-      expect(AppConfig.videoApiOrigin.host, 'api.testagram.site');
+      expect(AppConfig.videoApiOrigin.host, 'api.flixnet.testagram.site');
+    });
+  });
+
+  group('Main Worker origin', () {
+    test('uses the authoritative Main Worker custom domain for public Blogger media', () {
+      expect(AppConfig.mainWorkerOrigin, AppConfig.backendOrigin);
+      expect(AppConfig.mainWorkerOrigin.host, 'api.flixnet.testagram.site');
     });
   });
 

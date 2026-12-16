@@ -1,5 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -418,4 +424,296 @@ class NativeAuthException implements Exception {
 
   @override
   String toString() => message;
+}
+
+
+/// Main Worker's Google-OIDC mobile session client.
+///
+/// The app opens Google's consent/sign-in page in the system browser. Main
+/// verifies the Google identity and returns a one-time PKCE-bound code to the
+/// registered Testagram app link. Provider credentials never enter this app.
+class MainMobileAuthClient implements NativeAuthSession {
+  MainMobileAuthClient({
+    required this.baseUri,
+    NativeAuthStorage? storage,
+    http.Client? httpClient,
+  })  : _storage = storage ?? FlutterNativeAuthStorage(),
+        _http = httpClient ?? http.Client();
+
+  final Uri baseUri;
+  final NativeAuthStorage _storage;
+  final http.Client _http;
+
+  static const _refreshKey = 'testagram.main.mobile.refresh.v1';
+  static const _stateKey = 'testagram.main.mobile.oauth.state.v1';
+  static const _verifierKey = 'testagram.main.mobile.oauth.verifier.v1';
+  static const _redirectUri = 'testagram://oauth/callback';
+  String? _accessToken;
+  DateTime? _accessExpiresAt;
+  Future<String?>? _refreshInFlight;
+  bool _closed = false;
+
+  String _randomToken([int length = 32]) {
+    final random = Random.secure();
+    final bytes = List<int>.generate(length, (_) => random.nextInt(256));
+    return base64UrlEncode(bytes).replaceAll('=', '');
+  }
+
+  bool _isCallback(Uri uri) =>
+      uri.scheme == 'testagram' && uri.host == 'oauth' && uri.path == '/callback';
+
+  Future<void> completeInitialLink() async {
+    if (_closed || kIsWeb) return;
+    final uri = await AppLinks().getInitialLink();
+    if (uri != null && _isCallback(uri)) await completeMobileOAuth(uri);
+  }
+
+  Future<Map<String, dynamic>> signInWithGoogle() async {
+    if (_closed) throw StateError('Authentication client is closed.');
+    if (kIsWeb) {
+      throw const NativeAuthException('Google mobile sign-in is available in the Android app. Use testagram.site on the web.');
+    }
+    final verifier = _randomToken(32);
+    final state = _randomToken(32);
+    final challenge = base64UrlEncode(sha256.convert(utf8.encode(verifier)).bytes)
+        .replaceAll('=', '');
+    await _storage.write(key: _stateKey, value: state);
+    await _storage.write(key: _verifierKey, value: verifier);
+
+    final links = AppLinks();
+    final callbackFuture = links.uriLinkStream
+        .firstWhere(_isCallback)
+        .timeout(const Duration(minutes: 5));
+    final start = baseUri.resolve('/auth/google/mobile/start').replace(
+      queryParameters: {
+        'state': state,
+        'code_challenge': challenge,
+        'redirect_uri': _redirectUri,
+      },
+    );
+    final opened = await launchUrl(start, mode: LaunchMode.externalApplication);
+    if (!opened) {
+      await _clearPendingOAuth();
+      throw const NativeAuthException(
+        'Testagram could not open the secure Google sign-in page. Check your browser and try again.',
+        code: 'OAUTH_BROWSER_UNAVAILABLE',
+      );
+    }
+    try {
+      final callback = await callbackFuture;
+      return await completeMobileOAuth(callback);
+    } on TimeoutException {
+      await _clearPendingOAuth();
+      throw const NativeAuthException(
+        'Google sign-in was not completed. Return to Testagram and try again.',
+        code: 'OAUTH_CALLBACK_TIMEOUT',
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> completeMobileOAuth(Uri callback) async {
+    if (!_isCallback(callback)) {
+      throw const NativeAuthException('This is not a valid Testagram sign-in callback.');
+    }
+    final code = callback.queryParameters['code'] ?? '';
+    final returnedState = callback.queryParameters['state'] ?? '';
+    final savedState = await _storage.read(key: _stateKey);
+    final verifier = await _storage.read(key: _verifierKey);
+    if (code.length < 40 || savedState == null || verifier == null ||
+        returnedState.isEmpty || returnedState != savedState) {
+      await _clearPendingOAuth();
+      throw const NativeAuthException(
+        'Google sign-in could not be verified. Start again from Testagram.',
+        code: 'OAUTH_STATE_INVALID',
+      );
+    }
+    try {
+      final response = await _mobilePost('/api/mobile/auth/exchange', {
+        'code': code,
+        'code_verifier': verifier,
+        'redirect_uri': _redirectUri,
+      });
+      final data = _tokenData(response);
+      await _persistSession(data);
+      return data;
+    } finally {
+      await _clearPendingOAuth();
+    }
+  }
+
+  Future<void> _clearPendingOAuth() async {
+    await _storage.delete(key: _stateKey);
+    await _storage.delete(key: _verifierKey);
+  }
+
+  Future<Map<String, dynamic>> _mobilePost(
+    String path,
+    Map<String, dynamic> body, {
+    String? bearer,
+  }) async {
+    if (_closed) throw StateError('Authentication client is closed.');
+    late final http.Response response;
+    try {
+      response = await _http.post(
+        baseUri.resolve(path),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          if (bearer != null) 'Authorization': 'Bearer $bearer',
+        },
+        body: jsonEncode(body),
+      ).timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      throw const NativeAuthException('Testagram took too long to respond. Retry when your connection is stable.');
+    } on http.ClientException {
+      throw const NativeAuthException('Testagram could not be reached. Check your internet connection.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String message = 'Testagram could not complete secure sign-in.';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] is String) {
+          message = decoded['error'] as String;
+        } else if (decoded is Map && decoded['error'] is Map) {
+          message = (decoded['error']['message'] ?? message).toString();
+        }
+      } catch (_) {}
+      throw NativeAuthException(message, statusCode: response.statusCode);
+    }
+    if (response.statusCode == 204 || response.body.isEmpty) {
+      return <String, dynamic>{'ok': true, 'data': <String, dynamic>{}};
+    }
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+        throw const FormatException();
+      }
+      return decoded;
+    } catch (_) {
+      throw const NativeAuthException('Testagram returned an invalid mobile-session response.');
+    }
+  }
+
+  Map<String, dynamic> _tokenData(Map<String, dynamic> response) {
+    final raw = response['data'];
+    if (raw is! Map) throw const NativeAuthException('Testagram did not return a mobile session.');
+    final data = Map<String, dynamic>.from(raw);
+    final access = data['access_token'];
+    final refresh = data['refresh_token'];
+    final expires = data['expires_in'];
+    if (access is! String || access.length < 40 ||
+        refresh is! String || refresh.length < 40 ||
+        expires is! int || expires < 60 || expires > 1800) {
+      throw const NativeAuthException('Testagram returned an incomplete mobile session.');
+    }
+    return data;
+  }
+
+  Future<void> _persistSession(Map<String, dynamic> data) async {
+    try {
+      await _storage.write(key: _refreshKey, value: data['refresh_token'] as String);
+    } catch (_) {
+      _accessToken = null;
+      _accessExpiresAt = null;
+      try { await _storage.delete(key: _refreshKey); } catch (_) {}
+      throw const NativeAuthException(
+        'Secure Android storage is unavailable. Testagram did not save this session.',
+        code: 'SECURE_STORAGE_UNAVAILABLE',
+      );
+    }
+    _accessToken = data['access_token'] as String;
+    _accessExpiresAt = DateTime.now().toUtc().add(
+      Duration(seconds: data['expires_in'] as int),
+    );
+  }
+
+  @override
+  Future<String?> accessToken({bool forceRefresh = false}) async {
+    if (_closed) return null;
+    if (forceRefresh) {
+      _accessToken = null;
+      _accessExpiresAt = null;
+    }
+    final expiry = _accessExpiresAt;
+    if (!forceRefresh && _accessToken != null && expiry != null &&
+        expiry.isAfter(DateTime.now().toUtc().add(const Duration(seconds: 60)))) {
+      return _accessToken;
+    }
+    return _refreshInFlight ??= _refresh().whenComplete(() => _refreshInFlight = null);
+  }
+
+  Future<String?> _refresh() async {
+    final refresh = await _storage.read(key: _refreshKey);
+    if (refresh == null || refresh.isEmpty) return null;
+    try {
+      final response = await _mobilePost('/api/mobile/auth/refresh', {
+        'refresh_token': refresh,
+      });
+      final data = _tokenData(response);
+      await _persistSession(data);
+      return _accessToken;
+    } on NativeAuthException catch (error) {
+      if (error.statusCode == 401 || error.statusCode == 403) {
+        await clearSession();
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    final token = await accessToken();
+    if (token != null) {
+      await _mobilePost('/api/mobile/auth/logout', const {}, bearer: token);
+    }
+    await clearSession();
+  }
+
+  Future<void> clearSession() async {
+    await _storage.delete(key: _refreshKey);
+    _accessToken = null;
+    _accessExpiresAt = null;
+  }
+
+  @override
+  Future<void> signUp({
+    required String email,
+    required String username,
+    required String password,
+    required bool termsAccepted,
+    required bool privacyAccepted,
+    required bool ageConfirmed,
+  }) => _unsupported();
+
+  @override
+  Future<void> resendVerification(String email) => _unsupported();
+
+  @override
+  Future<void> verifyEmail(String token, {String? email}) => _unsupported();
+
+  @override
+  Future<Map<String, dynamic>> signIn({
+    required String email,
+    required String password,
+  }) => _unsupported();
+
+  @override
+  Future<void> requestPasswordReset(String email) => _unsupported();
+
+  @override
+  Future<void> resetPassword({required String token, required String password}) =>
+      _unsupported();
+
+  Never _unsupported() => throw const NativeAuthException(
+    'Use Google sign-in for the Main Testagram account.',
+    code: 'GOOGLE_SIGN_IN_REQUIRED',
+  );
+
+  void close() {
+    _closed = true;
+    _accessToken = null;
+    _accessExpiresAt = null;
+    _http.close();
+  }
 }

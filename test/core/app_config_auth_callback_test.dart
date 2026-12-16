@@ -5,7 +5,7 @@ import 'package:testagram/features/auth/auth_entry.dart';
 void main() {
   group('Testagram native application configuration', () {
     test('uses the canonical Testagram Backend and website origins', () {
-      expect(AppConfig.backendOrigin.toString(), 'https://api.testagram.site');
+      expect(AppConfig.backendOrigin.toString(), 'https://api.flixnet.testagram.site');
       expect(AppConfig.siteUrl, 'https://testagram.site');
       expect(AppConfig.isConfigured, isTrue);
     });

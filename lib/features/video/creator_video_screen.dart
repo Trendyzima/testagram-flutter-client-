@@ -1,3 +1,4 @@
+// LEGACY MIGRATION ONLY: Testagram-authored videos must be published through the member's connected Blogger blog.
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
