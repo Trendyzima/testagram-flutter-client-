@@ -358,7 +358,22 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     Center(child: AspectRatio(
                       aspectRatio: player!.value.aspectRatio,
                       child: VideoPlayer(player),
-                    ))
+                    )),
+                  if (ready && player!.value.isBuffering)
+                    const Center(child: CircularProgressIndicator(color: Colors.white)),
+                  if (ready)
+                    Positioned(
+                      left: 18, right: 18, bottom: 108,
+                      child: VideoProgressIndicator(
+                        player!,
+                        allowScrubbing: true,
+                        colors: const VideoProgressColors(
+                          playedColor: Colors.white,
+                          bufferedColor: Colors.white54,
+                          backgroundColor: Colors.white24,
+                        ),
+                      ),
+                    ),
                   else if (nativePlayerUrl.isNotEmpty)
                     Center(child: FilledButton.icon(
                       onPressed: () => launchUrl(Uri.parse(nativePlayerUrl), mode: LaunchMode.externalApplication),
