@@ -100,7 +100,9 @@ class BloggerVideoFeedClient {
       throw const FormatException('Invalid Blogger playback URL');
     }
     final mode = body['playerMode'];
-    if (mode == 'native' && isDirectBloggerUrl(player)) {
+    if (mode == 'native' && body['rangeVerified'] == true &&
+        (body['mimeType']?.toString().startsWith('video/') ?? false) &&
+        isDirectBloggerUrl(player)) {
       return BloggerPlayback(player, BloggerPlaybackMode.native);
     }
     if (mode == 'blogger_native' && isBloggerNativePlayerUrl(player)) {
