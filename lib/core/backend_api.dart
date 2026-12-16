@@ -1890,20 +1890,75 @@ class BackendApi {
   }
 
   Future<List<Map<String, dynamic>>> getVideoFeed() async {
-    // The TV feed is public. Do not make anonymous viewing depend on a
-    // native account token; the Backend enforces visibility on the feed.
+    // Main owns the public video inventory. It contains verified member-owned
+    // Blogger posts; this client never requests a separate video/HLS service.
     final response = await _retrySafeReadDuringWake(() => _client.get(
-      baseUri.resolve('/api/video/feed'),
+      baseUri.resolve('/api/public/videos?maxResults=50&startIndex=1'),
       headers: const {'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 120)));
-    return _decodeList(response);
+    ).timeout(const Duration(seconds: 30)));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('Blogger video feed unavailable (\${response.statusCode}).');
+    }
+    final payload = jsonDecode(response.body);
+    if (payload is! Map<String, dynamic> || payload['feed'] is! Map) {
+      throw const FormatException('Main returned an invalid Blogger video feed.');
+    }
+    final feed = payload['feed'] as Map;
+    final entries = feed['entry'];
+    if (entries is! List) return const [];
+    final items = <Map<String, dynamic>>[];
+    for (final raw in entries) {
+      if (raw is! Map) continue;
+      final title = ((raw['title'] as Map?)?['\$t'] ?? 'Blogger video').toString();
+      final content = ((raw['content'] as Map?)?['\$t'] ?? '').toString();
+      final id = ((raw['id'] as Map?)?['\$t'] ?? '').toString();
+      final authorRows = raw['author'] is List ? raw['author'] as List : const [];
+      final author = authorRows.isNotEmpty && authorRows.first is Map
+          ? authorRows.first as Map : const {};
+      final authorName = ((author['name'] as Map?)?['\$t'] ?? 'Testagram creator').toString();
+      final thumbnail = ((raw['media\$thumbnail'] as Map?)?['url'] ?? '').toString();
+      final attrs = RegExp(r'''(?:src|href)\s*=\s*["']([^"']+)["']''',
+          caseSensitive: false).allMatches(content);
+      String? videoUrl;
+      String? nativePlayerUrl;
+      for (final match in attrs) {
+        final value = match.group(1)?.replaceAll('&amp;', '&') ?? '';
+        final uri = Uri.tryParse(value);
+        if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty || uri.hasPort) continue;
+        final host = uri.host.toLowerCase();
+        final bloggerHost = host == 'blogger.googleusercontent.com' ||
+            host.endsWith('.blogger.googleusercontent.com') ||
+            host == 'bp.blogspot.com' || host.endsWith('.bp.blogspot.com');
+        final nativeBloggerPlayer = host == 'www.blogger.com' &&
+            uri.path == '/video.g' && (uri.queryParameters['token'] ?? '').length >= 8;
+        if (nativeBloggerPlayer) {
+          nativePlayerUrl ??= uri.toString();
+          continue;
+        }
+        final videoPath = uri.path.toLowerCase();
+        if (bloggerHost && RegExp(r'\.(mp4|m4v|webm|ogv|ogg)$').hasMatch(videoPath)) {
+          videoUrl ??= uri.toString();
+        }
+      }
+      if (videoUrl == null && nativePlayerUrl == null) continue;
+      items.add({
+        'id': id,
+        'title': title,
+        'description': content.replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim(),
+        'channel_name': authorName,
+        'poster_url': thumbnail,
+        'video_url': videoUrl,
+        'native_player_url': nativePlayerUrl,
+        'provider': 'blogger',
+        'published': ((raw['published'] as Map?)?['\$t'] ?? '').toString(),
+      });
+    }
+    return items;
   }
 
-  Uri videoManifestUri(String videoId) =>
-      baseUri.resolve('/api/video/uploads/$videoId/manifest');
+  @Deprecated('Testagram public videos play directly from verified Blogger URLs.')
+  Uri videoManifestUri(String videoId) => baseUri.resolve('/api/video/uploads/\$videoId/manifest');
 
-  // Manifest and HLS segment access is authorized by the short-lived,
-  // video-scoped playback token in the Backend redirect, not account identity.
   Future<Map<String, String>> videoPlaybackHeaders() async => const {};
 
   Future<void> recordVideoView(String videoId, String session) async {
