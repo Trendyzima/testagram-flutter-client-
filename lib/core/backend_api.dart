@@ -1726,7 +1726,7 @@ class BackendApi {
   }
 
   Future<List<Map<String, dynamic>>> getVideoFeed() async {
-    // Main owns the public video inventory; this client has no VPS wake or HLS dependency.
+    // Main owns the public video inventory; this client has no machine-wake or HLS dependency.
     final payload = await _request(
       'GET',
       baseUri.resolve('/api/public/videos').replace(
