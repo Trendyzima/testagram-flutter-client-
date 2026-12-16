@@ -1,4 +1,4 @@
-name: Deploy Testagram Flutter Web to Production Pages
+name: Retired Flutter production Pages deployment (Main owns production web)
 
 on:
   push:
@@ -30,7 +30,8 @@ permissions:
 
 jobs:
   deploy:
-    if: github.repository == 'Trendyzima/testagram-flutter-client-' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm_production_pages_deploy == true
+    # Main is the only production source of truth for testagram.site and www.testagram.site.
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: production
