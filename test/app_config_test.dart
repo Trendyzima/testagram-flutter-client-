@@ -10,6 +10,13 @@ void main() {
     });
   });
 
+  group('Main Worker origin', () {
+    test('uses the authoritative Testagram site Worker for public Blogger media', () {
+      expect(AppConfig.mainWorkerOrigin, Uri.parse(AppConfig.siteUrl));
+      expect(AppConfig.mainWorkerOrigin.host, 'testagram.site');
+    });
+  });
+
   group('Native Firebase configuration', () {
     test('remains disabled when public Firebase build options are absent', () {
       expect(AppConfig.firebaseProjectId, isEmpty);
