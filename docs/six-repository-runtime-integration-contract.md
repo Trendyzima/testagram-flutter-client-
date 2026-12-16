@@ -1,115 +1,79 @@
-# Testagram seven-organ integration contract
+# Testagram six-repository runtime integration contract
 
-Status: implementation and staging contract; not production cutover authorization.
-Reviewed: 2026-11-11.
+Status: active integration contract; production cutover is not yet authorized.
 
-This is the shared communication contract for the six runtime organs plus the API Control Plane. The seven repositories remain independently owned and independently deployable; the bridge coordinates immutable source pins and contract acceptance without collapsing them into a monorepo or adding a runtime gateway. Each organ owns its domain; no organ may bypass the Backend's product authorization or become a second source of truth.
+This contract replaces the legacy seven-organ/VPS/Data Centre/HLS architecture. The approved product is six repositories, one runtime authority, one public media pipeline, and no VPS.
 
-## Service ownership
+## Repository ownership
 
-| Repository | Runtime responsibility | Allowed communication |
+| Repository | Sole responsibility | Must not become |
 |---|---|---|
-| `testagram-flutter-client-` | Native Flutter UI, navigation, local presentation state and Testagram-native session lifecycle | Public authenticated Backend API only |
-| `Testagram-backend-` | Canonical Testagram identity/session authority, product authorization, social API, PostgreSQL product state, media lifecycle, orchestration and outboxes | Private Algorithm, Data Centre and Federation contracts; public CDN URLs |
-| `Testagram-data-centre-` | Private infrastructure API, storage nodes, video processing, notifications, VPS/runtime deployment, backup and operations | Private Backend/platform network; storage providers and node agents |
-| `cdn-` | Media/HLS/DASH delivery, cache, origin/shield routing, range handling and playback-token validation | Public media requests and configured private/public origins; no product authorization |
-| `federated-content` | ActivityPub actors, keys, inbox/outbox, signature verification, remote delivery and federation state | Private Backend actor/outbox APIs; remote ActivityPub peers |
-| `the-algorithm` | Stateless feed ordering over an already-authorized bounded candidate set | Private Backend ranking API only |
-| `testagram-api` (control plane; not a runtime) | OpenAPI, private contracts, event schemas, Dart/TypeScript SDKs, source pins and cross-repository compatibility CI | No runtime requests, product data or authorization decisions |
+| blogger-and-GitHub- | Main Testagram frontend, Cloudflare Worker APIs, D1 metadata, authentication, Blogger OAuth, publishing, feeds, media verification and orchestration | A second Blogger account, central public media store, or YouTube-dependent player |
+| testagram-flutter-client- | Android/iOS/web client, local UX and native playback; calls Main Worker contracts | A second API, video service, upload origin, or storage authority |
+| actions-rank | Ranking contracts, evaluation fixtures and GitHub Actions validation | A production API, Worker, database or separate ranking service |
+| testagram-api | OpenAPI, route inventory, generated SDK contracts and cross-repository validation | A runtime gateway or backend |
+| federation | ActivityPub/WebFinger protocol library and conformance | A second identity authority, media store or public upload service |
+| cdn- | Compatibility and delivery tooling only | A canonical media store, HLS/DASH video service, product API or VPS |
 
-## Canonical request paths
+## Runtime and deployment
 
-### Flutter -> Backend
-- Flutter obtains a short-lived Testagram access token from the Backend's native login/refresh flow and sends it as `Authorization: Bearer <access-token>`.
-- Backend validates the signature and live PostgreSQL session/account state, then derives the canonical user identity server-side.
-- Flutter must not call Algorithm, Federation, Data Centre platform APIs, PostgreSQL, or storage-provider credentials directly.
-- The current client API base is configured through `TESTAGRAM_API_URL`; no private service URL or secret belongs in a Flutter build.
+- Main Testagram is the only product runtime.
+- GitHub Actions builds, tests and deploys the approved Cloudflare Pages/Workers targets.
+- Cloudflare Workers and Pages provide the runtime; D1 stores product and media metadata.
+- No VPS, Docker-hosted product backend, InstaBox machine, standalone Go backend, standalone Data Centre API, or always-on video service is part of the approved architecture.
+- Actions Rank, Testagram API, Federation and CDN repositories do not deploy competing product runtimes.
+- Production DNS and secrets must be verified against the authoritative Main repository before any cutover.
 
-### Backend -> Algorithm
-- Internal endpoint: `POST /v1/feed/rank`; readiness: `GET /readyz`.
-- Backend sends `Authorization: Bearer <ALGORITHM_INTERNAL_TOKEN>`, `X-Testagram-API-Version: 1`, and `X-Request-ID`.
-- Candidate request is bounded to 200 candidates; requested result limit is at most 50.
-- Algorithm may return only IDs from the submitted candidate set. Backend validates the response and rechecks current visibility, blocks, follows and moderation before hydrating canonical posts.
-- Deployment contract for the current `cmd/api` runtime: `ALGORITHM_URL=http://algorithm:8092` and `ALGORITHM_INTERNAL_TOKEN` must match Algorithm's `INTERNAL_TOKEN`. The `cmd/fresh-api` runtime uses `ALGORITHM_ENDPOINT` instead; do not mix the two runtime configurations.
+## Canonical public media pipeline
 
-### Backend <-> Federated Content
-- Backend actor-resolution endpoints: `GET /internal/v1/federation/actors/{handle}`, `GET /internal/v1/federation/actors/by-id/{user_id}`, and readiness `GET /internal/v1/federation/readyz`.
-- Backend publishes authorized activities to Federation at `POST /internal/v1/activities`.
-- Publish request fields are `activity_id`, `actor_user_id`, and `activity`; duplicate activity IDs must be idempotent.
-- Backend post transaction and outbox event must commit atomically. The dispatcher retries bounded batches and acknowledges only after durable Federation acceptance.
-- Use separate credentials in each direction: Backend's `FEDERATION_INTERNAL_TOKEN` is mapped to Federation's `FEDERATION_INGRESS_TOKEN` for Backend -> Federation; Backend's `FEDERATION_BACKEND_INTERNAL_TOKEN` is mapped to Federation's `BACKEND_INTERNAL_TOKEN` for Federation -> Backend. Values must be independently generated; no legacy shared-token fallback is accepted. Never reuse end-user access tokens as service credentials.
-- Federation delivery, inbox and outbox polling remain disabled until signature, consent, replay, durability, idempotency and interoperability gates pass.
+1. Every public upload surface (web composer, Flutter, profile, replies, pages, marketplace, messages where public, and imports) uses the same Main media coordinator and member identity.
+2. The member must connect their own Google account and own Blogger blog. The platform's central blog is never a publishing destination.
+3. Photos use the approved Blogger Mail2Blogger ingestion path; the upload job is reconciled against the exact Blogger draft/post.
+4. Videos are prepared through the Main upload-session endpoint. The member completes the binary upload in Blogger's native editor; Testagram then synchronizes and verifies the exact post.
+5. Blogger stores the canonical public image/video bytes and canonical post. Main stores ownership, idempotency, fingerprints, lifecycle, visibility and synchronization metadata only.
+6. The shared public video inventory is GET /api/public/videos. It contains verified member-owned Blogger posts only.
+7. Direct Blogger-hosted MP4/M4V/WebM/OGV/OGG files play in Testagram's native HTMLMediaElement or Flutter video_player. Signed Blogger video.g tokens remain in Blogger's native player. YouTube and Vimeo are not player providers, fallbacks, or required dependencies.
+8. Federation sends activities and canonical public references; it never copies media bytes.
+9. CDN compatibility tooling never becomes an origin, canonical store, HLS/DASH runtime or authorization authority.
 
-### Backend -> Data Centre
-- Data Centre's platform listener is private (default port 8095). Current implemented routes include health/readiness/metrics, feature-flag configuration, event intake and audit intake.
-- The Data Centre platform service is not a product API and does not own user identity, post visibility, media ownership, quota or retention decisions.
-- The current Backend mainline does not yet have a verified typed Data Centre platform client. Do not claim Backend <-> Data Centre cache, queue, rate-limit or media-placement integration is active until the client, matching routes, authentication and contract tests are implemented together.
-- Data Centre media placement/replica evidence is not durable until byte count and SHA-256 are independently read back and verified.
+## Private media boundary
 
-### Backend -> CDN -> object origin
-- Backend owns upload intent, authorization, visibility, quota, retention and deletion. It emits public URLs using `MEDIA_PUBLIC_BASE_URL`.
-- The Go CDN supports the stable `/v1/` media path and HLS/DASH paths. Configure `MEDIA_PUBLIC_BASE_URL=https://media.testagram.site/v1` only when DNS, TLS, CDN routing and the CDN origin are actually configured for that hostname and path.
-- CDN is a delivery plane, not an authorization authority. Private objects require a key-bound, expiring playback token or an authenticated origin path; never mark private objects public or cache private responses as public.
-- HLS playlists are short-lived; segments need cache lifetimes consistent with the playlist window. Range requests and content type must be preserved.
+Private-message or audience-restricted attachments are a separate product path, not public Blogger media. They must have encryption, recipient authorization, ownership checks, expiry and non-public cache policy. Flutter now refuses private byte uploads unless the server explicitly attests encrypted storage. Do not mark private attachments production-ready until end-to-end encryption and recipient-authorization acceptance passes.
 
-## Shared reliability and security rules
-- JSON over HTTP(S); use HTTPS for public endpoints and private-network HTTP only for explicitly private service hostnames.
-- Use distinct high-entropy service credentials per direction and audience; keep them in server-side secret stores only.
-- Propagate a request ID across each service hop. Never log JWTs, service tokens, signed URLs, private content, or raw authorization headers.
-- Enforce strict JSON schemas, body and batch limits, request deadlines, bounded concurrency and bounded retries.
-- Retry only operations that are idempotent or protected by an idempotency key. A 2xx acknowledgement means durable acceptance only where the receiving contract explicitly guarantees it.
-- Preserve privacy, blocks, moderation and deletion tombstones across every projection and delivery path.
-- Readiness must include required dependencies, not merely process liveness. Optional ranking may fall back only according to explicit Backend policy.
-- Use additive/versioned changes. Update both producer and consumer plus shared fixtures and tests before emitting a new contract.
+## Native video player acceptance
 
-## Known integration gates (not to be represented as completed)
-- Backend -> Data Centre typed platform client and matching route coverage are not verified as implemented.
-- TV catalogue API `GET /api/tv/catalog` is not registered in the Backend mainline; the health-monitor workflow cannot run successfully until a catalogue source and endpoint are implemented.
-- CDN production hostname/origin wiring and private-media end-to-end verification must be checked in the deployed environment; repository configuration alone is not proof.
-- Data Centre's documented API route inventory must match the actual platform server handlers before clients are generated.
-- Full cross-repository contract tests and deployment smoke tests must pass against the same immutable image versions before production promotion.
+- HTMLMediaElement is used for direct Blogger files on the web.
+- Flutter video_player is used for direct Blogger files on native platforms, including scrubbing and buffering/error recovery.
+- Only HTTPS Blogger-owned media hosts and supported media extensions are accepted as direct files.
+- Blogger's signed video.g player is validated and kept on Blogger; Testagram does not proxy, rewrite or cache its token.
+- YouTube/Vimeo URLs are not promoted into the native player or public Blogger video feed.
+- Acceptance requires real Blogger-owned video playback on Android and web, including seeking, fullscreen where supported, buffering recovery and creator ownership verification.
 
-## Release acceptance
-1. Verify each repository's own CI on the proposed integration branch.
-2. Run producer/consumer contract tests for Flutter/Backend, Backend/Algorithm, Backend/Federation, Backend/Data Centre and Backend/CDN media URL behavior.
-3. Verify private-network DNS, ports, TLS, secrets, readiness and timeouts in staging.
-4. Exercise authorization failures, malformed/oversized payloads, duplicate requests, upstream outage, retry and recovery.
-5. Verify media upload -> completion -> CDN retrieval, including private-media denial and byte-range behavior.
-6. Keep all changes in reviewable PRs. Merge and deploy only after the release owner explicitly approves the verified set.
+## Cross-repository integration rules
 
+- Main is the only product API authority. Flutter calls Main; Actions Rank and Testagram API are build-time contracts; Federation is called through Main; CDN is compatibility-only.
+- No duplicate API route, upload pipeline, database, media store, background service or video service may be introduced in another repository.
+- Cross-repository dependencies are pinned to immutable commit SHAs.
+- CI permissions are least-privilege; secrets are never copied between repos or exposed to client builds.
+- Every public media operation is idempotent and reconciled against Blogger before it appears as a verified asset.
+- Do not claim success from a UI flag or JSON capability. Verify provider acceptance, ownership, integrity and playback.
 
-## Flutter feature route mapping and current ingress verification (2026-11-26)
+## Current verified work and open acceptance
 
-The Flutter client uses the public Backend as its product API. Backend capability operations are sent to POST /api/capability with the native access token; a capability name is not a public microservice hostname.
+- Main's public video feed is Blogger-only and uses the shared public Blogger post inventory.
+- Main's web player accepts Blogger native video.g embeds and direct Blogger media URLs; YouTube iframe messaging and YouTube/Vimeo embed resolution were removed.
+- Flutter's public video feed consumes GET /api/public/videos and uses video_player for direct Blogger files; opaque Blogger player tokens open Blogger's own player.
+- Flutter's old /api/video/* creator/HLS client was removed. Public uploads through the old alternate media endpoint are rejected; the mobile feed hands public-media publishing to the shared Blogger web publisher.
+- Private Flutter media uploads fail closed unless encryption is attested.
+- API OpenAPI and route inventory no longer publish the retired /api/video/* creator/HLS routes.
+- Real account-backed Blogger upload, exact post synchronization, production Android playback, production web playback, range/seek and recovery tests remain acceptance work. Green CI does not prove those external-provider journeys.
 
-- Authentication is owned by NativeAuthClient at /api/auth/*.
-- Authentication is owned by NativeAuthClient at /api/auth/*. Separate identity application and verification evidence routes are owned by IdentityVerificationClient: /api/identity/applications, application status/provisioning/verification, session status, and evidence reservation/upload/submit. Evidence bytes are sent only to the same HTTPS Backend origin after validating the returned upload path; identity application/session capabilities are stored in platform secure storage without passwords or raw evidence.
-- Public discovery feed, feed lanes, profiles, posts, replies, post interaction summaries/lists, bookmarks, lists, hashtags, search, notifications, knowledge, polls, federation preferences/subscriptions, wallet actions, browsing history and owned/private media routes use BackendApi against TESTAGRAM_API_URL.
-- Direct-message and call-session metadata uses Backend capabilities. Message plaintext/send remains disabled until the client has verified device-key registration, recipient-key verification and decryption. A call session or signaling ticket does not prove media is connected.
-- Threads list/detail, create, media attachment, delete, like/repost/bookmark toggles, individual state reads, batch state reads and interaction lists use BackendApi against the registered /api/threads routes. Browsing history and private-media list/download routes are also represented by BackendApi methods.
-- Audio Spaces lifecycle operations (discover/create/join/leave/speaker request/host decision/update/end/Super Chat) use Backend capabilities. The current Data Centre realtime contract explicitly requires a dedicated multi-party media transport/SFU for group Spaces; the one-to-one signaling room is not a substitute.
-- Algorithm and Federation remain private Backend-to-service calls. Flutter must not call either service directly.
-- Data Centre media lifecycle remains Backend-mediated. Flutter must not receive provider credentials or call the private media service directly.
-- The Data Centre video service is a distinct service (listener defaults to :8790). The current public Caddyfile routes api.testagram.site to api:8080 and does not route /v1/videos or /v1/feed to the video service. Consequently TESTAGRAM_VIDEO_API_URL has no default and must remain unset until a reviewed public HTTPS ingress targets that service. Pointing it at TESTAGRAM_API_URL would route video calls to the wrong handler.
-- The realtime Worker documentation states that it is not publicly deployed/routed. Do not enable call or group-audio media UX merely because Backend lifecycle routes exist.
+## Release gate
 
-Normal Flutter navigation deliberately excludes staff-only identity review routes, provider callbacks, OPTIONS handlers, /internal/*, health/metrics endpoints, replication ingress and private service APIs. These exclusions are security boundaries, not missing product screens.
-
-## Client coverage additions from the 2026-11-26 parity audit
-
-- Browsing history is now a first-class client screen: GET/POST/DELETE `/api/social/history` are represented by `getBrowsingHistory`, `recordBrowsingHistory` and `clearBrowsingHistory`; `/history` resolves to the screen. Post and thread history entries reopen their exact detail screens. Video entries reopen the Video feed; direct video deep links remain dependent on the separate Data Centre ingress.
-- Individual threads have a validated `/threads/{uuid}` deep link and open `ThreadDetailScreen`, backed by GET `/api/threads/{thread_id}`. Thread likes, reposts, bookmarks, state batches and interaction lists stay on the canonical `/api/threads/*` routes.
-- Conversation messages now expose the Backend-supported `testagram.messages.react` and `testagram.messages.delete` capabilities. The UI permits reaction and sender-only deletion; deletion is committed by the Backend with its durable communication outbox event.
-- The Backend's `testagram.messages.send_encrypted`, `testagram.messages.edit_encrypted` and `testagram.messages.attach` capabilities intentionally return `E2EE_NOT_READY`. They are not presented as working send/edit/attachment controls in Flutter. Message plaintext remains hidden until the reviewed device-key, recipient-verification and decryption lifecycle is implemented.
-- `testagram.realtime.ticket` and `testagram.media.token` are Backend-issued, short-lived signaling/media credentials. Flutter does not request them until a verified public realtime endpoint, WebRTC transport, permissions and media-encryption lifecycle are deployed. A call history/session record is not evidence of a live call.
-- `testagram.posts.like*`, `testagram.posts.repost*`, `testagram.replies.create`, `testagram.bookmarks.*`, and `testagram.notifications.*` are implemented through the matching first-class `/api/social/*` routes where available; capability aliases are not additional microservice endpoints. Follow-request capabilities dispatch to the same canonical `/api/social/follow-requests/*` handlers.
-- The parity boundary excludes staff/admin identity review, provider callbacks, infrastructure health/metrics, replication ingress and private microservice endpoints. TV health and IPTV social routes are a separate optional TV surface and are not silently mapped into the core social navigation.
-
-
-## Private drafts, stories and moderation appeals (2026-12-02)
-
-The Flutter `BackendApi` exposes the private-draft lifecycle (`GET/POST /api/social/drafts`, `GET/PUT/DELETE /api/social/drafts/{draft_id}`), the 24-hour story lifecycle (`GET/POST /api/social/stories`, `GET/DELETE /api/social/stories/{story_id}`, story views and reactions), and user-owned moderation appeal create/status routes. Every operation uses the canonical Testagram-native bearer token and the public Backend origin.
-
-Draft ownership, draft media readiness/ownership, story audience visibility, protected-account state, follow acceptance, block relationships, expiry and moderation are Backend decisions. Flutter never sends an owner ID as an authorization claim. Story bytes are private Data Centre media: the client must request a short-lived viewer-bound media assertion and send it in the Authorization header to the CDN; it must never expose a raw storage URL or place the assertion in a query string.
-
-These methods depend on the coordinated Backend and OpenAPI changes in Testagram-backend PR #699 and testagram-api PR #241. They are not production-adoptable until the corresponding Backend handlers and contract are merged and deployed together.
+1. All six repository PRs are reviewed against this contract.
+2. Main, Flutter, Actions Rank, API contract and Federation CI pass; CDN compatibility tests pass.
+3. Real Google OAuth and member-owned Blogger acceptance succeeds with photo and video posts.
+4. Native web and Flutter players play the same verified Blogger media without YouTube.
+5. Private media remains blocked until encryption and recipient authorization are proven.
+6. Production deployment runs through GitHub Actions to Cloudflare, with post-deploy health checks and rollback.
+7. No DNS cutover, VPS provisioning, container deployment or competing backend is introduced.
