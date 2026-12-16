@@ -384,60 +384,21 @@ void main() {
       api.close();
     });
 
-    test('waits for Data Centre replication before returning a ready upload', () async {
-      var completionAttempts = 0;
+    test('rejects legacy public uploads before sending any media bytes', () async {
+      var requests = 0;
       final api = BackendApi(
         baseUri: Uri.parse('https://api.testagram.site'),
-        getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
-        client: MockClient((request) async {
-          if (request.method == 'POST' && request.url.path == '/api/media/upload-intent') {
-            return http.Response(jsonEncode({
-              'ok': true,
-              'data': {
-                'key': 'users/alice/0123456789abcdef0123456789abcdef',
-                'url': '/api/media/upload?key=users%2Falice%2F0123456789abcdef0123456789abcdef',
-              },
-            }), 201);
-          }
-          if (request.method == 'PUT' && request.url.path == '/api/media/upload') {
-            return http.Response('', 204);
-          }
-          if (request.method == 'POST' && request.url.path == '/api/media/complete') {
-            completionAttempts++;
-            if (completionAttempts == 1) {
-              return http.Response(jsonEncode({
-                'ok': true,
-                'data': {
-                  'key': 'users/alice/0123456789abcdef0123456789abcdef',
-                  'status': 'replication_pending',
-                  'retry_after_ms': 1000,
-                },
-              }), 202);
-            }
-            return http.Response(jsonEncode({
-              'ok': true,
-              'data': {
-                'key': 'users/alice/0123456789abcdef0123456789abcdef',
-                'status': 'ready',
-                'visibility': 'public',
-                'content_type': 'image/jpeg',
-                'size_bytes': 3,
-              },
-            }), 201);
-          }
-          return http.Response('{}', 404);
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((_) async {
+          requests++;
+          return http.Response('{}', 200);
         }),
       );
-
-      final asset = await api.uploadPublicImage(
-        name: 'photo.jpg',
-        contentType: 'image/jpeg',
-        bytes: [1, 2, 3],
+      await expectLater(
+        api.uploadPublicImage(name: 'photo.jpg', contentType: 'image/jpeg', bytes: [1, 2, 3]),
+        throwsA(isA<BackendApiException>()),
       );
-
-      expect(completionAttempts, 2);
-      expect(asset['status'], 'ready');
-      expect(asset['size_bytes'], 3);
+      expect(requests, 0);
       api.close();
     });
 
@@ -452,6 +413,7 @@ void main() {
             return http.Response(jsonEncode({
               'ok': true,
               'data': {
+                'encrypted': true,
                 'key': 'users/alice/0123456789abcdef0123456789abcdef',
                 'url': '/api/media/upload?key=users%2Falice%2F0123456789abcdef0123456789abcdef',
               },
@@ -1038,55 +1000,21 @@ void main() {
     });
 
 
-    test('uploads an image through the bounded gateway and verifies its checksum', () async {
-      final requests = <http.Request>[];
+    test('refuses legacy public media storage and preserves Blogger as the public authority', () async {
+      var requests = 0;
       final api = BackendApi(
         baseUri: Uri.parse('https://api.testagram.site'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
-        client: MockClient((request) async {
-          requests.add(request);
-          if (request.url.path == '/api/media/upload-intent') {
-            return http.Response(jsonEncode({
-              'ok': true,
-              'data': {'key': 'media/key-1', 'url': '/api/media/upload?key=media%2Fkey-1'},
-            }), 201);
-          }
-          if (request.method == 'PUT') return http.Response('', 204);
-          if (request.url.path == '/api/media/complete') {
-            return http.Response(jsonEncode({
-              'ok': true,
-              'data': {'key': 'media/key-1', 'status': 'ready', 'public_url': 'https://cdn.testagram.site/key-1'},
-            }), 201);
-          }
-          return http.Response('unexpected request', 500);
+        client: MockClient((_) async {
+          requests++;
+          return http.Response('{}', 200);
         }),
       );
-
-      final asset = await api.uploadPublicImage(
-        name: 'photo.png',
-        contentType: 'image/png',
-        bytes: [1, 2, 3],
+      await expectLater(
+        api.uploadPublicImage(name: 'photo.png', contentType: 'image/png', bytes: [1, 2, 3]),
+        throwsA(isA<BackendApiException>()),
       );
-
-      expect(asset['key'], 'media/key-1');
-      expect(requests.map((request) => request.method), ['POST', 'PUT', 'POST']);
-      expect(requests[0].url.path, '/api/media/upload-intent');
-      expect(jsonDecode(requests[0].body), {
-        'name': 'photo.png',
-        'content_type': 'image/png',
-        'visibility': 'public',
-        'size_bytes': 3,
-      });
-      expect(requests[1].url.path, '/api/media/upload');
-      expect(requests[1].headers['authorization'], 'Bearer jwt');
-      expect(requests[1].headers['content-type'], 'image/png');
-      expect(requests[1].bodyBytes, [1, 2, 3]);
-      expect(jsonDecode(requests[2].body), {
-        'key': 'media/key-1',
-        'visibility': 'public',
-        'content_type': 'image/png',
-        'checksum_sha256': '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',
-      });
+      expect(requests, 0);
       api.close();
     });
 
@@ -1100,7 +1028,7 @@ void main() {
           if (request.url.path == '/api/media/upload-intent') {
             return http.Response(jsonEncode({
               'ok': true,
-              'data': {'key': 'media/private-key-1', 'url': '/api/media/upload?key=media%2Fprivate-key-1'},
+              'data': {'encrypted': true, 'key': 'media/private-key-1', 'url': '/api/media/upload?key=media%2Fprivate-key-1'},
             }), 201);
           }
           if (request.method == 'PUT') return http.Response('', 204);
@@ -2046,6 +1974,7 @@ void main() {
             return http.Response(jsonEncode({
               'ok': true,
               'data': {
+                'encrypted': true,
                 'key': 'users/alice/1123456789abcdef0123456789abcdef',
                 'url': '/api/media/upload?key=users%2Falice%2F1123456789abcdef0123456789abcdef',
               },
