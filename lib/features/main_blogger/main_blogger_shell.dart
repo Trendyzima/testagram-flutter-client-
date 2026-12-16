@@ -278,6 +278,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   Map<String, dynamic>? _pendingDraft;
   Map<String, dynamic>? _verifiedMedia;
   bool _busy = false;
+  bool _publishInDoubt = false;
+  String? _publishIdempotencyKey;
   String? _error;
   String? _notice;
 
@@ -334,10 +336,40 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       if (!mounted) return;
       setState(() {
         _pendingDraft = result;
-        _notice = 'Blogger draft created. In the Blogger editor, select the same file, insert it, and save as a draft. Return here and synchronize it.';
+        _notice = (result['postId'] ?? '').toString().isNotEmpty
+          ? 'Blogger draft created. In the Blogger editor, select the same file, insert it, and save as a draft. Return here and synchronize it.'
+          : 'Main is still reconciling the Blogger draft. Check its status before opening the editor.';
       });
       final dashboard = Uri.tryParse((result['dashboardUrl'] ?? '').toString());
       if (dashboard != null && dashboard.scheme == 'https' && dashboard.host == 'draft.blogger.com') {
+        await launchUrl(dashboard, mode: LaunchMode.externalApplication);
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _checkUploadStatus() async {
+    final key = (_pendingDraft?['idempotencyKey'] ?? '').toString();
+    if (key.isEmpty) {
+      setState(() => _error = 'The Blogger upload has no reconciliation key. Start a new media draft.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final status = await widget.api.getUploadStatus(key);
+      if (!mounted) return;
+      setState(() {
+        _pendingDraft = {...?_pendingDraft, ...status, 'idempotencyKey': key};
+        _notice = (status['postId'] ?? '').toString().isNotEmpty
+            ? 'Blogger draft is ready. Open Blogger, add the selected media, and save as a draft.'
+            : 'Blogger is still reconciling the draft. Wait a moment and check again.';
+      });
+      final dashboard = Uri.tryParse((status['dashboardUrl'] ?? '').toString());
+      if ((status['postId'] ?? '').toString().isNotEmpty && dashboard != null &&
+          dashboard.scheme == 'https' && dashboard.host == 'draft.blogger.com') {
         await launchUrl(dashboard, mode: LaunchMode.externalApplication);
       }
     } catch (error) {
@@ -390,6 +422,10 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
     final blogId = _blogId;
     final title = _title.text.trim();
     final caption = _caption.text.trim();
+    if (_selectedMedia != null && _verifiedMedia == null) {
+      setState(() => _error = 'Complete the Blogger editor upload and synchronize its verified media before publishing.');
+      return;
+    }
     if (blogId == null || title.isEmpty || caption.isEmpty) {
       setState(() => _error = 'Choose a Blogger blog and enter both a title and caption.');
       return;
@@ -416,29 +452,36 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           throw const MainBloggerApiException('Blogger returned an unsupported media type.');
         }
       }
+      _publishIdempotencyKey ??= widget.api.newIdempotencyKey();
       final result = await widget.api.publishBloggerPost(
         blogId: blogId,
         title: title,
         content: html,
         sourceMediaAssetId: sourceAssetId,
+        idempotencyKey: _publishIdempotencyKey,
       );
       if (!mounted) return;
       final publishedPost = result['post'] is Map
           ? Map<String, dynamic>.from(result['post'] as Map)
           : <String, dynamic>{};
       final publishStatus = (publishedPost['publishStatus'] ?? result['publishStatus'] ?? '').toString();
+      final succeeded = publishStatus == 'succeeded' || publishedPost['published'] == true;
       setState(() {
-        _notice = publishStatus == 'succeeded' || publishedPost['published'] == true
+        _notice = succeeded
             ? 'Published and reconciled with your Blogger blog.'
-            : 'Blogger is still reconciling this publication. Check the post status before retrying.';
-        _pendingDraft = null;
-        _verifiedMedia = null;
-        _selectedMedia = null;
-        _mediaType = null;
-        _title.clear();
-        _caption.clear();
+            : 'Blogger is still reconciling this publication. Retry without changing the title or caption.';
+        _publishInDoubt = !succeeded;
+        if (succeeded) {
+          _pendingDraft = null;
+          _verifiedMedia = null;
+          _selectedMedia = null;
+          _mediaType = null;
+          _publishIdempotencyKey = null;
+          _title.clear();
+          _caption.clear();
+        }
       });
-      await widget.onPublished();
+      if (succeeded) await widget.onPublished();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -464,12 +507,12 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           value: blog['blog_id']?.toString(),
           child: Text((blog['name'] ?? 'Blogger blog').toString(), overflow: TextOverflow.ellipsis),
         )).toList(),
-        onChanged: _busy ? null : (value) => setState(() => _blogId = value),
+        onChanged: _busy || _publishInDoubt ? null : (value) => setState(() { _blogId = value; _pendingDraft = null; _verifiedMedia = null; _selectedMedia = null; _publishIdempotencyKey = null; }),
       ),
       const SizedBox(height: 14),
-      TextField(controller: _title, enabled: !_busy, decoration: const InputDecoration(labelText: 'Post title', border: OutlineInputBorder())),
+      TextField(controller: _title, enabled: !_busy && !_publishInDoubt, decoration: const InputDecoration(labelText: 'Post title', border: OutlineInputBorder())),
       const SizedBox(height: 12),
-      TextField(controller: _caption, enabled: !_busy, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Caption / text', border: OutlineInputBorder())),
+      TextField(controller: _caption, enabled: !_busy && !_publishInDoubt, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Caption / text', border: OutlineInputBorder())),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, children: [
         OutlinedButton.icon(onPressed: _busy ? null : () => _pickMedia(false), icon: const Icon(Icons.photo_outlined), label: const Text('Choose photo')),
