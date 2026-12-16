@@ -1897,7 +1897,7 @@ class BackendApi {
       headers: const {'Accept': 'application/json'},
     ).timeout(const Duration(seconds: 30)));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception('Blogger video feed unavailable (' + response.statusCode.toString() + ').');
+      throw Exception('Blogger video feed unavailable (\${response.statusCode}).');
     }
     final payload = jsonDecode(response.body);
     if (payload is! Map<String, dynamic> || payload['feed'] is! Map) {
