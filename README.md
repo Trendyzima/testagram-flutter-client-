@@ -2,21 +2,22 @@
 
 The canonical native Flutter application for Testagram. This repository is intended to replace the Flutter/mobile client currently nested under the legacy legacy client frontend. It is not a second backend and it does not own account, post, social-graph, ranking, federation, or media-storage records.
 
-## Six runtime repositories + API contract control plane
+## Six-repository architecture
 
-- **This repository — Flutter client:** native presentation, navigation, local UX state, device permissions and API transport.
-- **Testagram Backend:** canonical Testagram identity, native authentication, account linking, authorization, profiles, posts, social graph, feed orchestration and public API.
-- **Testagram CDN:** media delivery, edge caching and range/HLS transport. Private-media access remains origin-authoritative; the CDN must not turn private storage objects into public URLs.
-- **The Algorithm:** private ranking and recommendations. The client never calls it directly.
-- **Testagram Data Centre:** deployment, object-storage durability, infrastructure, backups and restore. Storage objects remain private and are not exposed directly by the client.
-- **Federated Content:** ActivityPub protocol state and remote delivery. The client never calls it directly.
-- **Testagram API:** OpenAPI contracts, private service schemas, event definitions, Dart/TypeScript SDKs, immutable source pins and cross-repository compatibility CI. It is not a runtime service or request-path gateway.
+- Main Testagram (blogger-and-GitHub-): sole frontend/API/Worker runtime, auth, publishing, feeds, media orchestration and verification.
+- Flutter client (this repository): native UI and native Blogger video playback; no separate video API or public media store.
+- Actions Rank: ranking contracts and GitHub Actions validation only.
+- Testagram API: OpenAPI, route inventory, SDK contracts and compatibility tests only.
+- Federation: ActivityPub protocol library called through Main.
+- CDN: compatibility and delivery tooling only; no canonical public media storage, HLS/DASH runtime or product API.
+
+There is no VPS or competing backend runtime. GitHub Actions is the build/deploy control plane; Cloudflare Workers/Pages and D1 host the Main product runtime.
 
 ## Hard security boundaries
 
 - Flutter authentication is Testagram-owned. The client uses the Backend's native login, refresh, logout and password-recovery endpoints; it does not use a third-party identity SDK or provider JWTs.
 - All authenticated product data operations go through the public Testagram Backend API using short-lived Testagram access tokens. The rotating refresh token is stored in platform secure storage; access tokens remain in memory.
-- Media delivery must use the Testagram CDN and the Backend/CDN authorization contract; do not return direct object-storage URLs to clients. Private assets must be authorized at the origin and excluded from shared caching unless the origin explicitly marks them public.
+- Public photos and videos are stored on the publishing member's connected Blogger blog. Flutter consumes Main's verified Blogger media references; it never uploads public media to a second store. Private attachments require encryption and recipient authorization; the client fails closed without an explicit encryption attestation.
 - Never connect from Flutter directly to PostgreSQL/Neon, private service APIs, queues, object-store credentials, or federation/ranking services.
 - Never add Supabase SDKs, Supabase URLs/keys, Edge Function calls, or direct database access.
 - Never add Upstash or hosted Redis dependencies.
@@ -53,7 +54,7 @@ This is an expanding migration slice, **not full legacy client feature parity or
 2. No Supabase SDK/import/env/URL/Edge Function/database operation remains in the Flutter client.
 3. No Upstash/Redis dependency is introduced in the client.
 4. All authenticated operations use Testagram native access tokens and Backend authorization.
-5. Backend, Algorithm, Data Centre, Federation and CDN integration contracts pass across the six runtime repositories, with API contract-governance checks.
+5. Main, Flutter, Actions Rank, Testagram API, Federation and CDN contracts pass across the six repositories.
 6. `flutter analyze`, `flutter test`, Android debug/release builds and real-device smoke tests pass.
 7. Existing legacy client data, deep links, app identity/signing and user sessions are migrated safely before retiring the old client.
 8. legacy client is not deleted or archived until the native client reaches verified feature parity and production cutover is approved.
@@ -86,7 +87,7 @@ The Flutter CI runs `tool/check_dependency_boundary.dart`, which fails if Supaba
 - Profile read/update, direct messages, voice/video calls, wallet and M-Pesa, TV studio, creator/advertising, admin/moderation and federation: no feature is marked complete merely because a legacy route exists.
 
 
-## Seven-repository Testagram integration
+## Six-repository Testagram integration
 
 This repository is one component of a single Testagram product. The shared ownership map, runtime request flow, security boundaries, hostname ownership and release gates are maintained in the [Testagram API integration control plane](https://github.com/Trendyzima/testagram-api). That repository is build-time contract governance only; it is not a runtime gateway.
 
