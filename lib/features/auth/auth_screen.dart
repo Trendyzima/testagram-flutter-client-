@@ -77,6 +77,10 @@ class _AuthScreenState extends State<AuthScreen> {
         }
         break;
       case AuthEntryMode.verifyEmail:
+        if (widget.authClient is MainMobileAuthClient) {
+          _page = _Page.signIn;
+          break;
+        }
         _page = _Page.verify;
         if (entry.hasCompleteCallback) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1092,7 +1096,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   style: OutlinedButton.styleFrom(foregroundColor: blue, side: const BorderSide(color: Color(0xFFB9D2FA)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
                 )),
               ],
-            ] else
+            ] else if (_page != _Page.signIn)
               Align(
                 alignment: Alignment.center,
                 child: TextButton.icon(
