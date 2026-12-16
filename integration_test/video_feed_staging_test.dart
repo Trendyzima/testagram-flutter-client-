@@ -1,83 +1,69 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:testagram/core/backend_api.dart';
-import 'package:testagram/features/video/video_feed_screen.dart';
+import 'package:testagram/features/video/blogger_video_feed_screen.dart';
 import 'package:video_player/video_player.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  const apiOrigin = String.fromEnvironment('TESTAGRAM_STAGING_API_URL');
-  const accessToken = String.fromEnvironment('TESTAGRAM_STAGING_ACCESS_TOKEN');
-  const expectedVideoId = String.fromEnvironment('TESTAGRAM_STAGING_VIDEO_ID');
+  const mainWorkerUrl = String.fromEnvironment('TESTAGRAM_STAGING_MAIN_WORKER_URL');
+  const expectedPostUrl = String.fromEnvironment('TESTAGRAM_STAGING_BLOGGER_POST_URL');
   const expectedVideoTitle = String.fromEnvironment('TESTAGRAM_STAGING_VIDEO_TITLE');
 
   testWidgets(
-    'real Android feed initializes, plays and seeks the published staging video',
+    'real Android plays and seeks a Blogger-hosted video with the native player',
     (tester) async {
-      expect(apiOrigin, isNotEmpty, reason: 'Staging API origin must be supplied');
-      expect(accessToken, isNotEmpty, reason: 'Short-lived staging access token must be supplied');
-      expect(expectedVideoId, isNotEmpty, reason: 'Exact disposable video ID must be supplied');
-      expect(expectedVideoTitle, isNotEmpty, reason: 'Exact disposable video title must be supplied');
+      expect(mainWorkerUrl, isNotEmpty, reason: 'Main Worker origin is required');
+      expect(expectedPostUrl, isNotEmpty, reason: 'Exact public Blogger post URL is required');
+      expect(expectedVideoTitle, isNotEmpty, reason: 'Exact Blogger video title is required');
 
-      final baseUri = Uri.parse(apiOrigin);
-      final api = BackendApi(
-        baseUri: baseUri,
-        getAccessToken: ({bool forceRefresh = false}) async => accessToken,
+      final baseUri = Uri.parse(mainWorkerUrl);
+      final client = BloggerVideoFeedClient(baseUri);
+      final posts = await client.loadVideos();
+      expect(posts, isNotEmpty, reason: 'Main public Blogger video feed must be available');
+      final post = posts.firstWhere(
+        (item) => item.postKey == expectedPostUrl,
+        orElse: () => throw TestFailure('The expected Blogger post is absent from Main video feed'),
       );
+      final playback = await client.resolve(post.postKey);
+      expect(playback.mode, BloggerPlaybackMode.native,
+          reason: 'This acceptance fixture must expose a verified direct Blogger CDN video URL');
+      expect(BloggerVideoFeedClient.isDirectBloggerUrl(playback.url), isTrue);
 
-      final initialFeed = await api.getVideoFeed();
-      expect(initialFeed, isNotEmpty, reason: 'Staging video feed must contain the published test video');
-      expect(initialFeed.first['id'], expectedVideoId,
-          reason: 'The disposable acceptance video must be the newest feed item');
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: VideoFeedScreen(
-            api: api,
-            videoApiBaseUri: baseUri,
-          ),
-        ),
-      );
+      await tester.pumpWidget(MaterialApp(
+        home: BloggerVideoFeedScreen(mainWorkerBaseUri: baseUri),
+      ));
 
       final titleFinder = find.text(expectedVideoTitle);
       final playerFinder = find.byType(VideoPlayer);
-      VideoPlayerController? activeController;
+      VideoPlayerController? active;
       for (var attempt = 0; attempt < 90; attempt++) {
         await tester.pump(const Duration(seconds: 1));
         if (titleFinder.evaluate().isNotEmpty && playerFinder.evaluate().isNotEmpty) {
-          activeController = tester.widget<VideoPlayer>(playerFinder.first).controller;
-          if (activeController.value.isInitialized && activeController.value.isPlaying) {
-            break;
-          }
+          active = tester.widget<VideoPlayer>(playerFinder.first).controller;
+          if (active.value.isInitialized && active.value.isPlaying) break;
         }
       }
 
-      expect(titleFinder, findsOneWidget,
-          reason: 'The exact staging video must be the active item in the Flutter feed');
+      expect(titleFinder, findsOneWidget);
       expect(playerFinder, findsOneWidget,
-          reason: 'The native Flutter feed must render its initialized VideoPlayer');
-      expect(activeController, isNotNull,
-          reason: 'The feed must create a native video controller');
-      final controller = activeController!;
-      expect(controller.value.isInitialized, isTrue,
-          reason: 'Android must initialize the Backend-proxied HLS manifest');
-      expect(controller.value.isPlaying, isTrue,
-          reason: 'The feed must start actual native playback');
+          reason: 'Android must use Flutter video_player / ExoPlayer for direct Blogger media');
+      expect(active, isNotNull);
+      final controller = active!;
+      expect(controller.value.isInitialized, isTrue);
+      expect(controller.value.isPlaying, isTrue);
 
       await controller.seekTo(const Duration(seconds: 5));
       for (var attempt = 0; attempt < 20; attempt++) {
         await tester.pump(const Duration(milliseconds: 250));
-        if (controller.value.position >= const Duration(seconds: 4)) {
-          break;
-        }
+        if (controller.value.position >= const Duration(seconds: 4)) break;
       }
       expect(controller.value.position, greaterThanOrEqualTo(const Duration(seconds: 4)),
-          reason: 'Native HLS playback must seek forward successfully');
+          reason: 'Blogger CDN byte-range playback must seek successfully');
 
       await tester.pumpWidget(const SizedBox.shrink());
-      api.close();
+      client.close();
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
