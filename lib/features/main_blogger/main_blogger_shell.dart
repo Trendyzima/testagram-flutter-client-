@@ -157,7 +157,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
           if (title.isNotEmpty) Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           if (iframe != null && iframe.isNotEmpty) ...[
             const SizedBox(height: 10),
-            BloggerNativeVideoPlayer(url: iframe),
+            BloggerNativeVideoPlayer(key: ValueKey(iframe), url: iframe),
           ] else if (video != null && video.isNotEmpty) ...[
             const SizedBox(height: 10),
             _mediaLink(video, 'Open Blogger video'),
@@ -404,8 +404,12 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         sourceMediaAssetId: sourceAssetId,
       );
       if (!mounted) return;
+      final publishedPost = result['post'] is Map
+          ? Map<String, dynamic>.from(result['post'] as Map)
+          : <String, dynamic>{};
+      final publishStatus = (publishedPost['publishStatus'] ?? result['publishStatus'] ?? '').toString();
       setState(() {
-        _notice = result['publishStatus'] == 'succeeded' || result['published'] == true
+        _notice = publishStatus == 'succeeded' || publishedPost['published'] == true
             ? 'Published and reconciled with your Blogger blog.'
             : 'Blogger is still reconciling this publication. Check the post status before retrying.';
         _pendingDraft = null;
