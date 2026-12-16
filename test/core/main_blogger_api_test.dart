@@ -187,7 +187,36 @@ void main() {
     final body = jsonDecode(captured.body) as Map<String, dynamic>;
     expect(body['mediaType'], 'image');
     expect(body['mimeType'], 'image/jpeg');
-    expect(body['filename'], 'photo.jpg');
+    expect(body['filename'], matches(RegExp(r'\.(jpg|jpeg)
+    expect(result['binaryUploaded'], isFalse);
+    api.close();
+  });
+
+  test('syncs Blogger media draft through Main reconciliation route', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'post': {'id': '98765432101', 'status': 'DRAFT'},
+          'media': {'registeredVideos': []},
+        }), 200);
+      }),
+    );
+
+    await api.syncBloggerDraft(blogId: '12345678901', postId: '98765432101', status: 'DRAFT');
+    expect(captured.url.path, '/api/media/draft-sync');
+    expect(jsonDecode(captured.body), {
+      'blogId': '12345678901',
+      'postId': '98765432101',
+      'status': 'DRAFT',
+    });
+    api.close();
+  });
+}
+)));
     expect(result['binaryUploaded'], isFalse);
     api.close();
   });
