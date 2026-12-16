@@ -364,8 +364,26 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   void _removeSelectedPhoto(XFile file){setState((){_selectedImages.remove(file);_pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;_draftSessionIdempotencyKey=null;});}
   void _removeSelectedVideo(){setState((){_selectedVideo=null;_pendingDraft=null;_verifiedMedia=null;_publishIdempotencyKey=null;_draftSessionIdempotencyKey=null;});}
 
+  bool _validBloggerId(String value) =>
+      value.length >= 5 &&
+      value.length <= 30 &&
+      value.runes.every((character) => character >= 48 && character <= 57);
+
   Future<void> _openBloggerDraft(String blogId, String postId) async {
-    if (!RegExp(r'^\\d{5,30}  Future<void> _prepareBloggerDraft() async {
+    if (!_validBloggerId(blogId) || !_validBloggerId(postId)) {
+      if (mounted) {
+        setState(() => _error = 'Blogger returned an invalid draft address.');
+      }
+      return;
+    }
+    final uri = Uri.https('www.blogger.com', '/blog/post/edit/$blogId/$postId');
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      setState(() => _error = 'Blogger could not be opened. Open the exact draft in Blogger, then return to synchronize.');
+    }
+  }
+
+  Future<void> _prepareBloggerDraft() async {
     final blogId = _blogId;
     final file = _draftSeedFile;
     final type = _hasSelectedMedia ? _draftMediaType : null;
