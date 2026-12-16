@@ -786,7 +786,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         ],
       ),
       if (_restoredExpectedMediaCount > 0 && _selectedImages.isEmpty && _selectedVideo == null)
-        Text('Recovered draft: ' + _restoredExpectedMediaCount.toString() + ' selected media item(s). Synchronize the saved Blogger draft to continue.'),
+        Text('Recovered draft: $_restoredExpectedMediaCount selected media item(s). Synchronize the saved Blogger draft to continue.'),
       if (_hasSelectedMedia && _restoredExpectedMediaCount == 0) ...[
         Text(
           '${_selectedImages.length} photos · ${_selectedVideo == null ? '0' : '1'} video selected',
