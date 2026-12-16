@@ -31,7 +31,7 @@ jobs:
           channel: stable
           cache: true
       - name: Generate missing platform scaffolding
-        run: flutter create --org com.testagram --project-name app --platforms=android,web .
+        run: flutter create --org com.testagram --project-name app --platforms=android .
       - name: Configure native FCM platform requirements
         run: python3 tool/configure_native_push_platforms.py
       - name: Test native FCM platform scaffolding
@@ -66,7 +66,7 @@ jobs:
           if url.scheme != "https" or not url.hostname:
               raise SystemExit("CI Android artifact API target must be an HTTPS origin")
           host = url.hostname.lower().rstrip(".")
-          if host in {"api.testagram.site", "testagram.site", "www.testagram.site", "media.testagram.site", "cdn.testagram.site"}:
+          if host in {"api.testagram.site", "api.flixnet.testagram.site", "testagram.site", "www.testagram.site", "media.testagram.site", "cdn.testagram.site"}:
               raise SystemExit("Refusing to build CI QA artifacts that target production")
           if url.path not in ("", "/") or url.query or url.fragment or url.username or url.password:
               raise SystemExit("CI Android artifact API target must be a clean HTTPS origin")
@@ -114,30 +114,6 @@ jobs:
             --dart-define="TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID" \
             --dart-define="TESTAGRAM_FIREBASE_ANDROID_API_KEY=$TESTAGRAM_FIREBASE_ANDROID_API_KEY" \
             --dart-define="TESTAGRAM_FIREBASE_ANDROID_APP_ID=$TESTAGRAM_FIREBASE_ANDROID_APP_ID" 
-      - name: Build Flutter web
-        run: |
-          flutter build web --release \
-            --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" 
-          install -D cloudflare-pages/_headers build/web/_headers
-      - name: Verify versioned Flutter entry points
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$GITHUB_SHA"
-          sed -i "s#flutter_bootstrap\\.js#flutter_bootstrap.js?v=${version}#g" build/web/index.html
-          sed -i "s#main\\.dart\\.js#main.dart.js?v=${version}#g" build/web/flutter_bootstrap.js
-          grep -Fq "flutter_bootstrap.js?v=${version}" build/web/index.html
-          grep -Fq "main.dart.js?v=${version}" build/web/flutter_bootstrap.js
-      - name: Verify compiled authentication UI markers
-        shell: bash
-        run: |
-          set -euo pipefail
-          for marker in 'Sign up' 'Reset password' 'Create account' 'You do not need an ID document, ID number, selfie or identity approval to create an account.'; do
-            if ! grep -aFq "$marker" build/web/main.dart.js; then
-              echo "::error::Compiled Flutter web bundle is missing auth UI marker: $marker"
-              exit 1
-            fi
-          done
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v6
         with:
@@ -152,12 +128,5 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload Flutter web bundle
-        uses: actions/upload-artifact@v6
-        with:
-          name: testagram-web-build
-          path: build/web
           if-no-files-found: error
           retention-days: 14

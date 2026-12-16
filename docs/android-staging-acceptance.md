@@ -8,7 +8,7 @@ Create or configure the protected GitHub Actions environment named `staging`.
 
 Set the environment variable:
 
-- `TESTAGRAM_STAGING_API_URL`: the HTTPS origin of the isolated staging Backend. Do not use `https://api.testagram.site` or any production hostname.
+- `TESTAGRAM_STAGING_API_URL`: the HTTPS origin of the isolated staging Backend. Do not use `https://api.testagram.site`, `https://api.flixnet.testagram.site`, or any production hostname.
 
 Set these environment secrets:
 

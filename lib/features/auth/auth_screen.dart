@@ -77,6 +77,10 @@ class _AuthScreenState extends State<AuthScreen> {
         }
         break;
       case AuthEntryMode.verifyEmail:
+        if (widget.authClient is MainMobileAuthClient) {
+          _page = _Page.signIn;
+          break;
+        }
         _page = _Page.verify;
         if (entry.hasCompleteCallback) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -106,6 +110,10 @@ class _AuthScreenState extends State<AuthScreen> {
         entry.mode == AuthEntryMode.signIn &&
         !widget.requireVerification) {
       _page = _Page.signUp;
+    }
+    if (widget.authClient is MainMobileAuthClient) {
+      _page = _Page.signIn;
+      _notice = 'Sign in with the Google account that owns your Blogger blog. Testagram uses that verified identity for publishing.';
     }
   }
 
@@ -245,6 +253,18 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() { _busy = true; _error = null; _notice = null; });
     try { await fn(); } catch (e) { if (mounted) setState(() => _error = _friendly(e)); }
     finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    final client = widget.authClient;
+    if (client is! MainMobileAuthClient) {
+      setState(() => _error = 'Google sign-in is unavailable in this authentication mode.');
+      return;
+    }
+    await _run(() async {
+      await client.signInWithGoogle();
+      widget.onSignedIn();
+    });
   }
 
   Future<void> _signIn() async {
@@ -697,7 +717,9 @@ class _AuthScreenState extends State<AuthScreen> {
       _Page.identity => 'Identity verification',
     };
     final subtitle = switch (_page) {
-      _Page.signIn => 'Sign in to catch up with your people.',
+      _Page.signIn => widget.authClient is MainMobileAuthClient
+          ? 'Continue securely with your Google account.'
+          : 'Sign in to catch up with your people.',
       _Page.signUp => 'Join Testagram with your email address. Verify your email to activate your account. You do not need an ID document, ID number, selfie or identity approval to create an account.',
       _Page.forgot => 'We’ll send a secure link if an account matches that email.',
       _Page.verify => 'One quick step to secure your Testagram account.',
@@ -879,20 +901,20 @@ class _AuthScreenState extends State<AuthScreen> {
             // mobileHero() on narrow screens and brandPanel() on desktop.
             // Repeating the wordmark here caused duplicate branding at tablet
             // widths and in the desktop form column.
-            if (_page != _Page.verify) modeSwitch(),
+            if (_page != _Page.verify && widget.authClient is! MainMobileAuthClient) modeSwitch(),
             SizedBox(height: _page == _Page.verify ? 12 : 28),
             Text(title, style: TextStyle(fontSize: compact ? 29 : 32, height: 1.12, letterSpacing: -1.0, fontWeight: FontWeight.w800, color: isDark ? Colors.white : ink)),
             const SizedBox(height: 8),
             Text(subtitle, style: const TextStyle(fontSize: 14, height: 1.5, color: muted)),
             const SizedBox(height: 24),
-            if (_page == _Page.signUp) ...[
+            if (widget.authClient is! MainMobileAuthClient && _page == _Page.signUp) ...[
               field(controller: _username, label: 'Username', icon: Icons.alternate_email_rounded, prefix: '@', autocorrect: false, action: TextInputAction.next, validator: (value) {
                 final username = (value ?? '').trim().replaceFirst(RegExp(r'^@'), '');
                 return RegExp(r'^[a-zA-Z0-9_]{3,30}$').hasMatch(username) ? null : 'Use 3–30 letters, numbers or underscores.';
               }),
               const SizedBox(height: 14),
             ],
-            if ({_Page.signIn, _Page.signUp, _Page.forgot, _Page.verify}.contains(_page)) ...[
+            if (widget.authClient is! MainMobileAuthClient && {_Page.signIn, _Page.signUp, _Page.forgot, _Page.verify}.contains(_page)) ...[
               field(controller: _email, label: 'Email address', icon: Icons.mail_outline_rounded, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email], autocorrect: false, action: TextInputAction.next, validator: _emailValid),
               const SizedBox(height: 14),
             ],
@@ -912,7 +934,7 @@ class _AuthScreenState extends State<AuthScreen> {
               }),
               const SizedBox(height: 14),
             ],
-            if ({_Page.signIn, _Page.reset}.contains(_page)) ...[
+            if (widget.authClient is! MainMobileAuthClient && {_Page.signIn, _Page.reset}.contains(_page)) ...[
               field(
                 controller: _password,
                 label: _page == _Page.reset ? 'New password' : 'Password',
@@ -1034,7 +1056,10 @@ class _AuthScreenState extends State<AuthScreen> {
             if (_error != null) ...[const SizedBox(height: 16), statusMessage(_error!, error: true)],
             if (_notice != null) ...[const SizedBox(height: 16), statusMessage(_notice!, error: false)],
             const SizedBox(height: 20),
-            if (_page == _Page.signIn) primaryAction('Sign in', _signIn),
+            if (_page == _Page.signIn) primaryAction(
+              widget.authClient is MainMobileAuthClient ? 'Continue with Google' : 'Sign in',
+              widget.authClient is MainMobileAuthClient ? _signInWithGoogle : _signIn,
+            ),
             if (_page == _Page.signUp)
               primaryAction('Create account', _signUp),
             if (_page == _Page.forgot) primaryAction('Send reset link', _forgot),
@@ -1054,7 +1079,7 @@ class _AuthScreenState extends State<AuthScreen> {
               )),
             ],
             const SizedBox(height: 12),
-            if (_page == _Page.signIn) ...[
+            if (_page == _Page.signIn && widget.authClient is! MainMobileAuthClient) ...[
               Align(alignment: Alignment.center, child: TextButton(onPressed: _busy ? null : () => _go(_Page.forgot), child: const Text('Forgot password?'))),
               ...[
                 const SizedBox(height: 8),
@@ -1071,7 +1096,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   style: OutlinedButton.styleFrom(foregroundColor: blue, side: const BorderSide(color: Color(0xFFB9D2FA)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
                 )),
               ],
-            ] else
+            ] else if (_page != _Page.signIn)
               Align(
                 alignment: Alignment.center,
                 child: TextButton.icon(

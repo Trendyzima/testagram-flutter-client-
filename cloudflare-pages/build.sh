@@ -43,7 +43,7 @@ dart run tool/check_dependency_boundary.dart
 flutter analyze
 flutter test --reporter expanded
 
-TESTAGRAM_API_URL="${TESTAGRAM_API_URL:-https://api.testagram.site}"
+TESTAGRAM_API_URL="${TESTAGRAM_API_URL:-https://staging.invalid}"
 # Public identity-review enrollment is source-disabled for all builds.
 # Refuse legacy environment overrides instead of silently re-enabling the old gate.
 if [[ -n "${TESTAGRAM_IDENTITY_REGISTRATION_UI_ENABLED:-}" ]]; then

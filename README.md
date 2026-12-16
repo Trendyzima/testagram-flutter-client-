@@ -54,3 +54,17 @@ flutter test integration_test/video_feed_staging_test.dart -d <android-device-id
 ```
 
 A green Flutter build does not prove Blogger upload or playback. Record live-provider and device evidence separately.
+
+
+## Main mobile OAuth and session bridge
+
+The Android client authenticates through Main's PKCE-bound Google OAuth bridge. It does not hold Google provider tokens or client secrets. The app receives a short-lived Main access token and a rotating refresh token; the refresh token is stored in Android secure storage and access tokens remain in memory.
+
+- `GET /auth/google/mobile/start` starts the PKCE-bound handoff.
+- `testagram://oauth/callback` receives the one-time authorization code.
+- `POST /api/mobile/auth/exchange` exchanges the code and verifier.
+- `POST /api/mobile/auth/refresh` rotates the refresh token and revokes the session on reuse.
+- `POST /api/mobile/auth/logout` revokes the device session.
+- `GET /api/mobile/auth/session` returns the Main-authoritative member identity.
+
+The OAuth bridge is implemented in the integration branch; production acceptance still requires a real Android device, Google OAuth consent, live Blogger publishing and session-revocation tests.

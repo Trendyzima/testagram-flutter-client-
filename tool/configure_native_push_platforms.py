@@ -83,6 +83,27 @@ def configure_android(root: Path) -> None:
                 1,
             )
             manifest_tag = re.search(r"<manifest\b[^>]*>", manifest_source)
+    if 'android:scheme="testagram"' not in manifest_source:
+        activity_pattern = re.compile(
+            r'(<activity(?=\s)(?=[^>]*android:name="[^"]*MainActivity")[^>]*>)(.*?)(</activity>)',
+            re.DOTALL,
+        )
+        intent_filter = """
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="testagram" android:host="oauth" android:path="/callback" />
+            </intent-filter>
+        """
+        updated, activity_count = activity_pattern.subn(
+            lambda match: match.group(1) + match.group(2) + intent_filter + match.group(3),
+            manifest_source,
+            count=1,
+        )
+        if activity_count != 1:
+            raise ValueError("Generated Android MainActivity was not found for the secure Testagram OAuth callback.")
+        manifest_source = updated
     manifest.write_text(manifest_source, encoding="utf-8")
 
 
