@@ -358,7 +358,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   }
 
   Future<void> _persistDraftState() async {
-    if (!_hasSelectedMedia && _pendingDraft == null) return;
+    if (_draftSessionIdempotencyKey == null && _pendingDraft == null) return;
     try {
       await _storage.write(
         key: _storageKey,
@@ -400,7 +400,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       final expectedCount = decoded['expectedMediaCount'] is num
           ? (decoded['expectedMediaCount'] as num).toInt()
           : int.tryParse((decoded['expectedMediaCount'] ?? '').toString()) ?? 0;
-      if (blogId.isEmpty || expectedCount < 1 ||
+      if (blogId.isEmpty || sessionKey.isEmpty || expectedCount < 1 ||
           !widget.blogs.any((blog) => blog['blog_id']?.toString() == blogId)) {
         return;
       }
