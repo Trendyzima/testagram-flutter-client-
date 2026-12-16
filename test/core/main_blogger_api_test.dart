@@ -181,9 +181,13 @@ void main() {
       file: XFile.fromData(Uint8List.fromList([1, 2, 3]),
         name: 'photo.jpg', mimeType: 'image/jpeg'),
       mediaType: 'image',
+      idempotencyKey: 'testagram-profile-media-session-123456',
     );
 
     expect(captured.url.path, '/api/media/upload-session');
+    expect((jsonDecode(captured.body) as Map<String, dynamic>)['idempotencyKey'],
+        'testagram-profile-media-session-123456');
+    expect(result['idempotencyKey'], 'testagram-profile-media-session-123456');
     final body = jsonDecode(captured.body) as Map<String, dynamic>;
     expect(body['mediaType'], 'image');
     expect(body['mimeType'], 'image/jpeg');
