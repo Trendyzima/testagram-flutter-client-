@@ -37,11 +37,11 @@ Flutter must never report media success based only on a selected local file or a
 
 ## Blogger media handoff
 
-Blogger's native editor is the binary upload authority for this mobile flow. Flutter creates the draft and opens the Blogger dashboard. The user re-selects the chosen file in Blogger's editor, inserts it and saves the draft. Flutter then asks Main to synchronize the draft. Main verifies images/native video embeds against Blogger, registers asset ownership and links assets to the exact Blogger post.
+Blogger's native editor is the binary upload authority for this mobile flow. For photos, Flutter sends the image bytes to Main's `POST /api/media/upload` Mail2Blogger route with an idempotency key. Main sends the image through the creator's authorized Gmail-to-Blogger path; Flutter polls upload status until Main discovers the Blogger post. For native video, Flutter creates a Blogger draft and opens the Blogger dashboard. The user selects the video in Blogger's editor, inserts it and saves the draft. Flutter then asks Main to synchronize the exact resulting post. Main verifies images/native video embeds against Blogger, registers asset ownership and links assets to the exact Blogger post.
 
 The final post uses the same Blogger draft via `sourceMediaAssetId`. The content markup is restricted to Main's allowlisted tags and verified Blogger media URLs. Native video embeds use `https://www.blogger.com/video.g?token=...`; the Flutter feed renders these in an Android WebView with a strict HTTPS host allowlist.
 
-The current mobile composer handles one media asset per post. Multiple-photo batches, in-app Blogger account connection and direct in-app image-byte ingestion remain follow-on work. Do not claim those capabilities are complete.
+The current mobile composer handles one media asset per post. Multiple-photo batches and native in-app Blogger account connection remain follow-on work. Do not claim those capabilities are complete.
 
 ## Verification matrix
 
