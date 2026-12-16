@@ -143,6 +143,9 @@ class MainBloggerApi {
     String altText = '',
   }) async {
     final mime = file.mimeType ?? _mimeFromName(file.name);
+    final filename = file.name.trim().isEmpty
+        ? 'testagram-upload.${mime.split('/').last}'
+        : file.name;
     final idempotencyKey = newIdempotencyKey();
     final response = await _request(
       'POST',
@@ -152,7 +155,7 @@ class MainBloggerApi {
         'idempotencyKey': idempotencyKey,
         'mediaType': mediaType,
         'mimeType': mime,
-        'filename': file.name,
+        'filename': filename,
         'bytes': await file.length(),
         'altText': altText,
       },
