@@ -5,17 +5,19 @@ import 'package:material_ui/material_ui.dart';
 import 'core/app_config.dart';
 import 'core/auth/native_auth_client.dart';
 import 'core/backend_api.dart';
+import 'core/main_blogger_api.dart';
 import 'core/firebase_push_registration.dart';
 import 'core/testagram_theme.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/notifications/notifications_screen.dart';
 import 'features/settings/email_notification_settings_screen.dart';
 import 'app/main_shell.dart';
+import 'features/main_blogger/main_blogger_shell.dart';
 
 class TestagramApp extends StatefulWidget {
   const TestagramApp({super.key, this.authClient});
 
-  final NativeAuthClient? authClient;
+  final NativeAuthSession? authClient;
 
   @override
   State<TestagramApp> createState() => _TestagramAppState();
@@ -23,12 +25,12 @@ class TestagramApp extends StatefulWidget {
 
 class _TestagramAppState extends State<TestagramApp> {
   ThemeMode _themeMode = ThemeMode.system;
-  late final NativeAuthClient _authClient =
-      widget.authClient ?? NativeAuthClient(baseUri: AppConfig.backendOrigin);
+  late final NativeAuthSession _authClient =
+      widget.authClient ?? MainMobileAuthClient(baseUri: AppConfig.backendOrigin);
 
   @override
   void dispose() {
-    if (widget.authClient == null) _authClient.close();
+    if (widget.authClient == null) {\n      if (_authClient is MainMobileAuthClient) _authClient.close();\n      if (_authClient is NativeAuthClient) _authClient.close();\n    }
     super.dispose();
   }
 
@@ -77,7 +79,7 @@ class _AuthGateState extends State<AuthGate> {
   bool _loading = true;
   bool _signedIn = false;
   String? _restoreError;
-  BackendApi? _api;
+  BackendApi? _api;\n  MainBloggerApi? _mainApi;
   FirebasePushRegistration? _pushRegistration;
   Future<void>? _pushRegistrationStart;
   bool _consentPromptChecked = false;
@@ -93,26 +95,48 @@ class _AuthGateState extends State<AuthGate> {
         getAccessToken: widget.authClient.accessToken,
       );
 
-  Future<void> _restore() async {
+  MainBloggerApi _createMainApi() => MainBloggerApi(\n        baseUri: AppConfig.backendOrigin,\n        getAccessToken: widget.authClient.accessToken,\n      );\n\n  Future<void> _restore() async {
     if (mounted) setState(() => _loading = true);
     _restoreError = null;
     try {
-      final token = await widget.authClient.accessToken();
-      if (token != null && token.isNotEmpty) {
-        final api = _createApi();
-        try {
-          await api.getMyProfile();
-          _api = api;
-          _signedIn = true;
-        } catch (error) {
-          api.close();
+      if (widget.authClient is MainMobileAuthClient) {
+        final mobileAuth = widget.authClient as MainMobileAuthClient;
+        await mobileAuth.completeInitialLink();
+        final token = await mobileAuth.accessToken();
+        if (token != null && token.isNotEmpty) {
+          final api = _createMainApi();
+          try {
+            await api.getMe();
+            _mainApi = api;
+            _signedIn = true;
+          } catch (error) {
+            api.close();
+            _signedIn = false;
+            _restoreError = error is MainBloggerApiException
+                ? error.message
+                : 'Testagram could not validate your Main mobile session.';
+          }
+        } else {
           _signedIn = false;
-          _restoreError = error is BackendApiException
-              ? error.message
-              : 'Testagram could not validate your saved session. Check your connection and retry.';
         }
       } else {
-        _signedIn = false;
+        final token = await widget.authClient.accessToken();
+        if (token != null && token.isNotEmpty) {
+          final api = _createApi();
+          try {
+            await api.getMyProfile();
+            _api = api;
+            _signedIn = true;
+          } catch (error) {
+            api.close();
+            _signedIn = false;
+            _restoreError = error is BackendApiException
+                ? error.message
+                : 'Testagram could not validate your saved session. Check your connection and retry.';
+          }
+        } else {
+          _signedIn = false;
+        }
       }
     } catch (error) {
       _signedIn = false;
@@ -134,11 +158,19 @@ class _AuthGateState extends State<AuthGate> {
   void _onSignedIn() {
     _consentPromptChecked = false;
     _api?.close();
+    _mainApi?.close();
     setState(() {
-      _api = _createApi();
+      if (widget.authClient is MainMobileAuthClient) {
+        _mainApi = _createMainApi();
+        _api = null;\n        _mainApi = null;
+      } else {
+        _api = _createApi();
+        _mainApi = null;
+      }
       _signedIn = true;
       _restoreError = null;
     });
+    if (_mainApi != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybePromptSocialEmailConsent();
       _startPushRegistration();
@@ -160,7 +192,7 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _startPushRegistrationOnce() async {
     final api = _api;
-    if (!mounted || !_signedIn || api == null) return;
+    if (!mounted || !_signedIn || api == null || _mainApi != null) return;
     final registration = await FirebasePushRegistration.start(
       api: api,
       onNotificationTap: _openNotificationsFromPush,
@@ -210,7 +242,7 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _maybePromptSocialEmailConsent() async {
     final api = _api;
-    if (!mounted || !_signedIn || api == null || _consentPromptChecked) return;
+    if (!mounted || !_signedIn || api == null || _mainApi != null || _consentPromptChecked) return;
     _consentPromptChecked = true;
     try {
       final response = await api.getMyEmailNotificationPreferences();
