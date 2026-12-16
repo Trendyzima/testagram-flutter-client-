@@ -41,7 +41,7 @@ Blogger's native editor is the binary upload authority for this mobile flow. For
 
 The final post uses the same Blogger draft via `sourceMediaAssetId`. The content markup is restricted to Main's allowlisted tags and verified Blogger media URLs. Native video embeds use `https://www.blogger.com/video.g?token=...`; the Flutter feed renders these in an Android WebView with a strict HTTPS host allowlist.
 
-The current mobile composer handles one media asset per post. Multiple-photo batches and native in-app Blogger account connection remain follow-on work. Do not claim those capabilities are complete.
+The current mobile composer handles one media asset per post. Multiple-photo batches and native in-app Blogger account connection remain follow-on work. The current Main-backed shell is deliberately limited to feed, account and Blogger publishing; legacy messaging/calls, wallet, discovery, federation settings and other feature modules still require individual Main API contract migrations before they can be re-enabled. Do not claim those capabilities are complete.
 
 ## Verification matrix
 
