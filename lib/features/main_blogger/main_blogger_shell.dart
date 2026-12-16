@@ -118,7 +118,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   }
 
   Widget _postCard(Map<String, dynamic> entry) {
-    String atom(Map? value) => (value?['$t'] ?? '').toString();
+    String atom(Map? value) => (value?['\$t'] ?? '').toString();
     final title = atom(entry['title'] is Map ? entry['title'] as Map : null);
     final content = atom(entry['content'] is Map ? entry['content'] as Map : null);
     final authorRows = entry['author'];
