@@ -30,7 +30,10 @@ class _TestagramAppState extends State<TestagramApp> {
 
   @override
   void dispose() {
-    if (widget.authClient == null) {\n      if (_authClient is MainMobileAuthClient) _authClient.close();\n      if (_authClient is NativeAuthClient) _authClient.close();\n    }
+    if (widget.authClient == null) {
+      if (_authClient is MainMobileAuthClient) _authClient.close();
+      if (_authClient is NativeAuthClient) _authClient.close();
+    }
     super.dispose();
   }
 
@@ -79,7 +82,8 @@ class _AuthGateState extends State<AuthGate> {
   bool _loading = true;
   bool _signedIn = false;
   String? _restoreError;
-  BackendApi? _api;\n  MainBloggerApi? _mainApi;
+  BackendApi? _api;
+  MainBloggerApi? _mainApi;
   FirebasePushRegistration? _pushRegistration;
   Future<void>? _pushRegistrationStart;
   bool _consentPromptChecked = false;
@@ -95,7 +99,12 @@ class _AuthGateState extends State<AuthGate> {
         getAccessToken: widget.authClient.accessToken,
       );
 
-  MainBloggerApi _createMainApi() => MainBloggerApi(\n        baseUri: AppConfig.backendOrigin,\n        getAccessToken: widget.authClient.accessToken,\n      );\n\n  Future<void> _restore() async {
+  MainBloggerApi _createMainApi() => MainBloggerApi(
+        baseUri: AppConfig.backendOrigin,
+        getAccessToken: widget.authClient.accessToken,
+      );
+
+  Future<void> _restore() async {
     if (mounted) setState(() => _loading = true);
     _restoreError = null;
     try {
@@ -162,7 +171,8 @@ class _AuthGateState extends State<AuthGate> {
     setState(() {
       if (widget.authClient is MainMobileAuthClient) {
         _mainApi = _createMainApi();
-        _api = null;\n        _mainApi = null;
+        _api = null;
+        _mainApi = null;
       } else {
         _api = _createApi();
         _mainApi = null;
