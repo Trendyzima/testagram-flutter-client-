@@ -38,7 +38,7 @@ jobs:
     environment: production
     timeout-minutes: 40
     env:
-      TESTAGRAM_API_URL: https://api.testagram.site
+      TESTAGRAM_API_URL: https://api.flixnet.testagram.site
       BUILD_NAME: ${{ inputs.build_name }}
       BUILD_NUMBER: ${{ inputs.build_number }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.TESTAGRAM_ANDROID_UPLOAD_KEYSTORE_BASE64 }}
@@ -83,7 +83,7 @@ jobs:
             printf '::error::Missing production signing/configuration inputs: %s\n' "${missing[*]}"
             exit 1
           fi
-          [[ "$TESTAGRAM_API_URL" == "https://api.testagram.site" ]]
+          [[ "$TESTAGRAM_API_URL" == "https://api.flixnet.testagram.site" ]]
           if [[ -n "${TESTAGRAM_IDENTITY_REGISTRATION_UI_ENABLED:-}" ]]; then
             echo "::error::Retired identity-enrollment build override is forbidden."
             exit 1
@@ -109,7 +109,7 @@ jobs:
     environment: production
     timeout-minutes: 45
     env:
-      TESTAGRAM_API_URL: https://api.testagram.site
+      TESTAGRAM_API_URL: https://api.flixnet.testagram.site
       BUILD_NAME: ${{ inputs.build_name }}
       BUILD_NUMBER: ${{ inputs.build_number }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.TESTAGRAM_ANDROID_UPLOAD_KEYSTORE_BASE64 }}
