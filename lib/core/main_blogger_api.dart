@@ -180,12 +180,12 @@ class MainBloggerApi {
     String altText = '',
   }) async {
     final size = await file.length();
-    if (size <= 0 || size > 15 * 1024 * 1024) {
-      throw const MainBloggerApiException('Choose an image no larger than 15 MB.');
+    if (size <= 0 || size > 3 * 1024 * 1024) {
+      throw const MainBloggerApiException('Choose a JPEG, PNG or GIF image no larger than 3 MB.');
     }
     final mime = file.mimeType ?? _mimeFromName(file.name);
-    if (!mime.startsWith('image/')) {
-      throw const MainBloggerApiException('Only image files can use direct Blogger image ingestion.');
+    if (!const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime)) {
+      throw const MainBloggerApiException('Direct Blogger image ingestion supports JPEG, PNG and GIF only.');
     }
     final idempotencyKey = newIdempotencyKey();
     final bytes = await file.readAsBytes();
