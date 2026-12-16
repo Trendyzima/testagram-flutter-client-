@@ -19,6 +19,23 @@ class MainBloggerApiException implements Exception {
 /// the legacy BackendApi. Main owns Google identity, connected Blogger blogs,
 /// publishing, canonical posts and media reconciliation.
 class MainBloggerApi {
+  static const int directMail2BloggerImageMaxBytes = 3 * 1024 * 1024;
+  static const int bloggerEditorImageMaxBytes = 15 * 1024 * 1024;
+
+  static String mimeTypeForFile(XFile file) =>
+      (file.mimeType ?? _mimeFromName(file.name)).toLowerCase();
+
+  static bool supportsDirectMail2BloggerImage(int bytes, String mimeType) =>
+      bytes > 0 &&
+      bytes <= directMail2BloggerImageMaxBytes &&
+      const {'image/jpeg', 'image/png', 'image/gif'}.contains(mimeType.toLowerCase());
+
+  static bool supportsBloggerEditorImage(int bytes, String mimeType) =>
+      bytes > 0 &&
+      bytes <= bloggerEditorImageMaxBytes &&
+      const {'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif'}
+          .contains(mimeType.toLowerCase());
+
   MainBloggerApi({
     required this.baseUri,
     required this.getAccessToken,
