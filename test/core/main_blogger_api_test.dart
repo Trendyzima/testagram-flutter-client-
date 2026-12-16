@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -101,7 +102,7 @@ void main() {
 
     final result = await api.uploadImage(
       blogId: '12345678901',
-      file: XFile.fromData([1, 2, 3, 4], name: 'photo.jpg', mimeType: 'image/jpeg'),
+      file: XFile.fromData(Uint8List.fromList([1, 2, 3, 4]), name: 'photo.jpg', mimeType: 'image/jpeg'),
       altText: 'Test photo',
     );
 
