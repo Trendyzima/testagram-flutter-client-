@@ -313,6 +313,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       _mediaType = video ? 'video' : 'image';
       _pendingDraft = null;
       _verifiedMedia = null;
+      _publishIdempotencyKey = null;
+      _publishInDoubt = false;
       _error = null;
       _notice = '${file.name} selected. Blogger will handle the actual media upload and retain the canonical bytes.';
     });
@@ -341,7 +343,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           : 'Main is still reconciling the Blogger draft. Check its status before opening the editor.';
       });
       final dashboard = Uri.tryParse((result['dashboardUrl'] ?? '').toString());
-      if (dashboard != null && dashboard.scheme == 'https' && dashboard.host == 'draft.blogger.com') {
+      if ((result['postId'] ?? '').toString().isNotEmpty && dashboard != null && dashboard.scheme == 'https' && dashboard.host == 'draft.blogger.com') {
         await launchUrl(dashboard, mode: LaunchMode.externalApplication);
       }
     } catch (error) {
@@ -483,7 +485,14 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       });
       if (succeeded) await widget.onPublished();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          if (error is MainBloggerApiException && const [409, 429, 502].contains(error.statusCode)) {
+            _publishInDoubt = true;
+          }
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -515,8 +524,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       TextField(controller: _caption, enabled: !_busy && !_publishInDoubt, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Caption / text', border: OutlineInputBorder())),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, children: [
-        OutlinedButton.icon(onPressed: _busy ? null : () => _pickMedia(false), icon: const Icon(Icons.photo_outlined), label: const Text('Choose photo')),
-        OutlinedButton.icon(onPressed: _busy ? null : () => _pickMedia(true), icon: const Icon(Icons.video_library_outlined), label: const Text('Choose video')),
+        OutlinedButton.icon(onPressed: _busy || _publishInDoubt ? null : () => _pickMedia(false), icon: const Icon(Icons.photo_outlined), label: const Text('Choose photo')),
+        OutlinedButton.icon(onPressed: _busy || _publishInDoubt ? null : () => _pickMedia(true), icon: const Icon(Icons.video_library_outlined), label: const Text('Choose video')),
       ]),
       if (_selectedMedia != null) ListTile(
         contentPadding: EdgeInsets.zero,
@@ -526,7 +535,10 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       ),
       if (_pendingDraft != null) ...[
         const SizedBox(height: 8),
-        OutlinedButton.icon(onPressed: _busy ? null : _syncDraft, icon: const Icon(Icons.sync), label: const Text('I saved the Blogger draft — synchronize media')),
+        if ((_pendingDraft?['postId'] ?? '').toString().isEmpty)
+          OutlinedButton.icon(onPressed: _busy ? null : _checkUploadStatus, icon: const Icon(Icons.refresh), label: const Text('Check Blogger draft status'))
+        else
+          OutlinedButton.icon(onPressed: _busy ? null : _syncDraft, icon: const Icon(Icons.sync), label: const Text('I saved the Blogger draft — synchronize media')),
       ] else if (_selectedMedia != null) ...[
         const SizedBox(height: 8),
         FilledButton.tonalIcon(onPressed: _busy ? null : _prepareBloggerDraft, icon: const Icon(Icons.open_in_browser), label: const Text('Open Blogger editor for upload')),
