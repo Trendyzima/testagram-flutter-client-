@@ -66,8 +66,8 @@ class AppConfig {
       .where((host) => host.isNotEmpty)
       .toSet();
 
-  // All client video operations use the canonical Backend origin.
-  // The private Data Centre video service is never configured in Flutter.
+  // Legacy TV/HLS endpoints are retained only for compatibility during migration.
+  // The production Blogger video feed uses mainWorkerOrigin and never depends on YouTube.
   static String get videoApiUrl => backendApiUrl;
   static Uri get videoApiOrigin => backendOrigin;
 
@@ -75,6 +75,10 @@ class AppConfig {
       _isHttpsUrl(backendApiUrl) && _isHttpsUrl(siteUrl);
 
   static Uri get backendOrigin => Uri.parse(backendApiUrl);
+
+  /// Main Blogger-first Worker origin. Public video discovery and playback
+  /// resolve through the authoritative Main repository, not the legacy HLS API.
+  static Uri get mainWorkerOrigin => backendOrigin;
 
   static bool _isHttpsUrl(String value) {
     final uri = Uri.tryParse(value);
