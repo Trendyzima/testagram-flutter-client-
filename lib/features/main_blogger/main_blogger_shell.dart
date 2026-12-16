@@ -610,6 +610,38 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
           title: Text('${_verifiedMedia!.length} Blogger media item(s) verified'),
           subtitle: Text(_verifiedMedia!.map((item) => (item['mime_type'] ?? 'unknown').toString()).join(' · ')),
         ),
+        SizedBox(
+          height: 96,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _verifiedMedia!.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final item = _verifiedMedia![index];
+              final url = (item['media_url'] ?? '').toString();
+              final mime = (item['mime_type'] ?? '').toString().toLowerCase();
+              return SizedBox(
+                width: 96,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: mime.startsWith('image/') && url.isNotEmpty
+                      ? Image.network(
+                          url,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const ColoredBox(
+                            color: Color(0xFFE5E7EB),
+                            child: Icon(Icons.broken_image_outlined),
+                          ),
+                        )
+                      : const ColoredBox(
+                          color: Color(0xFF171923),
+                          child: Icon(Icons.play_circle_outline, color: Colors.white, size: 34),
+                        ),
+                ),
+              );
+            },
+          ),
+        ),
       ],
       const SizedBox(height: 18),
       FilledButton(
