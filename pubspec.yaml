@@ -10,6 +10,7 @@ dependencies:
   material_ui: ^1.0.0
   cupertino_icons: ^1.0.8
   http: ^1.2.2
+  http_parser: ^4.1.2
   app_links: ^6.4.1
   webview_flutter: ^4.10.0
   crypto: ^3.0.6
