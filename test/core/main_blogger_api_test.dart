@@ -158,6 +158,40 @@ void main() {
     api.close();
   });
 
+  test('creates a Blogger editor upload session for photo bytes', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'uploadId': 'mup_1234567890123457',
+          'uploadStatus': 'awaiting_blogger_editor_upload',
+          'postId': '98765432102',
+          'binaryUploaded': false,
+          'provider': 'blogger',
+          'dashboardUrl': 'https://draft.blogger.com/blog/posts/12345678902',
+        }), 202);
+      }),
+    );
+
+    final result = await api.prepareBloggerEditorUpload(
+      blogId: '12345678901',
+      file: XFile.fromData(Uint8List.fromList([1, 2, 3]),
+        name: 'photo.jpg', mimeType: 'image/jpeg'),
+      mediaType: 'image',
+    );
+
+    expect(captured.url.path, '/api/media/upload-session');
+    final body = jsonDecode(captured.body) as Map<String, dynamic>;
+    expect(body['mediaType'], 'image');
+    expect(body['mimeType'], 'image/jpeg');
+    expect(body['filename'], 'photo.jpg');
+    expect(result['binaryUploaded'], isFalse);
+    api.close();
+  });
+
   test('syncs Blogger media draft through Main reconciliation route', () async {
     late http.Request captured;
     final api = MainBloggerApi(
