@@ -430,7 +430,12 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       if (!mounted) return;
       final verified=all.map((item)=>Map<String,dynamic>.from(item)).toList();
       final expectedCount=_selectedImages.length+(_selectedVideo==null?0:1);
-      if(verified.length<expectedCount)throw MainBloggerApiException('Blogger verified ${verified.length} of ${expectedCount} selected media items. Add every selected photo/video to this same draft, save it, then synchronize again.');
+      if (verified.length < expectedCount) {
+        throw MainBloggerApiException(
+          'Blogger verified ${verified.length} of $expectedCount selected media items. '
+          'Add every selected photo/video to this same draft, save it, then synchronize again.',
+        );
+      }
       setState(() {
         _verifiedMedia=verified;
         _notice='Blogger verified ${verified.length} media item(s). Your photo carousel and video are ready to publish.';
@@ -471,10 +476,15 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         if(url.isEmpty||assetId.isEmpty)throw const MainBloggerApiException('A verified Blogger media record is incomplete.');
         sourceAssetId??=assetId;
         final safeUrl=_escapeHtml(url);
-        if(mime.startsWith('image/'))html+='<p><img src="$safeUrl" alt="" loading="lazy" /></p>';
-        else if(mime.contains('google-apps')||url.contains('/video.g?'))html+='<iframe src="$safeUrl" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
-        else if(mime.startsWith('video/'))html+='<video controls playsinline src="$safeUrl"></video>';
-        else throw const MainBloggerApiException('Blogger returned an unsupported media type.');
+        if (mime.startsWith('image/')) {
+          html += '<p><img src="$safeUrl" alt="" loading="lazy" /></p>';
+        } else if (mime.contains('google-apps') || url.contains('/video.g?')) {
+          html += '<iframe src="$safeUrl" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+        } else if (mime.startsWith('video/')) {
+          html += '<video controls playsinline src="$safeUrl"></video>';
+        } else {
+          throw const MainBloggerApiException('Blogger returned an unsupported media type.');
+        }
       }
       _publishIdempotencyKey ??= widget.api.newIdempotencyKey();
       final result = await widget.api.publishBloggerPost(
@@ -553,8 +563,30 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       ]),
       if(_selectedImages.isNotEmpty||_selectedVideo!=null)...[
         Text('${_selectedImages.length} photos · ${_selectedVideo==null?0:1} video selected',style:Theme.of(context).textTheme.labelLarge),
-        for(final photo in _selectedImages) ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:const Icon(Icons.image_outlined),title:Text(photo.name,maxLines:1,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'Remove photo',onPressed:_busy||_publishInDoubt?null:()=>_removeSelectedPhoto(photo),icon:const Icon(Icons.close))),
-        if(_selectedVideo!=null) ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:const Icon(Icons.movie_outlined),title:Text(_selectedVideo!.name,maxLines:1,overflow:TextOverflow.ellipsis),trailing:IconButton(tooltip:'Remove video',onPressed:_busy||_publishInDoubt?null:_removeSelectedVideo,icon:const Icon(Icons.close))),
+        for (final photo in _selectedImages)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.image_outlined),
+            title: Text(photo.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: IconButton(
+              tooltip: 'Remove photo',
+              onPressed: _busy || _publishInDoubt ? null : () => _removeSelectedPhoto(photo),
+              icon: const Icon(Icons.close),
+            ),
+          ),
+        if (_selectedVideo != null)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.movie_outlined),
+            title: Text(_selectedVideo!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: IconButton(
+              tooltip: 'Remove video',
+              onPressed: _busy || _publishInDoubt ? null : _removeSelectedVideo,
+              icon: const Icon(Icons.close),
+            ),
+          ),
         const Text('In the one Blogger draft, insert every selected photo and the selected video. Save once, return to Testagram and synchronize all media before publishing.'),
       ],
       if (_pendingDraft != null) ...[
@@ -572,8 +604,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.verified, color: Colors.green),
-          title: const Text('Blogger media verified'),
-          subtitle: Text((_verifiedMedia!['mime_type'] ?? '').toString()),
+          title: Text('${_verifiedMedia!.length} Blogger media item(s) verified'),
+          subtitle: Text(_verifiedMedia!.map((item) => (item['mime_type'] ?? 'unknown').toString()).join(' · ')),
         ),
       ],
       const SizedBox(height: 18),
