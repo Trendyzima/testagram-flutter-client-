@@ -606,7 +606,17 @@ class MainMobileAuthClient implements NativeAuthSession {
   }
 
   Future<void> _persistSession(Map<String, dynamic> data) async {
-    await _storage.write(key: _refreshKey, value: data['refresh_token'] as String);
+    try {
+      await _storage.write(key: _refreshKey, value: data['refresh_token'] as String);
+    } catch (_) {
+      _accessToken = null;
+      _accessExpiresAt = null;
+      try { await _storage.delete(key: _refreshKey); } catch (_) {}
+      throw const NativeAuthException(
+        'Secure Android storage is unavailable. Testagram did not save this session.',
+        code: 'SECURE_STORAGE_UNAVAILABLE',
+      );
+    }
     _accessToken = data['access_token'] as String;
     _accessExpiresAt = DateTime.now().toUtc().add(
       Duration(seconds: data['expires_in'] as int),
