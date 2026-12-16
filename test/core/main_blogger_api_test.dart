@@ -137,6 +137,7 @@ void main() {
       blogId: '12345678901',
       file: XFile.fromData(Uint8List.fromList([1, 2, 3, 4]), name: 'photo.jpg', mimeType: 'image/jpeg'),
       altText: 'Test photo',
+      idempotencyKey: 'mobile-stable-image-key-123456',
     );
 
     expect(captured.method, 'POST');
@@ -146,7 +147,12 @@ void main() {
     expect(captured.body, contains('12345678901'));
     expect(captured.body, contains('filename='));
     expect(captured.body, contains('.jpeg'));
+    expect(captured.body, contains('mobile-stable-image-key-123456'));
+    expect(result['idempotencyKey'], 'mobile-stable-image-key-123456');
     expect(result['provider'], 'blogger-mail2blogger');
+    expect(result['uploadStatus'], 'processing_blogger_email');
+    expect(result.containsKey('media'), isFalse,
+        reason: 'Gmail acceptance must not be treated as verified Blogger storage.');
     expect(result['uploadStatus'], 'processing_blogger_email');
     expect(result['idempotencyKey'], isA<String>());
     api.close();
