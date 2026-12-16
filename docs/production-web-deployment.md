@@ -1,66 +1,35 @@
-# Production web deployment
+# Flutter production deployment boundary
 
-Testagram's existing Cloudflare Pages project `testagram-flutter-web` currently has both production custom domains active:
-- `testagram.site`
-- `www.testagram.site`
+**Status: production deployment is not authorized from this repository.**
 
-The live apex and www requests both resolve to this Pages project. The `testagram.site/.well-known/webfinger*` Cloudflare Worker route remains separate and continues to own the federation discovery path. Production authentication releases update the existing Pages project's production branch; they do not create a replacement project, detach domains, change DNS, or modify Worker routes.
+The authoritative production source for `testagram.site` and `www.testagram.site`, including frontend/API ownership, Cloudflare Worker/D1, DNS/hosting configuration and release verification, is [`Trendyzima/blogger-and-GitHub-`](https://github.com/Trendyzima/blogger-and-GitHub-).
 
-## Production release path
+This Flutter repository may build and test preview artifacts. It must not independently deploy, detach, reconfigure or replace the production domains, Worker routes, DNS, OAuth configuration or production secrets.
 
-`Flutter client main` → GitHub Actions (Flutter analyze, widget tests, web build and authentication marker checks) → canonical Backend signup readiness probe → existing Cloudflare Pages project `testagram-flutter-web` production branch `main` → smoke tests against both public domains.
+## Current integration blocker
 
-The separate `web-container-release.yml` workflow also builds and publishes an immutable GHCR image for the self-hosted Caddy origin. That image is a separate origin/fallback release; publishing it alone does not update the active Pages custom domains.
+The Main Worker currently uses its signed `flixnet_session` cookie and Google OAuth routes. The Flutter client still expects native password endpoints and bearer-token refresh routes that are not present in the inspected Main Worker. A successful Flutter web build cannot resolve this protocol mismatch.
 
-## Native authentication boundary
+Do not deploy this Flutter bundle to the production domains until:
+1. Main implements and tests a PKCE-bound mobile OAuth/session bridge.
+2. Main publishes a versioned mobile API contract.
+3. Flutter implements that exact contract and removes unsupported parallel identity assumptions.
+4. Blogger connected-blog ownership, text/photo/native-video publishing and feed parity pass authenticated staging tests.
+5. The Main repository's production release workflow deploys and verifies the approved artifact.
 
-Ordinary Testagram registration uses the existing native email/password API at `https://api.testagram.site/api/auth/signup`. Users register with username, email and password, then verify their email to activate the account. Administrator approval and sensitive identity-evidence review are not prerequisites for ordinary signup or sign-in.
+## Safe local/preview build
 
-Sensitive identity-evidence applications, private evidence storage, reviewer attribution and two-person approval remain separate workflows. They do not gate ordinary native registration, login, access-token validation or refresh-token rotation.
+Use only an isolated staging origin when exercising authenticated routes:
 
-## Production readiness gate
+```sh
+flutter pub get
+flutter analyze
+flutter test --reporter expanded
+flutter build web --release --dart-define=TESTAGRAM_API_URL=https://your-isolated-staging-api.example
+```
 
-Before publishing a production web bundle, the release workflow submits a non-mutating signup request with a deliberately short password. It must reach native password validation and return exactly `400 INVALID_PASSWORD`. This proves that the public signup route is live and validation is active; the probe creates no account and sends no email.
+Never include provider credentials, signing keys, refresh tokens or service tokens in Flutter build variables. A preview build, mock test, or successful CI run is not production acceptance.
 
-A `503 IDENTITY_REVIEW_REQUIRED` response is a failed production readiness check. The release workflow must not accept it or publish a production image/page against that response.
+## Canonical integration plan
 
-## Release sequence
-
-1. Merge the reviewed Backend native-authentication changes only after required CI and PostgreSQL integration checks pass. Confirm the backend deployment and live signup readiness probe.
-2. Merge the reviewed Flutter authentication changes only after Flutter analysis, widget tests, web build, authentication marker checks and container smoke tests pass.
-3. The main-branch production Pages workflow verifies the existing project, confirms and deploys to its configured production branch, confirms both existing custom domains are active, and reruns the canonical Backend signup readiness probe.
-4. Deploy the built bundle to the existing Pages production branch. The workflow then verifies the same versioned bundle and the sign-in, sign-up, create-account, forgot-password and reset-password markers on both `testagram.site` and `www.testagram.site`.
-5. Verify that the apex federation Worker route remains independently fail-closed until its separate protocol acceptance is complete.
-6. Complete the controlled real-account acceptance below. Do not use the non-mutating readiness probe as a substitute for an actual user journey.
-
-A merged PR, preview deployment, successful build or published GHCR image is not by itself proof that the production Pages domains have been updated.
-
-## Production acceptance
-
-Before calling the release ready:
-
-1. Confirm the backend deployment and PostgreSQL migration manifest completed without skipped or bypassed required steps.
-2. Confirm the signup readiness probe returns exactly `400 INVALID_PASSWORD`, not `503 IDENTITY_REVIEW_REQUIRED`.
-3. Confirm `https://testagram.site/` and `https://www.testagram.site/` serve the same new versioned Flutter release.
-4. Confirm direct routes `/?mode=signin`, `/?mode=signup` and `/?mode=forgot` open the intended sign-in, signup and password-recovery screens.
-5. Confirm the bundle contains Sign in, Sign up, Create account, Forgot password? and Reset password.
-6. Check mobile and desktop layouts and browser console/network errors.
-7. In a controlled real-account test, verify signup, OTP/email verification, sign-in, password recovery, session restoration and sign-out. Do not use a fake account, mocked email sender or test-only shortcut.
-
-## Configuration boundary
-
-Only public client configuration belongs in Flutter build variables, including the canonical API origin `https://api.testagram.site`. Never place database credentials, JWT signing secrets, email API tokens, edge proxy tokens, identity-evidence storage credentials or other backend secrets in the Flutter bundle.
-
-
-## Latest live release observation — 2026-11-30 21:05 UTC
-
-A read-only request to `https://www.testagram.site/` returned HTTP 200 and served
-`main.dart.js?v=0e4a84c2b2e9bb0a6aed3367c030b207948818cf` (the Flutter merge for PR #167).
-The current Flutter mainline is `fa4f0ae9e3a86907a3ddad0618f31a3c5fac20ed`, so the
-public Pages site is behind the current source baseline. The latest recorded
-production Pages workflow for that mainline was **skipped**; its job is guarded
-by a manual `workflow_dispatch` and requires
-`confirm_production_pages_deploy=true`. A successful mainline build or Pages
-project existence is not evidence that this newer bundle is live. Keep the web
-release unaccepted until the guarded deployment runs and verifies the exact
-versioned bundle on both apex and www domains.
+See [`four-repository-integration.md`](four-repository-integration.md) for the verified incompatibility matrix, Main-owned API requirements, Flutter migration and release gates.
