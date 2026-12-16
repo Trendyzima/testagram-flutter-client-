@@ -123,11 +123,12 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
     final supplied = (file.mimeType ?? '').toLowerCase();
     if (supplied.startsWith('image/')) return supplied;
     final name = file.name.toLowerCase();
+    if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
     if (name.endsWith('.png')) return 'image/png';
     if (name.endsWith('.gif')) return 'image/gif';
     if (name.endsWith('.webp')) return 'image/webp';
     if (name.endsWith('.avif')) return 'image/avif';
-    return 'image/jpeg';
+    return 'application/octet-stream';
   }
 
   String get _currentAvatar {
@@ -143,11 +144,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
 
   Future<void> _pickPhoto() async {
     try {
-      final file = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 90,
-        maxWidth: 1200,
-      );
+      final file = await _picker.pickImage(source: ImageSource.gallery);
       if (file == null) return;
       final mime = _mime(file);
       if (!const {
