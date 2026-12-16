@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -175,7 +175,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
             BloggerNativeVideoPlayer(key: ValueKey(iframe), url: iframe),
           ] else if (safeIframeUrl != null) ...[
             const SizedBox(height: 10),
-            _mediaLink(safeIframeUrl!, 'Open video'),
+            _mediaLink(safeIframeUrl, 'Open video'),
           ] else if (safeVideo != null) ...[
             const SizedBox(height: 10),
             _mediaLink(safeVideo, 'Open Blogger video'),
@@ -515,7 +515,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         const Text('Connect a writable Blogger blog before publishing.'),
         OutlinedButton(onPressed: widget.onRefreshBlogs, child: const Text('Refresh Blogger blogs')),
       ] else DropdownButtonFormField<String>(
-        value: _blogId,
+        initialValue: _blogId,
         decoration: const InputDecoration(labelText: 'Publishing blog', border: OutlineInputBorder()),
         items: blogs.map((blog) => DropdownMenuItem(
           value: blog['blog_id']?.toString(),
