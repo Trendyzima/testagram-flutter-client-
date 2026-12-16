@@ -75,7 +75,7 @@ Never put OAuth secrets, Google provider tokens, refresh tokens, signing keys or
 The repository intentionally generates native platform scaffolding in CI:
 
 ```sh
-flutter create --org com.testagram --project-name app --platforms=android,web .
+flutter create --org com.testagram --project-name app --platforms=android .
 python3 tool/configure_native_push_platforms.py
 flutter pub get
 dart run tool/check_dependency_boundary.dart
