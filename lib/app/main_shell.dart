@@ -25,7 +25,6 @@ import '../features/settings/settings_screen.dart';
 import '../features/threads/threads_screen.dart';
 import '../features/wallet/wallet_screen.dart';
 import '../features/video/blogger_video_feed_screen.dart';
-import '../features/video/creator_video_channel_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/messaging/direct_messages_screen.dart';
 import '../features/calls/calls_screen.dart';
@@ -229,9 +228,8 @@ class _MainShellState extends State<MainShell> {
         ));
         break;
       case TestagramDeepLinkKind.videoChannel:
-        Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => CreatorVideoChannelScreen(api: widget.api, channelId: link.channelId!),
-        ));
+        // Legacy creator-channel links now land in the unified Blogger video feed.
+        _selectDestination(5);
         break;
       case TestagramDeepLinkKind.profileUsername:
         final userId = await _resolveProfileId(link.username!);
