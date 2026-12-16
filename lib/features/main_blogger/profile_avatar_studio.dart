@@ -39,6 +39,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
   bool _busy = false;
   String? _error;
   String? _notice;
+  bool _restoreAttempted = false;
 
   String get _storageKey =>
       'testagram_profile_avatar_draft_${(widget.user['id'] ?? 'unknown').toString()}';
@@ -77,6 +78,8 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
   }
 
   Future<void> _restorePendingDraft() async {
+    if (_restoreAttempted || widget.blogs.isEmpty) return;
+    _restoreAttempted = true;
     try {
       final raw = await _storage.read(key: _storageKey);
       if (raw == null || raw.isEmpty) return;
@@ -116,6 +119,9 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
     super.didUpdateWidget(oldWidget);
     if (_blogId == null && widget.blogs.isNotEmpty) {
       _blogId = widget.blogs.first['blog_id']?.toString();
+    }
+    if (oldWidget.blogs.isEmpty && widget.blogs.isNotEmpty && !_restoreAttempted) {
+      unawaited(_restorePendingDraft());
     }
   }
 
