@@ -7,6 +7,8 @@ void main() {
       expect(AppConfig.videoApiOrigin, AppConfig.backendOrigin);
       expect(AppConfig.videoApiUrl, AppConfig.backendApiUrl);
       expect(AppConfig.videoApiOrigin.host, 'api.flixnet.testagram.site');
+      expect(AppConfig.isConfigured, isFalse);
+      expect(AppConfig.mainApiIntegrationReady, isFalse);
     });
   });
 
