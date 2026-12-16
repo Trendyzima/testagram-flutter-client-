@@ -68,8 +68,9 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
         : (widget.user['avatarUrl'] ?? '').toString();
   }
 
-  bool _validPostId(String value) =>
-      value.length >= 5 && value.length <= 30 && int.tryParse(value) != null;
+  bool _validPostId(String value) => value.length >= 5 &&
+      value.length <= 30 &&
+      value.runes.every((character) => character >= 48 && character <= 57);
 
   Future<void> _pickPhoto() async {
     try {
@@ -340,7 +341,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
                 ),
                 if (_file != null && _draft == null)
                   FilledButton.tonalIcon(
-                    onPressed: _busy ? null : _prepareDraft,
+                    onPressed: _busy || _blogId == null ? null : _prepareDraft,
                     icon: const Icon(Icons.cloud_upload_outlined),
                     label: const Text('Upload to Blogger'),
                   ),
