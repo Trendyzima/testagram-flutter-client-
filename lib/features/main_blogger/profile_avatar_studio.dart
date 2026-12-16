@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -313,7 +313,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
               Text(_file!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
             if (widget.blogs.isNotEmpty)
               DropdownButtonFormField<String>(
-                value: _blogId,
+                initialValue: _blogId,
                 decoration: const InputDecoration(labelText: 'Blogger destination'),
                 items: widget.blogs.map((blog) => DropdownMenuItem<String>(
                   value: blog['blog_id']?.toString(),
