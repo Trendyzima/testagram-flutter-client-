@@ -22,10 +22,9 @@ void main() {
       final client = BloggerVideoFeedClient(baseUri);
       final posts = await client.loadVideos();
       expect(posts, isNotEmpty, reason: 'Main public Blogger video feed must be available');
-      final post = posts.firstWhere(
-        (item) => item.postKey == expectedPostUrl,
-        orElse: () => throw TestFailure('The expected Blogger post is absent from Main video feed'),
-      );
+      expect(posts.first.postKey, expectedPostUrl,
+          reason: 'The staging acceptance fixture must be the newest public Blogger video');
+      final post = posts.first;
       final playback = await client.resolve(post.postKey);
       expect(playback.mode, BloggerPlaybackMode.native,
           reason: 'This acceptance fixture must expose a verified direct Blogger CDN video URL');
