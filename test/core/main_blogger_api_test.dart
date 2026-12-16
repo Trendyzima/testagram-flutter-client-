@@ -235,6 +235,75 @@ void main() {
     api.close();
   });
 
+  test('keeps direct Mail2Blogger limits separate from the larger Blogger editor limit', () {
+    expect(
+      MainBloggerApi.supportsDirectMail2BloggerImage(3 * 1024 * 1024, 'image/jpeg'),
+      isTrue,
+    );
+    expect(
+      MainBloggerApi.supportsDirectMail2BloggerImage(3 * 1024 * 1024 + 1, 'image/jpeg'),
+      isFalse,
+    );
+    expect(
+      MainBloggerApi.supportsBloggerEditorImage(3 * 1024 * 1024 + 1, 'image/jpeg'),
+      isTrue,
+    );
+    expect(
+      MainBloggerApi.supportsBloggerEditorImage(15 * 1024 * 1024, 'image/webp'),
+      isTrue,
+    );
+    expect(
+      MainBloggerApi.supportsBloggerEditorImage(15 * 1024 * 1024 + 1, 'image/avif'),
+      isFalse,
+    );
+    expect(
+      MainBloggerApi.supportsBloggerEditorImage(1024, 'image/svg+xml'),
+      isFalse,
+    );
+  });
+
+  test('creates a Blogger editor session for an image larger than 3 MB', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'uploadId': 'mup_largeimage123456',
+          'uploadStatus': 'awaiting_blogger_editor_upload',
+          'postId': '98765432101',
+          'binaryUploaded': false,
+          'provider': 'blogger',
+          'dashboardUrl': 'https://draft.blogger.com/blog/posts/12345678901',
+        }), 202);
+      }),
+    );
+
+    final result = await api.prepareBloggerEditorUpload(
+      blogId: '12345678901',
+      file: XFile.fromData(
+        Uint8List(4 * 1024 * 1024),
+        name: 'large-photo.webp',
+        mimeType: 'image/webp',
+      ),
+      mediaType: 'image',
+    );
+
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/media/upload-session');
+    final body = jsonDecode(captured.body) as Map<String, dynamic>;
+    expect(body['blogId'], '12345678901');
+    expect(body['mediaType'], 'image');
+    expect(body['mimeType'], 'image/webp');
+    expect(body['bytes'], 4 * 1024 * 1024);
+    expect(result['uploadStatus'], 'awaiting_blogger_editor_upload');
+    expect(result['binaryUploaded'], isFalse);
+    expect(result['idempotencyKey'], isA<String>());
+    api.close();
+  });
+
   test('syncs Blogger media draft through Main reconciliation route', () async {
     late http.Request captured;
     final api = MainBloggerApi(
