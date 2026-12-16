@@ -150,7 +150,7 @@ void main() {
     expect(body['blogId'], '12345678901');
     expect(body['mediaType'], 'video');
     expect(body['mimeType'], 'video/mp4');
-    expect(body['filename'], 'clip.mp4');
+    expect(body['filename'], 'testagram-upload.mp4');
     expect(body['bytes'], 4);
     expect(result['binaryUploaded'], isFalse);
     expect(result['provider'], 'blogger');
