@@ -6,7 +6,7 @@ void main() {
     test('uses the canonical Backend origin for video operations', () {
       expect(AppConfig.videoApiOrigin, AppConfig.backendOrigin);
       expect(AppConfig.videoApiUrl, AppConfig.backendApiUrl);
-      expect(AppConfig.videoApiOrigin.host, 'api.flixnet.testagram.site');
+      expect(AppConfig.videoApiOrigin.host, 'api.blueski.top');
     });
   });
 
