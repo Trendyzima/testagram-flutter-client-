@@ -11,7 +11,7 @@ class AppConfig {
   );
   static const backendApiUrl = String.fromEnvironment(
     'TESTAGRAM_API_URL',
-    defaultValue: 'https://api.flixnet.testagram.site',
+    defaultValue: 'https://api.blueski.top',
   );
   static const siteUrl = String.fromEnvironment(
     'TESTAGRAM_SITE_URL',

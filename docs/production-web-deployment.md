@@ -2,7 +2,7 @@
 
 This repository is the Android/mobile client and does not own the Testagram production website.
 
-The authoritative source and release owner for `testagram.site`, `www.testagram.site`, the production API, Cloudflare Worker/D1, DNS, HTTPS and production monitoring is [`Trendyzima/blogger-and-GitHub-`](https://github.com/Trendyzima/blogger-and-GitHub-).
+The authoritative source and release owner for `blueski.top`, `www.blueski.top`, the production API, Cloudflare Worker/D1, DNS, HTTPS and production monitoring is [`Trendyzima/blogger-and-GitHub-`](https://github.com/Trendyzima/blogger-and-GitHub-).
 
 Flutter CI may generate preview web artifacts and Android QA artifacts. It must not independently deploy, detach, reconfigure or replace the production domains, Worker routes, DNS, OAuth secrets or production data.
 

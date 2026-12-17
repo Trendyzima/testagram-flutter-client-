@@ -154,7 +154,7 @@ def extract_verification(message_bytes: bytes, expected_recipient: str) -> dict[
         re.IGNORECASE,
     )
     link_match = re.search(
-        r"https://(?:www\.)?testagram\.site/verify-email\?token=([A-Za-z0-9_-]{32,128})",
+        r"https://(?:www\.)?blueski\.top/verify-email\?token=([A-Za-z0-9_-]{32,128})",
         body,
         re.IGNORECASE,
     )
@@ -219,7 +219,7 @@ def self_test() -> None:
     sample.add_alternative(
         '<p>Enter this verification code in Testagram:</p>'
         '<p style="font-size:28px">482615</p>'
-        '<a href="https://www.testagram.site/verify-email?token='
+        '<a href="https://www.blueski.top/verify-email?token='
         + "a" * 43
         + '">Verify email</a>',
         subtype="html",
