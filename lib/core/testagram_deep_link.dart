@@ -47,7 +47,7 @@ class TestagramDeepLink {
     if (uri == null || uri.hasFragment || uri.hasQuery || uri.userInfo.isNotEmpty) return null;
 
     final isWeb = uri.scheme == 'https' &&
-        const {'testagram.site', 'www.testagram.site'}.contains(uri.host.toLowerCase()) &&
+        const {'blueski.top', 'www.blueski.top'}.contains(uri.host.toLowerCase()) &&
         uri.port == 443;
     final isCustom = uri.scheme == 'testagram' &&
         uri.port == 0 &&
