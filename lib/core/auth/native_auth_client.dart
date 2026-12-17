@@ -471,7 +471,7 @@ class MainMobileAuthClient implements NativeAuthSession {
   Future<Map<String, dynamic>> signInWithGoogle() async {
     if (_closed) throw StateError('Authentication client is closed.');
     if (kIsWeb) {
-      throw const NativeAuthException('Google mobile sign-in is available in the Android app. Use testagram.site on the web.');
+      throw const NativeAuthException('Google mobile sign-in is available in the Android app. Use blueski.top on the web.');
     }
     final verifier = _randomToken(32);
     final state = _randomToken(32);
