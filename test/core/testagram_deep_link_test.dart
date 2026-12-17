@@ -5,8 +5,8 @@ void main() {
   group('Testagram deep links', () {
     test('resolves canonical username profile URLs', () {
       final cases = [
-        'https://testagram.site/@Trendz_01',
-        'https://www.testagram.site/u/Trendz_01',
+        'https://blueski.top/@Trendz_01',
+        'https://www.blueski.top/u/Trendz_01',
         '/u/Trendz_01',
         'testagram://profile/Trendz_01',
       ];
@@ -19,7 +19,7 @@ void main() {
 
     test('resolves wallet landing links without accepting payment instructions', () {
       for (final value in [
-        'https://testagram.site/wallet',
+        'https://blueski.top/wallet',
         '/wallet',
         'testagram://wallet',
       ]) {
@@ -29,15 +29,15 @@ void main() {
           reason: value,
         );
       }
-      expect(TestagramDeepLink.parse('https://testagram.site/wallet?amount=500'), isNull);
-      expect(TestagramDeepLink.parse('https://testagram.site/@user?redirect=https://evil.example'), isNull);
+      expect(TestagramDeepLink.parse('https://blueski.top/wallet?amount=500'), isNull);
+      expect(TestagramDeepLink.parse('https://blueski.top/@user?redirect=https://evil.example'), isNull);
       expect(TestagramDeepLink.parse('testagram://wallet?amount=500'), isNull);
     });
 
     test('resolves canonical hashtag timeline links', () {
       for (final value in [
-        'https://testagram.site/tags/KenyaTech',
-        'https://www.testagram.site/tags/BuildInPublic',
+        'https://blueski.top/tags/KenyaTech',
+        'https://www.blueski.top/tags/BuildInPublic',
         '/tags/KenyaTech',
         'testagram://tag/KenyaTech',
       ]) {
@@ -47,9 +47,9 @@ void main() {
             reason: value);
       }
       for (final value in [
-        'https://testagram.site/tags/bad%20tag',
-        'https://testagram.site/tags/',
-        'https://testagram.site/tags/a?redirect=https://evil.example',
+        'https://blueski.top/tags/bad%20tag',
+        'https://blueski.top/tags/',
+        'https://blueski.top/tags/a?redirect=https://evil.example',
         'https://evil.example/tags/KenyaTech',
       ]) {
         expect(TestagramDeepLink.parse(value), isNull, reason: value);
@@ -58,24 +58,26 @@ void main() {
 
     test('accepts only canonical UUID profile links', () {
       const id = '123e4567-e89b-42d3-a456-426614174000';
-      final link = TestagramDeepLink.parse('https://testagram.site/profile/$id');
+      final link = TestagramDeepLink.parse('https://blueski.top/profile/$id');
       expect(link?.kind, TestagramDeepLinkKind.profileId);
       expect(link?.userId, id);
-      expect(TestagramDeepLink.parse('https://testagram.site/profile/not-a-uuid'), isNull);
+      expect(TestagramDeepLink.parse('https://blueski.top/profile/not-a-uuid'), isNull);
     });
 
     test('rejects untrusted hosts, schemes, redirects and malformed handles', () {
       for (final value in [
-        'http://testagram.site/@user',
+        'http://blueski.top/@user',
         'https://evil.example/@user',
-        'https://testagram.site.evil.example/@user',
+        'https://testagram.site/@user',
+        'https://www.testagram.site/@user',
+        'https://blueski.top.evil.example/@user',
         'https://user@evil.example/@user',
         'javascript:alert(1)',
         '//evil.example/@user',
-        'https://testagram.site/@bad%20name',
-        'https://testagram.site/@a',
-        'https://testagram.site/transfer?to=someone&amount=1',
-        'https://testagram.site/@user#fragment',
+        'https://blueski.top/@bad%20name',
+        'https://blueski.top/@a',
+        'https://blueski.top/transfer?to=someone&amount=1',
+        'https://blueski.top/@user#fragment',
       ]) {
         expect(TestagramDeepLink.parse(value), isNull, reason: value);
       }
@@ -163,8 +165,8 @@ void main() {
     test('resolves public creator channel deep links with canonical UUIDs', () {
       const id = '123e4567-e89b-42d3-a456-426614174000';
       for (final value in [
-        'https://testagram.site/channel/$id',
-        'https://www.testagram.site/channels/$id',
+        'https://blueski.top/channel/$id',
+        'https://www.blueski.top/channels/$id',
         '/channel/$id',
         '/channels/$id',
         'testagram://channel/$id',
@@ -184,7 +186,7 @@ void main() {
 
     test('resolves individual thread detail routes with validated identifiers', () {
       const id = '123e4567-e89b-42d3-a456-426614174000';
-      final link = TestagramDeepLink.parse('https://testagram.site/threads/$id');
+      final link = TestagramDeepLink.parse('https://blueski.top/threads/$id');
       expect(link?.kind, TestagramDeepLinkKind.thread);
       expect(link?.threadId, id);
       expect(TestagramDeepLink.parse('/threads/not-a-uuid'), isNull);
