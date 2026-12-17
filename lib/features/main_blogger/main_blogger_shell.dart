@@ -273,7 +273,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       const SizedBox(height: 20),
       Text('Your connected Blogger blogs', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
-      if (_blogs.isEmpty) const Text('No writable Blogger blog is connected to this Google account. Connect one on testagram.site, then refresh here.'),
+      if (_blogs.isEmpty) const Text('No writable Blogger blog is connected to this Google account. Connect one on blueski.top, then refresh here.'),
       ..._blogs.map((blog) => ListTile(
         leading: const Icon(Icons.article_outlined),
         title: Text((blog['name'] ?? 'Blogger blog').toString()),
@@ -281,7 +281,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         trailing: const Icon(Icons.verified_user_outlined),
       )),
       OutlinedButton.icon(
-        onPressed: () => launchUrl(Uri.parse('https://testagram.site'), mode: LaunchMode.externalApplication),
+        onPressed: () => launchUrl(Uri.parse('https://blueski.top'), mode: LaunchMode.externalApplication),
         icon: const Icon(Icons.link),
         label: const Text('Connect Blogger on Testagram website'),
       ),
