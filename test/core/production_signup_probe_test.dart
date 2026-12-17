@@ -17,6 +17,6 @@ void main() {
     expect(authClient, contains('/api/mobile/auth/refresh'));
     expect(authClient, contains('/api/mobile/auth/logout'));
     expect(storeRelease, contains('TESTAGRAM_MOBILE_API_READY'));
-    expect(storeRelease, contains('https://api.flixnet.testagram.site'));
+    expect(storeRelease, contains('https://api.blueski.top'));
   });
 }
