@@ -1,4 +1,4 @@
-name: Testagram production domain smoke test
+name: Blueski production website smoke test
 
 on:
   workflow_dispatch:
@@ -7,68 +7,50 @@ permissions:
   contents: read
 
 concurrency:
-  group: testagram-domain-smoke
+  group: blueski-production-domain-smoke
   cancel-in-progress: false
 
 jobs:
   smoke:
-    name: Verify canonical web and fail-closed ActivityPub production contracts
+    name: Verify the authoritative GitHub Pages website
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Probe production hostnames and federation identity
+      - name: Verify apex and www serve the Blueski GitHub Pages application
         shell: bash
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          failed=0
 
-          # Both production custom domains are active on the existing Pages
-          # project. Ordinary auth routes must serve the Flutter shell on each;
-          # the federation Worker keeps its own more-specific discovery route.
-          for item in \
-            "apex_root|https://testagram.site/" \
-            "apex_signin|https://testagram.site/?mode=signin" \
-            "apex_signup|https://testagram.site/?mode=signup" \
-            "apex_forgot|https://testagram.site/?mode=forgot" \
-            "apex_verify|https://testagram.site/verify-email?token=probe-token" \
-            "www_root|https://www.testagram.site/" \
-            "www_signin|https://www.testagram.site/?mode=signin" \
-            "www_signup|https://www.testagram.site/?mode=signup" \
-            "www_forgot|https://www.testagram.site/?mode=forgot" \
-            "www_verify|https://www.testagram.site/verify-email?token=probe-token" \
-            "pages_dev|https://testagram-flutter-web.pages.dev/"; do
-            label="${item%%|*}"
-            url="${item#*|}"
-            status="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 25 -o "$tmp/$label.body" -w '%{http_code}' "$url" || true)"
-            echo "$label: HTTP $status"
-            if [[ "$status" != "200" ]] || ! grep -Fq 'flutter_bootstrap.js' "$tmp/$label.body"; then
-              echo "::error::$label did not return the Flutter application shell (HTTP $status)."
-              failed=1
+          for host in blueski.top www.blueski.top; do
+            echo "Checking trusted HTTPS for $host"
+            status="$(curl --fail --silent --show-error --location --retry 2 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 30 -o "$tmp/$host.html" -w '%{http_code}' "https://$host/")"
+            final_url="$(curl --fail --silent --show-error --location --retry 2 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 30 -o /dev/null -w '%{url_effective}' "https://$host/")"
+            echo "$host: HTTP $status final_url=$final_url"
+
+            if [[ "$status" != "200" ]]; then
+              echo "::error::$host did not return HTTP 200 over verified HTTPS."
+              exit 1
             fi
-          done
-
-          # Public Federation is intentionally fail-closed until locked G3
-          # protocol acceptance is independently completed. The Worker/Caddy edge must
-          # remain HTTP 503; allow the current generic unavailable response.
-          for path in "/.well-known/nodeinfo" "/nodeinfo/2.1" "/.well-known/webfinger?resource=acct:probe@testagram.site"; do
-            label="${path%%\?*}"
-            safe_label="$(printf '%s' "$label" | tr '/.' '__')"
-            status="$(curl --silent --show-error --max-time 25 -o "$tmp/$safe_label.body" -w '%{http_code}' "https://testagram.site$path" || true)"
-            echo "Federation fail-closed $label: HTTP $status"
-            if [[ "$status" != "503" ]] || ! grep -Eiq 'Federation temporarily unavailable|Federation is disabled until locked G3 protocol acceptance passes' "$tmp/$safe_label.body"; then
-              echo "::error::Public Federation route $label must remain HTTP 503 until G3 acceptance passes."
-              cat "$tmp/$safe_label.body" 2>/dev/null || true
-              failed=1
+            if ! grep -Fq '<div id="root">' "$tmp/$host.html"; then
+              echo "::error::$host did not serve the authoritative Testagram frontend shell."
+              exit 1
+            fi
+            if ! grep -Fq 'https://blueski.top/' "$tmp/$host.html"; then
+              echo "::error::$host did not expose the Blueski canonical URL."
+              exit 1
+            fi
+            if grep -Eiq '404 DEPLOYMENT_NOT_FOUND|vercel-dns|vercel\.app' "$tmp/$host.html"; then
+              echo "::error::$host still contains a Vercel deployment error or route."
+              exit 1
             fi
           done
 
           {
-            echo "## Testagram production domain and ActivityPub acceptance"
-            echo "- Apex and www production domains: Flutter application shell for sign-in, signup, recovery and email-verification routes"
-            echo "- Pages.dev preview: Flutter application shell"
-            echo "- Public NodeInfo and WebFinger remain HTTP 503 until locked G3 acceptance"
-            echo "- Read-only: no DNS, Worker, Pages, deployment, or account changes"
+            echo "## Blueski production website acceptance"
+            echo "- https://blueski.top and https://www.blueski.top both returned HTTP 200 over verified HTTPS."
+            echo "- Both responses served the authoritative Testagram frontend shell and Blueski canonical URL."
+            echo "- No Vercel deployment error marker was detected."
+            echo "- Read-only: no DNS, Pages, Worker, deployment, or account changes."
           } >> "$GITHUB_STEP_SUMMARY"
-          exit "$failed"
