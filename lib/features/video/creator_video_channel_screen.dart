@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/app_config.dart';
 import '../../core/backend_api.dart';
 import 'video_feed_screen.dart';
 
@@ -56,9 +57,11 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
   }
 
   Future<void> _copyChannelLink() async {
-    final link = Uri.https(
-      'testagram.site',
-      '/channel/${Uri.encodeComponent(widget.channelId)}',
+    final site = Uri.parse(AppConfig.siteUrl);
+    final link = site.replace(
+      path: '/channel/${Uri.encodeComponent(widget.channelId)}',
+      query: '',
+      fragment: '',
     ).toString();
     await Clipboard.setData(ClipboardData(text: link));
     if (!mounted) return;
