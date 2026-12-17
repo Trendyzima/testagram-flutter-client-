@@ -5,11 +5,11 @@ void main() {
   group('AuthEntry', () {
     test('supports direct sign-in and account-creation entry URLs', () {
       expect(
-        AuthEntry.fromUri(Uri.parse('https://testagram.site/?mode=signin')).mode,
+        AuthEntry.fromUri(Uri.parse('https://blueski.top/?mode=signin')).mode,
         AuthEntryMode.signIn,
       );
       final signUp = AuthEntry.fromUri(
-        Uri.parse('https://testagram.site/?mode=signup'),
+        Uri.parse('https://blueski.top/?mode=signup'),
       );
       expect(signUp.mode, AuthEntryMode.signUp);
       expect(signUp.isExplicit, isTrue);
@@ -17,11 +17,11 @@ void main() {
 
     test('supports forgot-password and recovery callbacks', () {
       expect(
-        AuthEntry.fromUri(Uri.parse('https://testagram.site/?mode=forgot')).mode,
+        AuthEntry.fromUri(Uri.parse('https://blueski.top/?mode=forgot')).mode,
         AuthEntryMode.forgotPassword,
       );
       final reset = AuthEntry.fromUri(Uri.parse(
-        'https://testagram.site/reset-password?token=one-time',
+        'https://blueski.top/reset-password?token=one-time',
       ));
       expect(reset.mode, AuthEntryMode.resetPassword);
       expect(reset.token, 'one-time');
@@ -31,7 +31,7 @@ void main() {
 
     test('accepts native self-service verification links without an application reference', () {
       final entry = AuthEntry.fromUri(Uri.parse(
-        'https://testagram.site/verify-email?token=one-time',
+        'https://blueski.top/verify-email?token=one-time',
       ));
       expect(entry.mode, AuthEntryMode.verifyEmail);
       expect(entry.isNativeVerification, isTrue);
@@ -41,7 +41,7 @@ void main() {
 
     test('recognizes the production www verification link opened from Gmail', () {
       final entry = AuthEntry.fromUri(Uri.parse(
-        'https://www.testagram.site/verify-email?token=gmail-link-token',
+        'https://www.blueski.top/verify-email?token=gmail-link-token',
       ));
       expect(entry.mode, AuthEntryMode.verifyEmail);
       expect(entry.isNativeVerification, isTrue);
@@ -61,7 +61,7 @@ void main() {
 
     test('keeps legacy verification callbacks on the legacy contract', () {
       final entry = AuthEntry.fromUri(Uri.parse(
-        'https://testagram.site/?mode=verification&token=legacy-token',
+        'https://blueski.top/?mode=verification&token=legacy-token',
       ));
       expect(entry.mode, AuthEntryMode.verifyEmail);
       expect(entry.isNativeVerification, isFalse);
@@ -70,7 +70,7 @@ void main() {
 
     test('recognizes email-verification callbacks', () {
       final entry = AuthEntry.fromUri(Uri.parse(
-        'https://testagram.site/verify-email?application_id=11111111-1111-4111-8111-111111111111&token=verify',
+        'https://blueski.top/verify-email?application_id=11111111-1111-4111-8111-111111111111&token=verify',
       ));
       expect(entry.mode, AuthEntryMode.verifyEmail);
       expect(entry.applicationId, '11111111-1111-4111-8111-111111111111');
