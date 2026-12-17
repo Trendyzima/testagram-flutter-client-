@@ -9,7 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:testagram/core/main_blogger_api.dart';
 
 void main() {
-  const origin = 'https://api.flixnet.testagram.site';
+  const origin = 'https://api.blueski.top';
 
   test('reads the authenticated Main profile and connected Blogger blogs', () async {
     late http.Request captured;
