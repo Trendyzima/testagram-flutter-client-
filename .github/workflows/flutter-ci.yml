@@ -66,7 +66,7 @@ jobs:
           if url.scheme != "https" or not url.hostname:
               raise SystemExit("CI Android artifact API target must be an HTTPS origin")
           host = url.hostname.lower().rstrip(".")
-          if host in {"api.testagram.site", "api.flixnet.testagram.site", "testagram.site", "www.testagram.site", "media.testagram.site", "cdn.testagram.site"}:
+          if host in {"api.testagram.site", "api.flixnet.testagram.site", "api.blueski.top", "testagram.site, "www.testagram.site", "media.testagram.site", "cdn.testagram.site"}:
               raise SystemExit("Refusing to build CI QA artifacts that target production")
           if url.path not in ("", "/") or url.query or url.fragment or url.username or url.password:
               raise SystemExit("CI Android artifact API target must be a clean HTTPS origin")
