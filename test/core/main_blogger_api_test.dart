@@ -60,7 +60,7 @@ void main() {
       client: MockClient((request) async {
         captured = request;
         return http.Response(jsonEncode({
-          'profileUrl': 'https://testagram.site/@creator',
+          'profileUrl': 'https://blueski.top/@creator',
           'customAvatarUrl': 'https://blogger.googleusercontent.com/avatar.jpg',
           'avatarUrl': 'https://blogger.googleusercontent.com/avatar.jpg',
         }), 200);
