@@ -13,7 +13,7 @@ void main() {
       (tester) async {
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => null,
       client: MockClient((request) async {
         requests.add(request);
@@ -66,7 +66,7 @@ void main() {
     await tester.tap(find.byTooltip('Copy channel link'));
     await tester.pump();
     expect(copiedText,
-        'https://testagram.site/channel/00000000-0000-4000-8000-000000000001');
+        'https://blueski.top/channel/00000000-0000-4000-8000-000000000001');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null);
     api.close();
@@ -76,7 +76,7 @@ void main() {
     const channelId = '00000000-0000-4000-8000-000000000001';
     var subscribed = false;
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-session-token',
       client: MockClient((request) async {
         if (request.method == 'GET' && request.url.path == '/api/video/channels/$channelId') {
