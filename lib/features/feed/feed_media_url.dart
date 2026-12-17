@@ -1,37 +1,32 @@
-/// Canonicalizes legacy first-party media URLs before feed rendering.
+/// Validates direct public media URLs served by Blogger's canonical CDN.
 ///
-/// Older Testagram rows can contain `/users/...` URLs. The CDN preserves
-/// those paths through its backward-compatible `/media/` alias, which maps to
-/// the canonical `/v1/` origin route. Private media authorization headers must
-/// be normalized with the same function so their URL keys continue to match.
+/// Testagram does not operate a media byte proxy or custom CDN. Member-owned
+/// Blogger publications retain their original Blogger media URLs in every feed.
 class FeedMediaUrl {
   const FeedMediaUrl._();
 
-  static const cdnHost = 'media.testagram.site';
+  static bool _isBloggerCdnHost(String host) {
+    final normalized = host.toLowerCase();
+    return normalized == 'blogger.googleusercontent.com' ||
+        normalized.endsWith('.blogger.googleusercontent.com') ||
+        normalized == 'bp.blogspot.com' ||
+        normalized.endsWith('.bp.blogspot.com');
+  }
 
   static String? normalize(dynamic value) {
     if (value is! String) return null;
     final raw = value.trim();
     if (raw.isEmpty) return null;
 
-    final parsed = Uri.tryParse(raw);
-    if (parsed == null ||
-        !parsed.hasAuthority ||
-        parsed.host.toLowerCase() != cdnHost ||
-        (parsed.scheme != 'https' && parsed.scheme != 'http') ||
-        parsed.userInfo.isNotEmpty ||
-        parsed.hasFragment ||
-        (parsed.scheme == 'https' && parsed.port != 443) ||
-        (parsed.scheme == 'http' && parsed.port != 80)) {
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.scheme != 'https' ||
+        !_isBloggerCdnHost(uri.host) ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        (uri.hasPort && uri.port != 443)) {
       return null;
-    }
-
-    var uri = parsed;
-    if (uri.scheme == 'http') {
-      uri = uri.replace(scheme: 'https', port: 443);
-    }
-    if (uri.path.startsWith('/users/')) {
-      uri = uri.replace(path: '/media${uri.path}');
     }
     return uri.toString();
   }
