@@ -17,6 +17,12 @@ void main() {
     });
   });
 
+  group('Retired media host defaults', () {
+    test('does not trust the retired Testagram media hostname by default', () {
+      expect(AppConfig.tvPlaybackHosts, isEmpty);
+    });
+  });
+
   group('Native Firebase configuration', () {
     test('remains disabled when public Firebase build options are absent', () {
       expect(AppConfig.firebaseProjectId, isEmpty);
