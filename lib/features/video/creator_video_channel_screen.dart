@@ -57,7 +57,7 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
 
   Future<void> _copyChannelLink() async {
     final link = Uri.https(
-      'testagram.site',
+      'blueski.top',
       '/channel/${Uri.encodeComponent(widget.channelId)}',
     ).toString();
     await Clipboard.setData(ClipboardData(text: link));
