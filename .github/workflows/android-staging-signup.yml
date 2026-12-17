@@ -76,7 +76,7 @@ jobs:
           url = urlparse(os.environ["TESTAGRAM_API_URL"])
           if url.scheme != "https" or not url.hostname:
               raise SystemExit("TESTAGRAM_STAGING_API_URL must be an HTTPS origin")
-          if url.hostname.lower() in {"api.testagram.site", "api.flixnet.testagram.site", "testagram.site", "www.testagram.site"}:
+          if url.hostname.lower() in {"api.testagram.site", "api.flixnet.testagram.site", "api.blueski.top", "testagram.site, "www.testagram.site"}:
               raise SystemExit("Refusing to create staging test accounts on a canonical production host")
           if url.path not in ("", "/") or url.query or url.fragment:
               raise SystemExit("TESTAGRAM_STAGING_API_URL must be an origin")
