@@ -15,7 +15,7 @@ class AppConfig {
   );
   static const siteUrl = String.fromEnvironment(
     'TESTAGRAM_SITE_URL',
-    defaultValue: 'https://testagram.site',
+    defaultValue: 'https://blueski.top',
   );
 
   // Firebase client configuration is public app metadata, supplied per native
