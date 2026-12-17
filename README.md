@@ -50,7 +50,7 @@ Then run the Android integration test:
 
 ```bash
 flutter test integration_test/video_feed_staging_test.dart -d <android-device-id> \
-  --dart-define=TESTAGRAM_STAGING_MAIN_WORKER_URL=https://testagram.site \
+  --dart-define=TESTAGRAM_STAGING_MAIN_WORKER_URL=https://staging.invalid \
   --dart-define=TESTAGRAM_STAGING_BLOGGER_POST_URL=https://<creator-blog>/2026/12/video.html \
   --dart-define=TESTAGRAM_STAGING_VIDEO_TITLE="Blogger video acceptance fixture"
 ```
