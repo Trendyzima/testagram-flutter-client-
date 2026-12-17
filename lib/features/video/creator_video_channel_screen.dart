@@ -58,10 +58,9 @@ class _CreatorVideoChannelScreenState extends State<CreatorVideoChannelScreen> {
 
   Future<void> _copyChannelLink() async {
     final site = Uri.parse(AppConfig.siteUrl);
-    final link = site.replace(
-      path: '/channel/${Uri.encodeComponent(widget.channelId)}',
-      query: '',
-      fragment: '',
+    final link = Uri.https(
+      site.host,
+      '/channel/${Uri.encodeComponent(widget.channelId)}',
     ).toString();
     await Clipboard.setData(ClipboardData(text: link));
     if (!mounted) return;
