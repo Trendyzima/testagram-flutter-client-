@@ -9,7 +9,7 @@ import 'package:testagram/features/main_blogger/profile_avatar_studio.dart';
 void main() {
   testWidgets('mobile account exposes the Blogger-owned profile photo studio', (tester) async {
     final api = MainBloggerApi(
-      baseUri: Uri.parse('https://api.flixnet.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'test-access-token-123456789012345678901234567890',
       client: MockClient((_) async => http.Response('{}', 200)),
     );
@@ -47,7 +47,7 @@ void main() {
 
   testWidgets('profile photo studio explains when a writable Blogger blog is missing', (tester) async {
     final api = MainBloggerApi(
-      baseUri: Uri.parse('https://api.flixnet.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'test-access-token-123456789012345678901234567890',
       client: MockClient((_) async => http.Response('{}', 200)),
     );
