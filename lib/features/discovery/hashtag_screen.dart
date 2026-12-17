@@ -131,7 +131,7 @@ class _HashtagScreenState extends State<HashtagScreen> {
   }
 
   Future<void> _copyHashtagLink() async {
-    final link = 'https://testagram.site/tags/${Uri.encodeComponent(_tag)}';
+    final link = 'https://blueski.top/tags/${Uri.encodeComponent(_tag)}';
     await Clipboard.setData(ClipboardData(text: link));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
