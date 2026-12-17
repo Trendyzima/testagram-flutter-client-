@@ -65,6 +65,8 @@ jobs:
           echo "Normalized Android Firebase release values without printing them."
       - name: Validate Android Firebase project and app identity
         run: python3 -m unittest tool/test_validate_android_firebase_identity.py && python3 tool/validate_android_firebase_identity.py
+      - name: Guard production API domain in every signed build
+        run: python3 -m unittest tool/test_production_api_domain.py
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
