@@ -40,6 +40,6 @@ jobs:
 
       - name: Probe catalogue and submit bounded health batches
         env:
-          TESTAGRAM_API_URL: ${{ vars.TESTAGRAM_API_URL || 'https://api.flixnet.testagram.site' }}
+          TESTAGRAM_API_URL: ${{ vars.TESTAGRAM_API_URL || 'https://api.blueski.top' }}
           GITHUB_OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
         run: node tool/tv_health_monitor.mjs
