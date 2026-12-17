@@ -84,7 +84,7 @@ jobs:
             printf '::error::Missing production signing/configuration inputs: %s\n' "${missing[*]}"
             exit 1
           fi
-          [[ "$TESTAGRAM_API_URL" == "https://api.flixnet.testagram.site" ]]
+          [[ "$TESTAGRAM_API_URL" == "https://api.blueski.top" ]] || { echo "::error::Production native builds must use https://api.blueski.top."; exit 1; }
           [[ "$TESTAGRAM_MOBILE_API_READY" == "true" ]] || { echo "::error::Set TESTAGRAM_MOBILE_API_READY=true only after Main mobile OAuth, D1 migration, real-device session and Blogger acceptance have passed."; exit 1; }
           if [[ -n "${TESTAGRAM_IDENTITY_REGISTRATION_UI_ENABLED:-}" ]]; then
             echo "::error::Retired identity-enrollment build override is forbidden."
@@ -111,7 +111,7 @@ jobs:
     environment: production
     timeout-minutes: 45
     env:
-      TESTAGRAM_API_URL: https://api.flixnet.testagram.site
+      TESTAGRAM_API_URL: https://api.blueski.top
       BUILD_NAME: ${{ inputs.build_name }}
       BUILD_NUMBER: ${{ inputs.build_number }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.TESTAGRAM_ANDROID_UPLOAD_KEYSTORE_BASE64 }}
@@ -164,6 +164,7 @@ jobs:
       - name: Build production-signed Android App Bundle
         run: |
           set -euo pipefail
+          [[ "$TESTAGRAM_API_URL" == "https://api.blueski.top" ]] || { echo "::error::Production Android build must use https://api.blueski.top."; exit 1; }
           flutter pub get
           flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" \
             --obfuscate --split-debug-info=build/symbols/android \
