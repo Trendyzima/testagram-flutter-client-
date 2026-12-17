@@ -5,8 +5,8 @@ import 'package:testagram/features/auth/auth_entry.dart';
 void main() {
   group('Testagram native application configuration', () {
     test('uses the canonical Testagram Backend and website origins', () {
-      expect(AppConfig.backendOrigin.toString(), 'https://api.flixnet.testagram.site');
-      expect(AppConfig.siteUrl, 'https://testagram.site');
+      expect(AppConfig.backendOrigin.toString(), 'https://api.flixnet.blueski.top');
+      expect(AppConfig.siteUrl, 'https://blueski.top');
       expect(AppConfig.isConfigured, isTrue);
     });
 
@@ -23,7 +23,7 @@ void main() {
   group('Testagram authentication callback routing', () {
     test('recognizes native email verification links without legacy application IDs', () {
       final entry = AuthEntry.fromUri(
-        Uri.parse('https://testagram.site/verify-email?token=single-use-token'),
+        Uri.parse('https://blueski.top/verify-email?token=single-use-token'),
       );
 
       expect(entry.mode, AuthEntryMode.verifyEmail);
@@ -34,7 +34,7 @@ void main() {
 
     test('keeps password reset callbacks distinct from email verification', () {
       final entry = AuthEntry.fromUri(
-        Uri.parse('https://testagram.site/reset-password?token=reset-capability'),
+        Uri.parse('https://blueski.top/reset-password?token=reset-capability'),
       );
 
       expect(entry.mode, AuthEntryMode.resetPassword);
