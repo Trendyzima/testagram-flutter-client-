@@ -38,7 +38,7 @@ jobs:
     environment: production
     timeout-minutes: 40
     env:
-      TESTAGRAM_API_URL: https://api.flixnet.testagram.site
+      TESTAGRAM_API_URL: https://api.blueski.top
       TESTAGRAM_MOBILE_API_READY: ${{ vars.TESTAGRAM_MOBILE_API_READY }}
       BUILD_NAME: ${{ inputs.build_name }}
       BUILD_NUMBER: ${{ inputs.build_number }}
