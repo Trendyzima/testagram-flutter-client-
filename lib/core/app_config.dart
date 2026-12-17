@@ -57,7 +57,7 @@ class AppConfig {
 
   static const tvPlaybackHostsRaw = String.fromEnvironment(
     'TESTAGRAM_TV_PLAYBACK_HOSTS',
-    defaultValue: 'media.testagram.site',
+    defaultValue: '',
   );
 
   static Set<String> get tvPlaybackHosts => tvPlaybackHostsRaw
