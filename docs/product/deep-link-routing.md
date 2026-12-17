@@ -4,18 +4,18 @@
 
 | Destination | Canonical URL | App action |
 |---|---|---|
-| Public username profile | `https://testagram.site/@{username}` or `/u/{username}` | Resolve username through the authenticated Backend, then open the canonical profile UUID |
-| UUID profile | `https://testagram.site/profile/{user_id}` | Open the profile using the canonical UUID |
-| Wallet | `https://testagram.site/wallet` | Open the wallet landing screen only |
-| Hashtag timeline | `https://testagram.site/tags/{tag}` | Open the Backend privacy-filtered hashtag timeline |
-| Public creator channel | `https://testagram.site/channel/{channel_id}` or `/channels/{channel_id}` | Open the public creator channel and its ready public videos through the canonical Backend API |
+| Public username profile | `https://blueski.top/@{username}` or `/u/{username}` | Resolve username through the authenticated Backend, then open the canonical profile UUID |
+| UUID profile | `https://blueski.top/profile/{user_id}` | Open the profile using the canonical UUID |
+| Wallet | `https://blueski.top/wallet` | Open the wallet landing screen only |
+| Hashtag timeline | `https://blueski.top/tags/{tag}` | Open the Backend privacy-filtered hashtag timeline |
+| Public creator channel | `https://blueski.top/channel/{channel_id}` or `/channels/{channel_id}` | Open the public creator channel and its ready public videos through the canonical Backend API |
 | Post and thread detail | `/post/{post_id}` and `/threads/{thread_id}` | Open Backend-authorized post or thread detail |
 
 The native Testagram scheme supports `testagram://profile/{username}`, `testagram://tag/{tag}`, `testagram://channel/{channel_id}` and `testagram://wallet` when a platform runner explicitly registers it.
 
 ## Security and authorization
 
-- Only `https://testagram.site`, `https://www.testagram.site`, the registered `testagram:` scheme and local application route names are accepted.
+- Only `https://blueski.top`, `https://www.blueski.top`, the registered `testagram:` scheme and local application route names are accepted.
 - Non-HTTPS web URLs, unknown hosts, user-info URLs, fragments, query strings, malformed handles and unsupported paths are rejected.
 - Username resolution uses `testagram.social.profile.resolve`; Backend discoverability, protected-account, accepted-follow and block checks remain authoritative.
 - The incoming destination is carried through the authentication gate. A deep link never grants access to a private profile or bypasses session validation.
