@@ -50,6 +50,7 @@ class MainBloggerApi {
     baseUri: baseUri,
     tokenProvider: () => getAccessToken(forceRefresh: false),
     refreshTokenProvider: () => getAccessToken(forceRefresh: true),
+    httpClient: _client,
   );
 
   String newIdempotencyKey() {
@@ -336,8 +337,5 @@ class MainBloggerApi {
     return 'video/mp4';
   }
 
-  void close() {
-    _api.close();
-    _client.close();
-  }
+  void close() => _api.close();
 }
