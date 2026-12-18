@@ -229,7 +229,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Post'),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: composing ? null : NavigationBar(
         selectedIndex: _tab < 6 ? _tab : 0,
         onDestinationSelected: (value) => setState(() => _tab = value),
         destinations: [
