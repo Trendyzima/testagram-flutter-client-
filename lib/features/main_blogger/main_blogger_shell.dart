@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -26,7 +28,7 @@ class MainBloggerShell extends StatefulWidget {
   State<MainBloggerShell> createState() => _MainBloggerShellState();
 }
 
-class _MainBloggerShellState extends State<MainBloggerShell> {
+class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBindingObserver {
   int _tab = 0;
   int _composeReturnTab = 0;
   Map<String, dynamic> _me = const {};
@@ -50,10 +52,74 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   String? _searchError;
   Map<String, dynamic> _searchResults = const {};
   final TextEditingController _searchController = TextEditingController();
+  bool _autoBloggerConnectAttempted = false;
+  bool _bloggerConnectBusy = false;
+  bool _refreshBloggerOnResume = false;
+
+  String _secureToken([int bytes = 32]) {
+    final random = Random.secure();
+    return base64UrlEncode(List<int>.generate(bytes, (_) => random.nextInt(256))).replaceAll('=', '');
+  }
+
+  bool _isBloggerCallback(Uri uri) =>
+      uri.scheme == 'testagram' && uri.host == 'oauth' && uri.path == '/blogger/callback';
+
+  Future<void> _connectBlogger({bool automatic = false}) async {
+    if (_bloggerConnectBusy || kIsWeb) return;
+    _bloggerConnectBusy = true;
+    final state = _secureToken(32), verifier = _secureToken(48);
+    final links = AppLinks();
+    final callbackFuture = links.uriLinkStream.firstWhere(_isBloggerCallback).timeout(const Duration(minutes: 5));
+    try {
+      final response = await widget.api.startBloggerAuthorization(state: state, codeVerifier: verifier);
+      final authorizationUrl = (response['authorizationUrl'] ?? '').toString();
+      if (authorizationUrl.isEmpty) throw const MainBloggerApiException('Main did not return a Blogger authorization URL.');
+      final opened = await launchUrl(Uri.parse(authorizationUrl), mode: LaunchMode.externalApplication);
+      if (!opened) throw const MainBloggerApiException('Testagram could not open Google authorization. Check your browser and retry.');
+      final callback = await callbackFuture;
+      if (callback.queryParameters['state'] != state) throw const MainBloggerApiException('Blogger authorization could not be verified. Start again.');
+      final status = callback.queryParameters['status'] ?? 'authorization_failed';
+      if (status == 'connected' || status == 'blogger_setup_required') {
+        await _load();
+        if (mounted && status == 'blogger_setup_required') {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Google access is connected. Create your Blogger blog, then return here to sync it automatically.')));
+        }
+      } else if (!automatic) {
+        throw MainBloggerApiException(status == 'authorization_cancelled'
+            ? 'Blogger authorization was cancelled. You can continue using Testagram.'
+            : 'Blogger authorization could not be completed. Please try again.');
+      }
+    } on TimeoutException {
+      if (!automatic && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Blogger authorization was not completed. You can retry from your account.')));
+    } catch (error) {
+      if (mounted && !automatic) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      _bloggerConnectBusy = false;
+    }
+  }
+
+  Future<void> _openBloggerSetup() async {
+    _refreshBloggerOnResume = true;
+    final opened = await launchUrl(Uri.parse('https://www.blogger.com/'), mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      _refreshBloggerOnResume = false;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open Blogger. Please try again.')));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _refreshBloggerOnResume && mounted) {
+      _refreshBloggerOnResume = false;
+      unawaited(_refreshBlogs());
+    }
+  }
+
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     _loadExplore();
     _loadNotifications();
@@ -66,6 +132,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _blogRefreshTimer?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -185,6 +252,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       final onboardingStatus = onboarding is Map ? (onboarding['status'] ?? '').toString() : '';
       final onboardingError = onboarding is Map ? (onboarding['last_error_code'] ?? '').toString() : '';
       if (onboardingStatus == 'authorization_required') {
+        if (!_autoBloggerConnectAttempted && onboardingError.isEmpty) {
+          _autoBloggerConnectAttempted = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_connectBlogger(automatic: true));
+          });
+        }
         _blogDiscoveryError = switch (onboardingError) {
           'google_account_mismatch' =>
             'The saved Blogger authorization belongs to a different Google account. Reconnect using the same verified Google account you use for Testagram. Your existing posts have not been deleted.',
@@ -480,7 +553,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         itemBuilder: (context, index) {
           final item = _notifications[index];
           final name = (item['display_name'] ?? 'Testagram').toString();
-          final kind = (item['kind'] ?? 'activity').toString().replaceAll('_', ' ');
+          final rawKind = (item['kind'] ?? 'activity').toString();
+          final isBloggerOnboarding = rawKind == 'blogger_onboarding';
+          final isBloggerSetup = rawKind == 'blogger_setup_required';
+          final kind = isBloggerOnboarding ? 'Set up Blogger'
+              : isBloggerSetup ? 'Create your Blogger blog' : rawKind.replaceAll('_', ' ');
           final target = (item['target_key'] ?? item['entity_key'] ?? '').toString();
           final read = item['read_at'] != null;
           final avatar = (item['avatar_url'] ?? '').toString();
@@ -492,11 +569,23 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
             ),
             title: Text('$name · $kind', maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: target.isEmpty ? null : Text(target, maxLines: 1, overflow: TextOverflow.ellipsis),
-            trailing: read ? null : IconButton(
-              tooltip: 'Mark as read',
-              onPressed: () => _markNotificationRead(item),
-              icon: const Icon(Icons.mark_email_read_outlined),
-            ),
+            trailing: isBloggerOnboarding || isBloggerSetup
+                ? const Icon(Icons.chevron_right_rounded)
+                : read ? null : IconButton(
+                    tooltip: 'Mark as read',
+                    onPressed: () => _markNotificationRead(item),
+                    icon: const Icon(Icons.mark_email_read_outlined),
+                  ),
+            onTap: isBloggerOnboarding || isBloggerSetup
+                ? () async {
+                    await _markNotificationRead(item);
+                    if (isBloggerOnboarding) {
+                      await _connectBlogger();
+                    } else {
+                      await _openBloggerSetup();
+                    }
+                  }
+                : () => _markNotificationRead(item),
           );
         },
       ),
@@ -735,11 +824,18 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         subtitle: Text((blog['url'] ?? '').toString()),
         trailing: const Icon(Icons.verified_user_outlined),
       )),
-      OutlinedButton.icon(
-        onPressed: () => launchUrl(Uri.parse('https://blueski.top'), mode: LaunchMode.externalApplication),
-        icon: const Icon(Icons.link),
-        label: const Text('Connect Blogger on Testagram website'),
-      ),
+      if (_blogs.isEmpty && !_blogDiscoveryLoading)
+        OutlinedButton.icon(
+          onPressed: _bloggerConnectBusy ? null : () => _connectBlogger(),
+          icon: const Icon(Icons.link),
+          label: Text(_bloggerConnectBusy ? 'Connecting Blogger…' : 'Connect Blogger securely'),
+        ),
+      if (_blogs.isEmpty && !_blogDiscoveryLoading)
+        OutlinedButton.icon(
+          onPressed: _openBloggerSetup,
+          icon: const Icon(Icons.open_in_new_rounded),
+          label: const Text('Create or open Blogger'),
+        ),
       OutlinedButton.icon(onPressed: _refreshBlogs, icon: const Icon(Icons.sync), label: const Text('Refresh connected blogs')),
       const SizedBox(height: 20),
       FilledButton.tonalIcon(onPressed: widget.onSignOut, icon: const Icon(Icons.logout), label: const Text('Sign out')),
