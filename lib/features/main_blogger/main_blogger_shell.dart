@@ -559,6 +559,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           final kind = isBloggerOnboarding ? 'Set up Blogger'
               : isBloggerSetup ? 'Create your Blogger blog' : rawKind.replaceAll('_', ' ');
           final target = (item['target_key'] ?? item['entity_key'] ?? '').toString();
+          final subtitle = isBloggerOnboarding
+              ? 'Connect the Google account that owns your Blogger blogs.'
+              : isBloggerSetup
+                  ? 'No Blogger blog was found. Create one, then return to Testagram; it will connect automatically.'
+                  : target;
           final read = item['read_at'] != null;
           final avatar = (item['avatar_url'] ?? '').toString();
           return ListTile(
@@ -568,7 +573,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
               child: avatar.startsWith('https://') ? null : Text(name.isNotEmpty ? name.characters.first.toUpperCase() : 'T'),
             ),
             title: Text('$name · $kind', maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: target.isEmpty ? null : Text(target, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: subtitle.isEmpty ? null : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
             trailing: isBloggerOnboarding || isBloggerSetup
                 ? const Icon(Icons.chevron_right_rounded)
                 : read ? null : IconButton(
