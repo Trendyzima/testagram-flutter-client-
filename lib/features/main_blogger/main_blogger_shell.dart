@@ -64,9 +64,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _bloggerLinkSubscription = AppLinks().uriLinkStream.listen(_handleBloggerCallback);
-    unawaited(AppLinks().getInitialLink().then((uri) {
-      if (uri != null) return _handleBloggerCallback(uri);
-    }).catchError((Object _) {}));
+    unawaited(() async {
+      final initialUri = await AppLinks().getInitialLink();
+      if (initialUri != null) await _handleBloggerCallback(initialUri);
+    }());
     _load();
     _loadExplore();
     _loadNotifications();
@@ -790,10 +791,16 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       if (mounted) setState(() => _blogSyncPending = syncPending);
       final response = await widget.api.getMe();
       final raw = response['blogs'];
-      if (raw is List && mounted) {
-        setState(() => _blogs = raw.whereType<Map>()
-            .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
-            .map((value) => Map<String, dynamic>.from(value)).toList());
+      final onboarding = response['bloggerOnboarding'];
+      if (mounted) {
+        setState(() {
+          if (raw is List) {
+            _blogs = raw.whereType<Map>()
+                .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
+                .map((value) => Map<String, dynamic>.from(value)).toList();
+          }
+          _bloggerOnboarding = onboarding is Map ? Map<String, dynamic>.from(onboarding) : _bloggerOnboarding;
+        });
       }
       try {
         final feedResponse = await widget.api.getPublicFeed(maxResults: 40);
