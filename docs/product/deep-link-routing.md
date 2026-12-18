@@ -20,7 +20,7 @@ The Android release workflow generates the platform runner and applies the Testa
 - `testagram://oauth/callback` receives the one-time Main mobile sign-in code.
 - `testagram://oauth/blogger/callback` receives the result of a Main-owned, user-bound Blogger authorization transaction. The callback contains only the namespaced state and completion status; Google access and refresh tokens remain on Main.
 
-The callback state is namespaced with `tb1_` so the Worker can distinguish the mobile Blogger callback from ordinary web Google OAuth callbacks that share the same registered Google redirect URI. Manifest generation is idempotent and covered by `tool/test_configure_native_push_platforms.py`.
+The callback state is namespaced with `testagram_mobile_blogger_v1_` so the Worker can distinguish the mobile Blogger callback from ordinary web Google OAuth callbacks that share the same registered Google redirect URI. Manifest generation is idempotent and covered by `tool/test_configure_native_push_platforms.py`.
 
 ## Security and authorization
 
