@@ -112,6 +112,14 @@ class MainBloggerApi {
   Future<Map<String, dynamic>> refreshConnectedBlogs() =>
       _request('POST', '/api/blogs/refresh');
 
+  /// Starts a Main-owned PKCE Blogger authorization for this native session.
+  Future<Map<String, dynamic>> startBloggerAuthorization({
+    required String state,
+    required String codeVerifier,
+  }) => _request('POST', '/api/mobile/blogger/authorization/start',
+      body: {'state': state, 'code_verifier': codeVerifier});
+
+
   /// Returns whether each connected member-owned Blogger blog has completed
   /// its first successful public-post indexing pass.
   Future<Map<String, dynamic>> getBloggerSyncStatus() =>
