@@ -32,6 +32,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   List<Map<String, dynamic>> _blogs = const [];
   List<Map<String, dynamic>> _entries = const [];
   bool _loading = true;
+  bool _blogDiscoveryLoading = false;
+  String? _blogDiscoveryError;
   String? _error;
 
   @override
@@ -47,7 +49,22 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         widget.api.getMe(),
         widget.api.getPublicFeed(maxResults: 40),
       ]);
-      final meResponse = values[0];
+      var meResponse = values[0];
+      final onboarding = meResponse['bloggerOnboarding'];
+      if (onboarding is Map && onboarding['status'] == 'blogger_setup_required') {
+        if (mounted) setState(() {
+          _blogDiscoveryLoading = true;
+          _blogDiscoveryError = null;
+        });
+        try {
+          await widget.api.refreshConnectedBlogs();
+          meResponse = await widget.api.getMe();
+        } catch (error) {
+          _blogDiscoveryError = error.toString();
+        } finally {
+          if (mounted) setState(() => _blogDiscoveryLoading = false);
+        }
+      }
       final user = meResponse['user'];
       final rawBlogs = meResponse['blogs'];
       final feed = values[1]['feed'];
@@ -226,13 +243,24 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   );
 
   Future<void> _refreshBlogs() async {
-    await widget.api.refreshConnectedBlogs();
-    final response = await widget.api.getMe();
-    final raw = response['blogs'];
-    if (raw is List && mounted) {
-      setState(() => _blogs = raw.whereType<Map>()
-          .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
-          .map((value) => Map<String, dynamic>.from(value)).toList());
+    if (mounted) setState(() {
+      _blogDiscoveryLoading = true;
+      _blogDiscoveryError = null;
+    });
+    try {
+      await widget.api.refreshConnectedBlogs();
+      final response = await widget.api.getMe();
+      final raw = response['blogs'];
+      if (raw is List && mounted) {
+        setState(() => _blogs = raw.whereType<Map>()
+            .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
+            .map((value) => Map<String, dynamic>.from(value)).toList());
+      }
+    } catch (error) {
+      if (mounted) setState(() => _blogDiscoveryError = error.toString());
+      rethrow;
+    } finally {
+      if (mounted) setState(() => _blogDiscoveryLoading = false);
     }
   }
 
@@ -273,7 +301,17 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       const SizedBox(height: 20),
       Text('Your connected Blogger blogs', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
-      if (_blogs.isEmpty) const Text('No writable Blogger blog is connected to this Google account. Connect one on blueski.top, then refresh here.'),
+      if (_blogDiscoveryLoading) const ListTile(
+        leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+        title: Text('Checking your existing Blogger blogs…'),
+        subtitle: Text('Testagram is syncing every blog this Google account can publish to.'),
+      ),
+      if (_blogDiscoveryError != null) ListTile(
+        leading: const Icon(Icons.cloud_off_outlined),
+        title: const Text('Blogger discovery needs attention'),
+        subtitle: Text(_blogDiscoveryError!),
+      ),
+      if (_blogs.isEmpty && !_blogDiscoveryLoading && _blogDiscoveryError == null) const Text('No writable Blogger blogs have been discovered yet. Check your existing blogs before creating another one.'),
       ..._blogs.map((blog) => ListTile(
         leading: const Icon(Icons.article_outlined),
         title: Text((blog['name'] ?? 'Blogger blog').toString()),
