@@ -517,13 +517,26 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         ]),
       ));
     }
-    if (_entries.isEmpty) return const Center(child: Text('No public posts yet.'));
+    if (_entries.isEmpty) {
+      return Center(child: Text(_blogSyncPending
+          ? 'Your Blogger posts are still syncing. Testagram will show them as soon as indexing finishes.'
+          : 'No public posts yet.'));
+    }
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        itemCount: _entries.length,
-        itemBuilder: (context, index) => _postCard(_entries[index]),
+        itemCount: _entries.length + (_blogSyncPending ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (_blogSyncPending && index == 0) {
+            return const ListTile(
+              leading: Icon(Icons.sync, color: Colors.orange),
+              title: Text('Blogger posts are still syncing'),
+              subtitle: Text('Your feed will update when the first posts finish indexing.'),
+            );
+          }
+          return _postCard(_entries[index - (_blogSyncPending ? 1 : 0)]);
+        },
       ),
     );
   }
