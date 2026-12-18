@@ -327,4 +327,98 @@ void main() {
     });
     api.close();
   });
+
+  test('searches the same Main unified discovery index as Blueski web', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'query': 'creator',
+          'people': [],
+          'posts': [],
+          'communities': [],
+          'questions': [],
+          'answers': [],
+          'pages': [],
+          'media': [],
+          'hashtags': [],
+        }), 200);
+      }),
+    );
+
+    final result = await api.search(' creator ');
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/search');
+    expect(captured.url.queryParameters['q'], 'creator');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(result['query'], 'creator');
+    api.close();
+  });
+
+  test('loads public topics without requiring a mobile bearer token', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => null,
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'topics': [{'name': 'Technology', 'count': 4}]}), 200);
+      }),
+    );
+
+    final result = await api.getPublicTopics();
+    expect(captured.url.path, '/api/public/topics');
+    expect(captured.headers.containsKey('authorization'), isFalse);
+    expect(result['topics'].first['name'], 'Technology');
+    api.close();
+  });
+
+  test('loads member suggestions and notification inbox through Main', () async {
+    final paths = <String>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/api/members/suggested') {
+          return http.Response(jsonEncode({'suggestions': [{'id': 'member-1'}]}), 200);
+        }
+        return http.Response(jsonEncode({'notifications': [{'id': 'notice-1'}], 'unread': 1}), 200);
+      }),
+    );
+
+    final suggestions = await api.getSuggestedMembers();
+    final notifications = await api.getNotifications();
+    expect(paths, ['/api/members/suggested', '/api/notifications']);
+    expect(suggestions['suggestions'].first['id'], 'member-1');
+    expect(notifications['notifications'].first['id'], 'notice-1');
+    expect(notifications['unread'], 1);
+    api.close();
+  });
+
+  test('marks a notification read through the authenticated Main route', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'read': true}), 200);
+      }),
+    );
+
+    final result = await api.markNotificationRead('notice-1');
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/notifications/read');
+    expect(jsonDecode(captured.body), {'notificationId': 'notice-1'});
+    expect(result['read'], isTrue);
+    api.close();
+  });
+
 }
