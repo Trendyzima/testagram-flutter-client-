@@ -112,6 +112,11 @@ class MainBloggerApi {
   Future<Map<String, dynamic>> refreshConnectedBlogs() =>
       _request('POST', '/api/blogs/refresh');
 
+  /// Starts a PKCE-bound Blogger OAuth grant using the authenticated mobile session.
+  /// The provider refresh token is exchanged and stored only by Main Worker.
+  Future<Map<String, dynamic>> startMobileBloggerAuthorization() =>
+      _request('POST', '/api/mobile/blogger/authorization/start');
+
   /// Returns whether each connected member-owned Blogger blog has completed
   /// its first successful public-post indexing pass.
   Future<Map<String, dynamic>> getBloggerSyncStatus() =>
