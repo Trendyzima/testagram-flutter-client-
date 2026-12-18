@@ -52,6 +52,35 @@ void main() {
     api.close();
   });
 
+  test('reads authenticated first-sync readiness for member-owned Blogger blogs', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'syncing': false,
+          'ready': true,
+          'totalBlogs': 2,
+          'readyBlogs': 2,
+          'pendingBlogs': 0,
+          'fullCrawlBlogs': 1,
+          'indexedPosts': 37,
+        }), 200);
+      }),
+    );
+
+    final status = await api.getBloggerSyncStatus();
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/blogs/sync-status');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(status['ready'], isTrue);
+    expect(status['totalBlogs'], 2);
+    expect(status['indexedPosts'], 37);
+    api.close();
+  });
+
   test('saves a profile avatar by verified Blogger media asset ID', () async {
     late http.Request captured;
     final api = MainBloggerApi(
