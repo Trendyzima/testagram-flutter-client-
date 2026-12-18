@@ -7,31 +7,31 @@ import 'package:material_ui/material_ui.dart';
 class TestagramTheme {
   const TestagramTheme._();
 
-  // Testagram blue remains the primary brand color. The darker ink and aqua
-  // accent create hierarchy without borrowing another network's identity.
-  static const blue = Color(0xFF146EF5);
-  static const blueDark = Color(0xFF69A7FF);
-  static const ink = Color(0xFF101B2B);
-  static const mutedInk = Color(0xFF65758B);
-  static const aqua = Color(0xFF12B8A6);
+  // These values mirror the authoritative web tokens in src/theme.css.
+  // Keep Android surfaces, focus states and selected navigation visually aligned.
+  static const blue = Color(0xFF4968ED);
+  static const blueDark = Color(0xFF91A8FF);
+  static const ink = Color(0xFF18243A);
+  static const mutedInk = Color(0xFF71809A);
+  static const aqua = Color(0xFF168B70);
 
   // Compatibility aliases used by existing decorative background widgets.
   static const green = blue;
   static const greenDark = blueDark;
 
-  static const lightBackground = Color(0xFFF6F8FC);
+  static const lightBackground = Color(0xFFF4F6FB);
   static const lightSurface = Color(0xFFFFFFFF);
-  static const lightRaised = Color(0xFFF0F4FA);
+  static const lightRaised = Color(0xFFF7F9FD);
   static const lightBorder = Color(0xFFE3E9F2);
-  static const darkBackground = Color(0xFF080E18);
-  static const darkSurface = Color(0xFF101A29);
-  static const darkRaised = Color(0xFF172438);
-  static const darkBorder = Color(0xFF29384D);
+  static const darkBackground = Color(0xFF0C1321);
+  static const darkSurface = Color(0xFF141E30);
+  static const darkRaised = Color(0xFF1A2940);
+  static const darkBorder = Color(0xFF2A3952);
 
   static const pagePadding = 20.0;
   static const contentMaxWidth = 1180.0;
-  static const cardRadius = 20.0;
-  static const controlRadius = 14.0;
+  static const cardRadius = 22.0;
+  static const controlRadius = 12.0;
 
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
