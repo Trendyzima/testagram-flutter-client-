@@ -127,6 +127,12 @@ class MainBloggerApi {
   Future<Map<String, dynamic>> refreshConnectedBlogs() =>
       _request('POST', '/api/blogs/refresh');
 
+  /// Returns whether each connected member-owned Blogger blog has completed
+  /// its first successful public-post indexing pass.
+  Future<Map<String, dynamic>> getBloggerSyncStatus() =>
+      _request('GET', '/api/blogs/sync-status');
+
+
   /// Saves profile identity and a verified, member-owned Blogger avatar/cover.
   /// The Worker resolves media asset IDs against the signed-in owner's Blogger library.
   Future<Map<String, dynamic>> updateProfileLink({
