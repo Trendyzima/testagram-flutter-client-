@@ -1,9 +1,7 @@
 # Post interaction policy
 
-`PostInteractionPolicy` is a small, deterministic Flutter-side helper extracted from the legacy XClone mobile feed interaction flow.
+PostInteractionPolicy is a deterministic Flutter-side helper for presenting post interaction state.
 
-It only normalizes candidate post identifiers, recognizes HTTPS remote-object URI shapes, validates composer text length, and bounds requested list sizes.
+It may normalize server-provided reaction counts, selected reaction state and available interaction affordances. It must not create canonical interaction records, infer authorization, or mutate social state locally.
 
-It does **not** authenticate users, authorize interactions, resolve remote objects, query storage, or call a service. The canonical Testagram Backend remains authoritative for identity, permissions, visibility, moderation, and persistence.
-
-The extraction intentionally excludes the legacy page and its Supabase dependency. No Supabase SDK, endpoint, key, session persistence, direct database/storage call, RPC, Edge Function, private service client, or backend code is included.
+All likes, reactions, comments, saves, blocks and moderation decisions are submitted to Main. The client updates its presentation from Main responses and reconciles optimistic state after failures.
