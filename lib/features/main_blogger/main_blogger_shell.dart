@@ -62,6 +62,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         widget.api.getPublicFeed(maxResults: 40),
       ]);
       var meResponse = values[0];
+      var feedResponse = values[1];
       final onboarding = meResponse['bloggerOnboarding'];
       final onboardingStatus = onboarding is Map ? (onboarding['status'] ?? '').toString() : '';
       if (const {'connected', 'blogger_setup_required', 'discovery_error'}.contains(onboardingStatus)) {
@@ -74,6 +75,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         try {
           await widget.api.refreshConnectedBlogs();
           meResponse = await widget.api.getMe();
+          feedResponse = await widget.api.getPublicFeed(maxResults: 40);
         } catch (error) {
           _blogDiscoveryError = error.toString();
         } finally {
@@ -82,7 +84,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       }
       final user = meResponse['user'];
       final rawBlogs = meResponse['blogs'];
-      final feed = values[1]['feed'];
+      final feed = feedResponse['feed'];
       final rawEntries = feed is Map ? feed['entry'] : null;
       if (user is! Map || rawBlogs is! List || rawEntries is! List) {
         throw const MainBloggerApiException('Main returned an incomplete account or feed response.');
@@ -273,6 +275,15 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
             .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
             .map((value) => Map<String, dynamic>.from(value)).toList());
       }
+      try {
+        final feedResponse = await widget.api.getPublicFeed(maxResults: 40);
+        final rawFeed = feedResponse['feed'];
+        final rawEntries = rawFeed is Map ? rawFeed['entry'] : null;
+        if (rawEntries is List && mounted) {
+          setState(() => _entries = rawEntries.whereType<Map>()
+              .map((value) => Map<String, dynamic>.from(value)).toList());
+        }
+      } catch (_) { /* Keep the existing timeline if the feed refresh is temporarily unavailable. */ }
     } catch (error) {
       if (mounted) setState(() => _blogDiscoveryError = error.toString());
       rethrow;
