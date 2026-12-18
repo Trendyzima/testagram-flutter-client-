@@ -24,8 +24,8 @@ void main() {
 
     test('shared design dimensions remain consistent', () {
       expect(TestagramTheme.contentMaxWidth, 1180);
-      expect(TestagramTheme.cardRadius, 20);
-      expect(TestagramTheme.controlRadius, 14);
+      expect(TestagramTheme.cardRadius, 22);
+      expect(TestagramTheme.controlRadius, 12);
     });
   });
 }
