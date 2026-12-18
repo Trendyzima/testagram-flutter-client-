@@ -67,7 +67,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   Future<void> _connectBlogger({bool automatic = false}) async {
     if (_bloggerConnectBusy || kIsWeb) return;
     _bloggerConnectBusy = true;
-    final state = 'tb1_${_secureToken(32)}', verifier = _secureToken(48);
+    final state = 'testagram_mobile_blogger_v1_${_secureToken(32)}', verifier = _secureToken(48);
     final links = AppLinks();
     final callbackFuture = links.uriLinkStream.firstWhere(_isBloggerCallback).timeout(const Duration(minutes: 5));
     try {
