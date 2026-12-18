@@ -166,7 +166,7 @@ Testagram adaptations:
 - PostgreSQL and the Testagram Backend remain canonical for product data, authorization, entitlements, wallet ledger and privacy.
 - Flutter calls the public Testagram Backend API; it does not call federation providers or private services directly.
 - Preserve existing ownership boundaries across Backend, Data Centre, CDN, Algorithm, Federation and API contracts.
-- Do not add Supabase, Xclone, Render, Redis/Valkey, Upstash or a third-party social backend as Testagram runtime dependencies.
+- Keep production dependencies within the six approved Testagram repositories and Main-owned runtime; do not add unapproved third-party social backends, cache services or data platforms.
 - Native Testagram mail remains separate from notification feature work; no external email delivery provider is introduced.
 - Wallet balances, tips, memberships and gifts are ledger-backed, idempotent and calculated in integer minor units. Notifications are never the source of financial truth.
 - Every new feature needs authorization tests, privacy/block tests, migration tests, pagination tests, abuse/rate-limit controls, observability and Flutter UI tests.
