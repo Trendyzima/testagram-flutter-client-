@@ -737,7 +737,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         trailing: const Icon(Icons.verified_user_outlined),
       )),
       OutlinedButton.icon(
-        onPressed: () => launchUrl(Uri.parse('https://testagram.site/?blogger=1'), mode: LaunchMode.externalApplication),
+        onPressed: () => launchUrl(Uri.parse('https://blueski.top/?blogger=1'), mode: LaunchMode.externalApplication),
         icon: const Icon(Icons.link),
         label: const Text('Connect Blogger on Testagram website'),
       ),
