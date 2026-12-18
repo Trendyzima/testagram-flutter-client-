@@ -793,6 +793,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.6.1+1"
+  testagram_api:
+    dependency: "direct main"
+    description:
+      path: packages/dart
+      ref: fb6efb7e6d41845854ed89c20d58fcbcb012d68d
+      resolved-ref: fb6efb7e6d41845854ed89c20d58fcbcb012d68d
+      url: "https://github.com/Trendyzima/testagram-api.git"
+    source: git
+    version: "0.1.0"
   term_glyph:
     dependency: transitive
     description:
