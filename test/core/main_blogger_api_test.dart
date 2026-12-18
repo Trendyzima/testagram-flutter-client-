@@ -478,4 +478,29 @@ void main() {
     api.close();
   });
 
+  test('starts mobile Blogger authorization through Main using the opaque session bearer', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'authorizationUrl': 'https://accounts.google.com/o/oauth2/v2/auth?state=opaque',
+          'state': 'opaque-state-123456789012345678901234567890',
+          'expiresIn': 600,
+        }), 200);
+      }),
+    );
+
+    final result = await api.startMobileBloggerAuthorization();
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/mobile/blogger/authorization/start');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(result['expiresIn'], 600);
+    api.close();
+  });
+
+
 }
