@@ -321,6 +321,34 @@ class MainBloggerApi {
         query: {if (blogId != null && blogId.isNotEmpty) 'blogId': blogId},
       );
 
+  /// Searches the same Main-owned people, Blogger posts, communities, questions,
+  /// pages, media and hashtags used by the Blueski web application.
+  Future<Map<String, dynamic>> search(String query) =>
+      _request(
+        'GET',
+        '/api/search',
+        query: {'q': query.trim()},
+      );
+
+  /// Public topic discovery shared by the web Explore surface.
+  Future<Map<String, dynamic>> getPublicTopics() =>
+      _request('GET', '/api/public/topics', authenticated: false);
+
+  /// Main-ranked member suggestions; privacy and block filtering stay server-side.
+  Future<Map<String, dynamic>> getSuggestedMembers() =>
+      _request('GET', '/api/members/suggested');
+
+  /// Authenticated, privacy-filtered notification inbox.
+  Future<Map<String, dynamic>> getNotifications() =>
+      _request('GET', '/api/notifications');
+
+  Future<Map<String, dynamic>> markNotificationRead(String notificationId) =>
+      _request(
+        'POST',
+        '/api/notifications/read',
+        body: {'notificationId': notificationId},
+      );
+
   static String _mimeFromName(String name) {
     final lower = name.toLowerCase();
     if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
