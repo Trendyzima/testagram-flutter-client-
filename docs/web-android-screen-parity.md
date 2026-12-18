@@ -23,22 +23,22 @@ The canonical web navigation currently registers these product routes. Status be
 
 | Web route | Android screen target | Current Main-backed state |
 |---|---|---|
-| home | Home / For You / Following / Latest | Partial: Blogger public feed only; not full social feed parity |
+| home | Home / For You / Following / Latest | Partial: Main-backed Blogger public feed; social timeline modes and interactions remain to migrate |
 | videos | Videos | Partial: Blogger video screen exists |
 | video-history | Watch history | Not in Main-backed shell |
 | posts | Posts archive | Not in Main-backed shell |
 | post | Post detail / thread | Not in Main-backed shell |
-| hashtags | Hashtag discovery | Not in Main-backed shell |
-| search | Unified search | Not in Main-backed shell |
-| explore | Explore | Not in Main-backed shell |
-| notifications | Notifications | Not in Main-backed shell |
+| hashtags | Hashtag discovery | Partial: topic discovery chips are live in Explore; dedicated hashtag timeline remains to migrate |
+| search | Unified search | Implemented first slice: Main `/api/search` powers people, Blogger posts, communities, questions, answers, pages, media and hashtags; detail navigation and pagination remain |
+| explore | Explore | Implemented first slice: Main public topics and privacy-filtered suggested members; communities, feeds and richer topic pages remain |
+| notifications | Notifications | Implemented first slice: Main notification inbox, unread count and mark-as-read; deep-link routing and richer grouping remain |
 | messages | Direct messages | Not in Main-backed shell |
-| profile | Own and member profiles | Partial: connected Blogger account view only |
+| profile | Own and member profiles | Partial: connected Blogger account and avatar studio; public member profile tabs and relationship state remain |
 | saved | Saved posts | Not in Main-backed shell |
 | people | People directory | Not in Main-backed shell |
 | trending | Trending | Not in Main-backed shell |
 | media | Photos and media | Not in Main-backed shell |
-| settings | Settings and Blogger connections | Partial: account/publishing settings only |
+| settings | Settings and Blogger connections | Partial: account and Blogger connection controls only |
 | about | About Testagram | Not in Main-backed shell |
 | pages | Community Pages | Not in Main-backed shell |
 | communities | Communities | Not in Main-backed shell |
@@ -99,3 +99,18 @@ A screen is not parity-complete because it merely exists or has a navigation lab
 7. Verify web/Android parity against the same seeded and live Main Worker accounts, including Blogger-owned publishing and media reconciliation.
 
 Do not enable a route in production navigation until its API contract and user journey are implemented. Do not claim full web/Android parity while any row remains partial or not migrated.
+
+## Phase 1 Android navigation now merged into the integration branch
+
+The Main Worker-backed native shell is being aligned to the web mobile navigation order:
+
+1. Home
+2. Explore
+3. Search
+4. Videos
+5. Alerts
+6. Profile
+
+Publishing is exposed as a persistent native **Post** action rather than a seventh navigation destination. Explore consumes Main's public topic and suggested-member endpoints; Search consumes Main's unified search index; Alerts consumes Main's authenticated notification inbox and mark-as-read route. The screen widgets do not call a separate API or read D1 directly.
+
+This is an initial functional parity slice, not complete screen parity. Home still uses the Blogger public-post feed rather than the full social timeline, profile remains the connected-account studio, and the remaining product routes still require their own Main API-backed screens and action flows.
