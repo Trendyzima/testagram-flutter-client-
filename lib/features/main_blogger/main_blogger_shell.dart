@@ -131,9 +131,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         if (_unreadNotifications > 0) _unreadNotifications -= 1;
       });
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not mark notification as read: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not mark notification as read: $error')),
+        );
+      }
     }
   }
 
