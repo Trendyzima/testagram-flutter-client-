@@ -116,8 +116,19 @@ class MainBloggerApi {
   Future<Map<String, dynamic>> startBloggerAuthorization({
     required String state,
     required String codeVerifier,
-  }) => _request('POST', '/api/mobile/blogger/authorization/start',
-      body: {'state': state, 'code_verifier': codeVerifier});
+  }) async {
+    try {
+      return await _api.startMobileBloggerAuthorization(
+        state: state,
+        codeVerifier: codeVerifier,
+      );
+    } on TestagramApiException catch (error) {
+      throw MainBloggerApiException(
+        error.message,
+        statusCode: error.statusCode,
+      );
+    }
+  }
 
 
   /// Returns whether each connected member-owned Blogger blog has completed
