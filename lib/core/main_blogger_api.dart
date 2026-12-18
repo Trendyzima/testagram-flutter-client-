@@ -44,7 +44,8 @@ class MainBloggerApi {
   }) : _client = client ?? http.Client() {
     _api = TestagramApiClient(
       baseUri: baseUri,
-      tokenProvider: getAccessToken,
+      tokenProvider: () => getAccessToken(forceRefresh: false),
+      refreshTokenProvider: () => getAccessToken(forceRefresh: true),
       httpClient: _client,
     );
   }
