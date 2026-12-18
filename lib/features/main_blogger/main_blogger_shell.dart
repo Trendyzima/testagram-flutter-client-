@@ -52,10 +52,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       var meResponse = values[0];
       final onboarding = meResponse['bloggerOnboarding'];
       if (onboarding is Map && onboarding['status'] == 'blogger_setup_required') {
-        if (mounted) setState(() {
-          _blogDiscoveryLoading = true;
-          _blogDiscoveryError = null;
-        });
+        if (mounted) {
+          setState(() {
+            _blogDiscoveryLoading = true;
+            _blogDiscoveryError = null;
+          });
+        }
         try {
           await widget.api.refreshConnectedBlogs();
           meResponse = await widget.api.getMe();
@@ -243,10 +245,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   );
 
   Future<void> _refreshBlogs() async {
-    if (mounted) setState(() {
-      _blogDiscoveryLoading = true;
-      _blogDiscoveryError = null;
-    });
+    if (mounted) {
+      setState(() {
+        _blogDiscoveryLoading = true;
+        _blogDiscoveryError = null;
+      });
+    }
     try {
       await widget.api.refreshConnectedBlogs();
       final response = await widget.api.getMe();
