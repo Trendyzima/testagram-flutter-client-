@@ -169,6 +169,20 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       var feedResponse = values[1];
       final onboarding = meResponse['bloggerOnboarding'];
       final onboardingStatus = onboarding is Map ? (onboarding['status'] ?? '').toString() : '';
+      final onboardingError = onboarding is Map ? (onboarding['last_error_code'] ?? '').toString() : '';
+      if (onboardingStatus == 'authorization_required') {
+        _blogDiscoveryError = switch (onboardingError) {
+          'google_account_mismatch' =>
+            'The saved Blogger authorization belongs to a different Google account. Reconnect using the same verified Google account you use for Testagram. Your existing posts have not been deleted.',
+          'google_identity_reverification_failed' =>
+            'Testagram could not safely re-verify the saved Blogger authorization. Reconnect Blogger using your Testagram sign-in Google account.',
+          'blogger_scope_missing' =>
+            'Google Blogger permission is missing. Reconnect and approve Blogger access.',
+          'refresh_token_missing' =>
+            'Google did not provide durable Blogger access. Reconnect and approve the requested permission.',
+          _ => 'Blogger authorization needs attention. Reconnect Blogger on the Testagram website.',
+        };
+      }
       if (const {'connected', 'blogger_setup_required', 'discovery_error'}.contains(onboardingStatus)) {
         if (mounted) {
           setState(() {
