@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+import 'package:testagram_api/testagram_api.dart';
 import 'package:image_picker/image_picker.dart';
 
 class MainBloggerApiException implements Exception {
@@ -40,11 +41,18 @@ class MainBloggerApi {
     required this.baseUri,
     required this.getAccessToken,
     http.Client? client,
-  }) : _client = client ?? http.Client();
+  }) : _client = client ?? http.Client() {
+    _api = TestagramApiClient(
+      baseUri: baseUri,
+      tokenProvider: getAccessToken,
+      httpClient: _client,
+    );
+  }
 
   final Uri baseUri;
   final Future<String?> Function({bool forceRefresh}) getAccessToken;
   final http.Client _client;
+  late final TestagramApiClient _api;
 
   String newIdempotencyKey() {
     final random = Random.secure();
@@ -60,56 +68,32 @@ class MainBloggerApi {
     Map<String, String> extraHeaders = const {},
     bool authenticated = true,
   }) async {
-    final uri = baseUri.resolve(path).replace(
-      queryParameters: query.isEmpty ? null : query,
-    );
-    Future<http.Response> send({bool forceRefresh = false}) async {
-      final token = authenticated
-          ? await getAccessToken(forceRefresh: forceRefresh)
-          : null;
-      if (authenticated && (token == null || token.isEmpty)) {
-        throw const MainBloggerApiException('Sign in to Testagram again.');
-      }
-      final headers = <String, String>{
-        'Accept': 'application/json',
-        if (body != null) 'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-        ...extraHeaders,
-      };
-      switch (method) {
-        case 'GET':
-          return _client.get(uri, headers: headers).timeout(const Duration(seconds: 45));
-        case 'POST':
-          return _client.post(uri, headers: headers, body: jsonEncode(body ?? {}))
-              .timeout(const Duration(seconds: 60));
-        default:
-          throw ArgumentError.value(method, 'method');
-      }
-    }
-
-    var response = await send();
-    if (response.statusCode == 401 && authenticated) {
-      response = await send(forceRefresh: true);
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      var message = 'Testagram could not complete this request.';
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['error'] is String) {
-          message = decoded['error'] as String;
-        }
-      } catch (_) {}
-      throw MainBloggerApiException(message, statusCode: response.statusCode);
-    }
-    if (response.statusCode == 204 || response.body.isEmpty) {
-      return <String, dynamic>{'ok': true};
-    }
     try {
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) throw const FormatException();
-      return decoded;
-    } catch (_) {
-      throw const MainBloggerApiException('Main returned an invalid JSON response.');
+      return await _api
+          .request(
+            method,
+            path,
+            body: body,
+            query: query.isEmpty ? null : query,
+            headers: extraHeaders,
+            authenticated: authenticated,
+          )
+          .timeout(
+            Duration(seconds: method == 'GET' ? 45 : 60),
+          );
+    } on TestagramApiException catch (error) {
+      throw MainBloggerApiException(
+        error.message,
+        statusCode: error.statusCode,
+      );
+    } on StateError {
+      throw const MainBloggerApiException(
+        'Sign in to Testagram again.',
+      );
+    } on FormatException {
+      throw const MainBloggerApiException(
+        'Main returned an invalid JSON response.',
+      );
     }
   }
 
@@ -367,5 +351,5 @@ class MainBloggerApi {
     return 'video/mp4';
   }
 
-  void close() => _client.close();
+  void close() => _api.close();
 }
