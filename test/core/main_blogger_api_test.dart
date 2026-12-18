@@ -327,4 +327,32 @@ void main() {
     });
     api.close();
   });
+
+  test('refreshes every connected Blogger blog through the Main Worker', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'onboardingStatus': 'connected',
+          'blogs': [
+            {'blog_id': '12345678901', 'name': 'Creator one', 'role': 'ADMIN'},
+            {'blog_id': '12345678902', 'name': 'Creator two', 'role': 'AUTHOR'},
+          ],
+        }), 200);
+      }),
+    );
+
+    final result = await api.refreshConnectedBlogs();
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/blogs/refresh');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(result['onboardingStatus'], 'connected');
+    expect(result['blogs'], hasLength(2));
+    api.close();
+  });
+
 }
