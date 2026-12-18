@@ -187,9 +187,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       if (onboardingStatus == 'authorization_required') {
         _blogDiscoveryError = switch (onboardingError) {
           'google_account_mismatch' =>
-            'The saved Blogger authorization belongs to a different Google account. Reconnect using the same verified Google account you use for Testagram. Your existing posts have not been deleted.',
+            'The saved Blogger authorization needs a fresh identity check. Reconnect the Google account that owns your blogs; it can be different from your Testagram sign-in.',
           'google_identity_reverification_failed' =>
-            'Testagram could not safely re-verify the saved Blogger authorization. Reconnect Blogger using your Testagram sign-in Google account.',
+            'Testagram could not re-verify the saved Blogger authorization. Reconnect the Google account that owns your Blogger blogs.',
           'blogger_scope_missing' =>
             'Google Blogger permission is missing. Reconnect and approve Blogger access.',
           'refresh_token_missing' =>
@@ -197,7 +197,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
           _ => 'Blogger authorization needs attention. Reconnect Blogger on the Testagram website.',
         };
       }
-      if (const {'connected', 'blogger_setup_required', 'discovery_error'}.contains(onboardingStatus)) {
+      final retryLegacyBloggerGrant = onboardingStatus == 'authorization_required' && onboardingError == 'google_account_mismatch';
+      if (const {'connected', 'blogger_setup_required', 'discovery_error'}.contains(onboardingStatus) || retryLegacyBloggerGrant) {
         if (mounted) {
           setState(() {
             _blogDiscoveryLoading = true;
@@ -736,7 +737,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         trailing: const Icon(Icons.verified_user_outlined),
       )),
       OutlinedButton.icon(
-        onPressed: () => launchUrl(Uri.parse('https://blueski.top'), mode: LaunchMode.externalApplication),
+        onPressed: () => launchUrl(Uri.parse('https://testagram.site/?blogger=1'), mode: LaunchMode.externalApplication),
         icon: const Icon(Icons.link),
         label: const Text('Connect Blogger on Testagram website'),
       ),
