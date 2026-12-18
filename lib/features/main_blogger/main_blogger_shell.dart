@@ -173,7 +173,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   }
 
   Future<void> _load() async {
-    if (mounted) setState(() { _loading = true; _error = null; });
+    if (mounted) setState(() { _loading = true; _error = null; _blogSyncPending = false; });
     try {
       final values = await Future.wait([
         widget.api.getMe(),
@@ -630,6 +630,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       setState(() {
         _blogDiscoveryLoading = true;
         _blogDiscoveryError = null;
+        _blogSyncPending = false;
       });
     }
     try {
