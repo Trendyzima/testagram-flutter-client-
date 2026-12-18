@@ -38,6 +38,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   int _unreadNotifications = 0;
   bool _loading = true;
   bool _blogDiscoveryLoading = false;
+  bool _blogSyncPending = false;
   String? _blogDiscoveryError;
   Timer? _blogRefreshTimer;
   bool _exploreLoading = false;
@@ -158,6 +159,19 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
     if (mounted) setState(() => _tab = _composeReturnTab);
   }
 
+  Future<bool> _waitForBloggerSync({int maxAttempts = 15}) async {
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        final status = await widget.api.getBloggerSyncStatus();
+        if (status['syncing'] != true) return status['ready'] == true;
+      } catch (_) {
+        return false;
+      }
+      await Future.delayed(const Duration(seconds: 1));
+    }
+    return false;
+  }
+
   Future<void> _load() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
@@ -191,7 +205,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
           });
         }
         try {
-          await widget.api.refreshConnectedBlogs();
+          final discovery = await widget.api.refreshConnectedBlogs();
+          final syncPending = discovery['syncQueued'] == true
+              ? !await _waitForBloggerSync()
+              : false;
+          if (mounted) setState(() => _blogSyncPending = syncPending);
           meResponse = await widget.api.getMe();
           feedResponse = await widget.api.getPublicFeed(maxResults: 40);
         } catch (error) {
@@ -615,7 +633,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       });
     }
     try {
-      await widget.api.refreshConnectedBlogs();
+      final discovery = await widget.api.refreshConnectedBlogs();
+      final syncPending = discovery['syncQueued'] == true
+          ? !await _waitForBloggerSync()
+          : false;
+      if (mounted) setState(() => _blogSyncPending = syncPending);
       final response = await widget.api.getMe();
       final raw = response['blogs'];
       if (raw is List && mounted) {
@@ -681,6 +703,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
         leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
         title: Text('Checking your existing Blogger blogs…'),
         subtitle: Text('Testagram is syncing every blog this Google account can publish to.'),
+      ),
+      if (_blogSyncPending) const ListTile(
+        leading: Icon(Icons.sync, color: Colors.orange),
+        title: Text('Your Blogger posts are still syncing'),
+        subtitle: Text('Your connected blogs are saved. Testagram will show their published posts as soon as indexing finishes.'),
       ),
       if (_blogDiscoveryError != null) ListTile(
         leading: const Icon(Icons.cloud_off_outlined),
