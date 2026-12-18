@@ -64,6 +64,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _bloggerLinkSubscription = AppLinks().uriLinkStream.listen(_handleBloggerCallback);
+    unawaited(AppLinks().getInitialLink().then((uri) {
+      if (uri != null) return _handleBloggerCallback(uri);
+    }).catchError((Object _) {}));
     _load();
     _loadExplore();
     _loadNotifications();
@@ -677,6 +680,35 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     }
   }
 
+  static const FlutterSecureStorage _bloggerOAuthStorage = FlutterSecureStorage();
+
+  Future<void> _handleBloggerCallback(Uri uri) async {
+    if (uri.scheme != 'testagram' || uri.host != 'oauth' ||
+        uri.path != '/callback' || uri.queryParameters['flow'] != 'blogger') return;
+    final returnedState = uri.queryParameters['state'] ?? '';
+    final expectedState = _pendingBloggerState ??
+        await _bloggerOAuthStorage.read(key: 'testagram.mobile.blogger.oauth.state');
+    if (expectedState == null || returnedState != expectedState) return;
+    _pendingBloggerState = null;
+    await _bloggerOAuthStorage.delete(key: 'testagram.mobile.blogger.oauth.state');
+    final status = uri.queryParameters['status'] ?? 'authorization_failed';
+    if (status == 'connected' || status == 'blogger_setup_required') {
+      await _load();
+      await _loadNotifications();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(status == 'connected'
+              ? 'Blogger connected. Your blogs are synchronizing.'
+              : 'No Blogger blogs found. Create one, then return here to connect it automatically.'),
+        ));
+      }
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Blogger authorization was not completed. You can retry from your inbox.')),
+      );
+    }
+  }
+
   Future<void> _startMobileBloggerAuthorization() async {
     try {
       final data = await widget.api.startMobileBloggerAuthorization();
@@ -687,8 +719,16 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         throw const MainBloggerApiException('Main returned an invalid Blogger authorization link.');
       }
       _pendingBloggerState = state;
+      await _bloggerOAuthStorage.write(
+        key: 'testagram.mobile.blogger.oauth.state',
+        value: state,
+      );
       final opened = await launchUrl(url, mode: LaunchMode.externalApplication);
-      if (!opened) throw const MainBloggerApiException('Could not open Google Blogger authorization.');
+      if (!opened) {
+        _pendingBloggerState = null;
+        await _bloggerOAuthStorage.delete(key: 'testagram.mobile.blogger.oauth.state');
+        throw const MainBloggerApiException('Could not open Google Blogger authorization.');
+      }
     } catch (error) {
       if (mounted) {
         setState(() => _blogDiscoveryError = error.toString());
