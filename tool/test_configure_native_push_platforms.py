@@ -70,6 +70,7 @@ A00000000000000000000003 /* Profile */ = {
             self.assertIn('android:scheme="testagram"', manifest)
             self.assertIn('android:host="oauth"', manifest)
             self.assertIn('android:path="/callback"', manifest)
+            self.assertIn('android:path="/blogger/callback"', manifest)
             self.assertIn('android.intent.action.VIEW', manifest)
             self.assertIn('namespace = "com.testagram.app"', gradle)
 
