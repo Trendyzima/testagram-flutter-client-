@@ -28,16 +28,123 @@ class MainBloggerShell extends StatefulWidget {
 
 class _MainBloggerShellState extends State<MainBloggerShell> {
   int _tab = 0;
+  int _composeReturnTab = 0;
   Map<String, dynamic> _me = const {};
   List<Map<String, dynamic>> _blogs = const [];
   List<Map<String, dynamic>> _entries = const [];
+  List<Map<String, dynamic>> _topics = const [];
+  List<Map<String, dynamic>> _suggestions = const [];
+  List<Map<String, dynamic>> _notifications = const [];
+  int _unreadNotifications = 0;
   bool _loading = true;
+  bool _exploreLoading = false;
+  bool _notificationsLoading = false;
+  bool _searchLoading = false;
   String? _error;
+  String? _exploreError;
+  String? _notificationsError;
+  String? _searchError;
+  Map<String, dynamic> _searchResults = const {};
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadExplore();
+    _loadNotifications();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadExplore() async {
+    if (mounted) setState(() { _exploreLoading = true; _exploreError = null; });
+    try {
+      final values = await Future.wait([
+        widget.api.getPublicTopics(),
+        widget.api.getSuggestedMembers(),
+      ]);
+      final rawTopics = values[0]['topics'];
+      final rawSuggestions = values[1]['suggestions'];
+      if (!mounted) return;
+      setState(() {
+        _topics = rawTopics is List
+            ? rawTopics.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+            : [];
+        _suggestions = rawSuggestions is List
+            ? rawSuggestions.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+            : [];
+      });
+    } catch (error) {
+      if (mounted) setState(() => _exploreError = error.toString());
+    } finally {
+      if (mounted) setState(() => _exploreLoading = false);
+    }
+  }
+
+  Future<void> _loadNotifications() async {
+    if (mounted) setState(() { _notificationsLoading = true; _notificationsError = null; });
+    try {
+      final response = await widget.api.getNotifications();
+      final raw = response['notifications'];
+      if (!mounted) return;
+      setState(() {
+        _notifications = raw is List
+            ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+            : [];
+        _unreadNotifications = (response['unread'] as num?)?.toInt() ?? 0;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _notificationsError = error.toString());
+    } finally {
+      if (mounted) setState(() => _notificationsLoading = false);
+    }
+  }
+
+  Future<void> _runSearch([String? value]) async {
+    final query = (value ?? _searchController.text).trim();
+    if (query.isEmpty || _searchLoading) return;
+    _searchController.text = query;
+    setState(() { _searchLoading = true; _searchError = null; });
+    try {
+      final response = await widget.api.search(query);
+      if (mounted) setState(() => _searchResults = response);
+    } catch (error) {
+      if (mounted) setState(() => _searchError = error.toString());
+    } finally {
+      if (mounted) setState(() => _searchLoading = false);
+    }
+  }
+
+  Future<void> _markNotificationRead(Map<String, dynamic> item) async {
+    final id = (item['id'] ?? '').toString();
+    if (id.isEmpty || item['read_at'] != null) return;
+    try {
+      await widget.api.markNotificationRead(id);
+      if (!mounted) return;
+      setState(() {
+        item['read_at'] = DateTime.now().toUtc().toIso8601String();
+        if (_unreadNotifications > 0) _unreadNotifications -= 1;
+      });
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not mark notification as read: $error')),
+      );
+    }
+  }
+
+  void _openComposer() {
+    _composeReturnTab = _tab < 6 ? _tab : 0;
+    setState(() => _tab = 6);
+  }
+
+  Future<void> _onPublished() async {
+    await _load();
+    if (mounted) setState(() => _tab = _composeReturnTab);
   }
 
   Future<void> _load() async {
@@ -74,31 +181,261 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   Widget build(BuildContext context) {
     final pages = [
       _feedPage(),
-      BloggerVideoFeedScreen(mainWorkerBaseUri: widget.api.baseUri, isActive: _tab == 1),
-      _composePage(),
+      _explorePage(),
+      _searchPage(),
+      BloggerVideoFeedScreen(mainWorkerBaseUri: widget.api.baseUri, isActive: _tab == 3),
+      _notificationsPage(),
       _accountPage(),
+      _composePage(),
     ];
+    final composing = _tab == 6;
+    final isVideo = _tab == 3;
     return Scaffold(
-      appBar: _tab == 1 ? null : AppBar(
-        title: const Text('testagram'),
+      appBar: isVideo ? null : AppBar(
+        leading: composing
+            ? IconButton(
+                tooltip: 'Back',
+                onPressed: () => setState(() => _tab = _composeReturnTab),
+                icon: const Icon(Icons.arrow_back_rounded),
+              )
+            : null,
+        title: Text(composing ? 'Create post' : 'testagram'),
         actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          if (!composing)
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: _loading || _exploreLoading || _notificationsLoading
+                  ? null
+                  : () {
+                      if (_tab == 1) {
+                        _loadExplore();
+                      } else if (_tab == 4) {
+                        _loadNotifications();
+                      } else if (_tab == 5) {
+                        _refreshAccount();
+                      } else if (_tab == 0) {
+                        _load();
+                      } else if (_tab == 2) {
+                        _runSearch();
+                      }
+                    },
+              icon: const Icon(Icons.refresh_rounded),
+            ),
         ],
       ),
       body: IndexedStack(index: _tab, children: pages),
+      floatingActionButton: composing ? null : FloatingActionButton.extended(
+        onPressed: _openComposer,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Post'),
+      ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
+        selectedIndex: _tab < 6 ? _tab : 0,
         onDestinationSelected: (value) => setState(() => _tab = value),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Feed'),
-          NavigationDestination(icon: Icon(Icons.play_circle_outline_rounded), selectedIcon: Icon(Icons.play_circle_rounded), label: 'Watch'),
-          NavigationDestination(icon: Icon(Icons.add_box_outlined), selectedIcon: Icon(Icons.add_box), label: 'Publish'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Account'),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+          const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'Explore'),
+          const NavigationDestination(icon: Icon(Icons.search_rounded), selectedIcon: Icon(Icons.search_rounded), label: 'Search'),
+          const NavigationDestination(icon: Icon(Icons.play_circle_outline_rounded), selectedIcon: Icon(Icons.play_circle_rounded), label: 'Videos'),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: _unreadNotifications > 0,
+              label: Text(_unreadNotifications > 99 ? '99+' : '$_unreadNotifications'),
+              child: const Icon(Icons.notifications_none_rounded),
+            ),
+            selectedIcon: const Icon(Icons.notifications_rounded),
+            label: 'Alerts',
+          ),
+          const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
+      ),
+    );
+  }
+
+  Widget _explorePage() {
+    if (_exploreLoading && _topics.isEmpty && _suggestions.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_exploreError != null && _topics.isEmpty && _suggestions.isEmpty) {
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off_outlined, size: 40),
+          const SizedBox(height: 12),
+          Text(_exploreError!, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _loadExplore, child: const Text('Retry')),
+        ]),
+      ));
+    }
+    return RefreshIndicator(
+      onRefresh: _loadExplore,
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 90), children: [
+        Text('Explore Testagram', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 6),
+        Text('Discover real topics and creators from the shared Blueski network.', style: Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height: 22),
+        Text('Topics gaining attention', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        if (_topics.isEmpty) const Text('No public topics are trending yet.'),
+        Wrap(spacing: 8, runSpacing: 8, children: _topics.map((topic) {
+          final name = (topic['name'] ?? '').toString();
+          return ActionChip(
+            label: Text('#$name'),
+            onPressed: name.isEmpty ? null : () {
+              _searchController.text = name;
+              setState(() => _tab = 2);
+              _runSearch(name);
+            },
+          );
+        }).toList()),
+        const SizedBox(height: 24),
+        Text('Creators to discover', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        if (_suggestions.isEmpty) const Text('No creator suggestions are available yet.'),
+        ..._suggestions.map((person) {
+          final name = (person['display_name'] ?? person['username'] ?? 'Testagram member').toString();
+          final username = (person['username'] ?? '').toString();
+          final bio = (person['bio'] ?? '').toString();
+          final avatar = (person['avatar_url'] ?? '').toString();
+          return Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+                child: avatar.startsWith('https://') ? null : Text(name.isNotEmpty ? name.characters.first.toUpperCase() : 'T'),
+              ),
+              title: Text(name),
+              subtitle: Text([if (username.isNotEmpty) '@$username', if (bio.isNotEmpty) bio].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+            ),
+          );
+        }),
+      ]),
+    );
+  }
+
+  Widget _searchPage() {
+    final groups = <String, List<Map<String, dynamic>>>{
+      'People': _searchRows('people'),
+      'Posts': _searchRows('posts'),
+      'Communities': _searchRows('communities'),
+      'Questions': _searchRows('questions'),
+      'Answers': _searchRows('answers'),
+      'Pages': _searchRows('pages'),
+      'Media': _searchRows('media'),
+      'Hashtags': _searchRows('hashtags'),
+    };
+    final populated = groups.entries.where((entry) => entry.value.isNotEmpty).toList();
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onSubmitted: _runSearch,
+          decoration: InputDecoration(
+            hintText: 'Search people, posts, topics and communities',
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: IconButton(
+              tooltip: 'Search',
+              onPressed: _searchLoading ? null : _runSearch,
+              icon: const Icon(Icons.arrow_forward_rounded),
+            ),
+          ),
+        ),
+      ),
+      if (_searchLoading) const LinearProgressIndicator(),
+      if (_searchError != null) Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(_searchError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ),
+      Expanded(
+        child: _searchController.text.trim().isEmpty
+            ? const Center(child: Text('Search the shared Testagram network.'))
+            : populated.isEmpty && !_searchLoading
+                ? const Center(child: Text('No matching results yet.'))
+                : ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 90), children: [
+                    for (final group in populated) Card(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                            child: Text(group.key, style: Theme.of(context).textTheme.titleMedium),
+                          ),
+                          ...group.value.take(8).map((item) {
+                            final title = (item['display_name'] ?? item['name'] ?? item['title'] ?? item['username'] ?? item['preferred_username'] ?? 'Testagram result').toString();
+                            final subtitle = (item['bio'] ?? item['description'] ?? item['content_text'] ?? item['domain'] ?? item['created_at'] ?? '').toString();
+                            final avatar = (item['avatar_url'] ?? '').toString();
+                            return ListTile(
+                              leading: CircleAvatar(
+                                backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+                                child: avatar.startsWith('https://') ? null : Text(title.isNotEmpty ? title.characters.first.toUpperCase() : 'T'),
+                              ),
+                              title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              subtitle: subtitle.isEmpty ? null : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            );
+                          }),
+                        ]),
+                      ),
+                    ),
+                  ]),
+      ),
+    ]);
+  }
+
+  List<Map<String, dynamic>> _searchRows(String key) {
+    final raw = _searchResults[key];
+    return raw is List
+        ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+        : [];
+  }
+
+  Widget _notificationsPage() {
+    if (_notificationsLoading && _notifications.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_notificationsError != null && _notifications.isEmpty) {
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.notifications_off_outlined, size: 40),
+          const SizedBox(height: 12),
+          Text(_notificationsError!, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _loadNotifications, child: const Text('Retry')),
+        ]),
+      ));
+    }
+    if (_notifications.isEmpty) return const Center(child: Text('You are all caught up.'));
+    return RefreshIndicator(
+      onRefresh: _loadNotifications,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
+        itemCount: _notifications.length,
+        separatorBuilder: (_, __) => const Divider(height: 1),
+        itemBuilder: (context, index) {
+          final item = _notifications[index];
+          final name = (item['display_name'] ?? 'Testagram').toString();
+          final kind = (item['kind'] ?? 'activity').toString().replaceAll('_', ' ');
+          final target = (item['target_key'] ?? item['entity_key'] ?? '').toString();
+          final read = item['read_at'] != null;
+          final avatar = (item['avatar_url'] ?? '').toString();
+          return ListTile(
+            tileColor: read ? null : Theme.of(context).colorScheme.primary.withValues(alpha: 0.06),
+            leading: CircleAvatar(
+              backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+              child: avatar.startsWith('https://') ? null : Text(name.isNotEmpty ? name.characters.first.toUpperCase() : 'T'),
+            ),
+            title: Text('$name · $kind', maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: target.isEmpty ? null : Text(target, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: read ? null : IconButton(
+              tooltip: 'Mark as read',
+              onPressed: () => _markNotificationRead(item),
+              icon: const Icon(Icons.mark_email_read_outlined),
+            ),
+          );
+        },
       ),
     );
   }
@@ -221,7 +558,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
     ownerId: (_me['id'] ?? 'unknown').toString(),
     blogs: _blogs,
     onRefreshBlogs: _refreshBlogs,
-    onPublished: _load,
+    onPublished: _onPublished,
     api: widget.api,
   );
 
