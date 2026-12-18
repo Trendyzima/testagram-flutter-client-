@@ -40,6 +40,8 @@ jobs:
         run: python3 scripts/read-native-verification-mail.py --self-test
       - name: Test native store signing configuration guards
         run: python3 -m unittest tool/test_configure_android_signing.py tool/test_configure_android_internal_signing.py
+      - name: Guard production API domain in signed builds
+        run: python3 -m unittest tool/test_production_api_domain.py
       - name: Ensure Android Gradle plugin dependencies use Maven Central
         run: python3 tool/ensure_android_maven_central.py
       - name: Test Android Gradle repository guard
