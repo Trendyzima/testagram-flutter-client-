@@ -35,11 +35,23 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
   bool _blogDiscoveryLoading = false;
   String? _blogDiscoveryError;
   String? _error;
+  Timer? _blogRefreshTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _blogRefreshTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+      if (mounted && _blogs.isNotEmpty && !_blogDiscoveryLoading) {
+        unawaited(_refreshBlogs().catchError((Object _) {}));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _blogRefreshTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -51,7 +63,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> {
       ]);
       var meResponse = values[0];
       final onboarding = meResponse['bloggerOnboarding'];
-      if (onboarding is Map && onboarding['status'] == 'blogger_setup_required') {
+      final onboardingStatus = onboarding is Map ? (onboarding['status'] ?? '').toString() : '';
+      if (const {'connected', 'blogger_setup_required', 'discovery_error'}.contains(onboardingStatus)) {
         if (mounted) {
           setState(() {
             _blogDiscoveryLoading = true;
