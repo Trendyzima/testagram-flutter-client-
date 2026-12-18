@@ -8,7 +8,7 @@ import 'package:testagram/features/video/blogger_video_feed_screen.dart';
 void main() {
   test('parses Blogger public video feed and ignores non-Blogger sources', () async {
     final client = BloggerVideoFeedClient(
-      Uri.parse('https://testagram.site'),
+      Uri.parse('https://api.blueski.top'),
       client: MockClient((request) async {
         expect(request.url.path, '/api/public/videos');
         return http.Response(jsonEncode({
@@ -46,7 +46,7 @@ void main() {
 
   test('resolves only range-verified direct Blogger CDN URLs for native playback', () async {
     final client = BloggerVideoFeedClient(
-      Uri.parse('https://testagram.site'),
+      Uri.parse('https://api.blueski.top'),
       client: MockClient((request) async => http.Response(jsonEncode({
         'provider': 'blogger',
         'resolved': true,
@@ -65,7 +65,7 @@ void main() {
 
   test('rejects direct Blogger media without verified byte-range support', () async {
     final client = BloggerVideoFeedClient(
-      Uri.parse('https://testagram.site'),
+      Uri.parse('https://api.blueski.top'),
       client: MockClient((request) async => http.Response(jsonEncode({
         'provider': 'blogger',
         'resolved': true,
@@ -85,7 +85,7 @@ void main() {
 
   test('resolves Blogger token player without inventing a direct media URL', () async {
     final client = BloggerVideoFeedClient(
-      Uri.parse('https://testagram.site'),
+      Uri.parse('https://api.blueski.top'),
       client: MockClient((request) async => http.Response(jsonEncode({
         'provider': 'blogger',
         'resolved': true,

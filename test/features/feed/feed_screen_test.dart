@@ -208,12 +208,9 @@ void main() {
                 'content': 'A gallery post',
                 'created_at': '2026-11-12T09:00:00Z',
                 'media_urls': [
-                  'https://media.testagram.site/users/u1/one.webp',
-                  'https://media.testagram.site/users/u1/two.webp',
+                  'https://blogger.googleusercontent.com/img/u1/one.webp',
+                  'https://blogger.googleusercontent.com/img/u1/two.webp',
                 ],
-                'media_auth_headers': {
-                  'https://media.testagram.site/users/u1/one.webp': 'Bearer v1.test',
-                },
                 'author': {'username': 'alice', 'display_name': 'Alice'},
               }],
               'has_more': false,
@@ -244,9 +241,9 @@ void main() {
     final normalizedImage = firstProvider as NetworkImage;
     expect(
       normalizedImage.url,
-      'https://media.testagram.site/media/users/u1/one.webp',
+      'https://blogger.googleusercontent.com/img/u1/one.webp',
     );
-    expect(normalizedImage.headers?['Authorization'], 'Bearer v1.test');
+    expect(normalizedImage.headers?['Authorization'], isNull);
     api.close();
   });
 
@@ -274,7 +271,7 @@ void main() {
                 'content': 'A short video',
                 'is_video': true,
                 'created_at': '2026-11-15T09:00:00Z',
-                'media_urls': ['https://media.testagram.site/media/video.mp4'],
+                'media_urls': ['https://blogger.googleusercontent.com/video/video.mp4'],
                 'media_content_types': ['video/mp4'],
                 'author': {'id': 'creator-id', 'username': 'creator', 'display_name': 'Creator'},
               }],
