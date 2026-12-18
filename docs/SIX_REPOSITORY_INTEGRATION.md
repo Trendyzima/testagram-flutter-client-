@@ -28,3 +28,8 @@ Blogger is the canonical binary host for public member images and videos. Each m
 ## Current mobile integration gates
 
 The public Blogger video feed/player is implemented on the integration branch. The Flutter Google OAuth/session bridge and native Blogger image/video publishing composer still need end-to-end implementation before the app can claim complete publishing fusion. Until then, the web composer remains the supported Blogger video editor handoff. Real Android device and Blogger account acceptance are mandatory before production promotion.
+
+
+## Automatic Blogger account onboarding
+
+The native app consumes the Main-owned automatic Blogger onboarding state. On a newly created Testagram account, Main marks `auto_connect_pending`; Flutter starts `POST /api/mobile/blogger/authorization/start` using its opaque Main bearer token. Main holds the PKCE verifier and Google/Blogger provider tokens. The callback returns to the existing `testagram://oauth/callback?flow=blogger` app link. If no blog exists, the inbox explains how to create one; when the app resumes, Flutter refreshes the complete Blogger blog list and synchronizes newly created blogs automatically. Notification taps open the Blogger account flow or Blogger creation page. Flutter never calls Blogger APIs directly.
