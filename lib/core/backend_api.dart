@@ -696,8 +696,8 @@ class BackendApi implements BloggerVideoSocialApi {
     if (normalizedPostKey.isEmpty || normalizedPostKey.length > 2048) {
       throw ArgumentError.value(originalPostKey, 'originalPostKey', 'Invalid canonical post key');
     }
-    if (normalizedTitle.isEmpty || normalizedTitle.length > 500 ||
-        normalizedAuthor.isEmpty || normalizedAuthor.length > 200) {
+    if (normalizedTitle.isEmpty || normalizedTitle.length > 300 ||
+        normalizedAuthor.isEmpty || normalizedAuthor.length > 160) {
       throw ArgumentError('The original post title and author are required for a quote.');
     }
     if (normalizedContent.isEmpty || normalizedContent.runes.length > 5000) {
@@ -2608,7 +2608,7 @@ class BackendApiException implements Exception {
       baseUri.resolve('/api/posts'),
       body: {
         'blogId': normalizedBlogId,
-        'title': title.length > 500 ? title.substring(0, 500) : title,
+        'title': title.length > 300 ? title.substring(0, 300) : title,
         'content': normalizedContent,
         'labels': const <String>[],
         'draft': false,
