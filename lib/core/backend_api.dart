@@ -1093,6 +1093,9 @@ class BackendApi implements BloggerVideoSocialApi {
     final following = profile['is_following'] == true || profile['is_following'] == 1;
     final pending = profile['request_pending'] == true || profile['request_pending'] == 1;
     profile
+      ..['is_private'] = privateAccount
+      ..['is_following'] = following
+      ..['request_pending'] = pending
       ..['protected_account'] = privateAccount
       ..['can_view_posts'] = !privateAccount || following
       ..['is_self'] = false
@@ -1101,14 +1104,19 @@ class BackendApi implements BloggerVideoSocialApi {
       ..['follow_status'] = pending ? 'pending' : (following ? 'following' : 'none')
       ..['is_verified'] = (profile['verified_at'] ?? '').toString().isNotEmpty;
 
-    final linksResponse = await _request(
-      'GET',
-      baseUri.resolve('/api/profile/links').replace(queryParameters: {'userId': userId}),
-    );
-    final rawLinks = linksResponse['links'];
-    final links = rawLinks is List
-        ? rawLinks.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
-        : <Map<String, dynamic>>[];
+    var links = <Map<String, dynamic>>[];
+    try {
+      final linksResponse = await _request(
+        'GET',
+        baseUri.resolve('/api/profile/links').replace(queryParameters: {'userId': userId}),
+      );
+      final rawLinks = linksResponse['links'];
+      links = rawLinks is List
+          ? rawLinks.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+          : <Map<String, dynamic>>[];
+    } on BackendApiException {
+      // A private profile may correctly hide its custom links from this viewer.
+    }
     profile['profile_links'] = links;
     profile['social_links'] = {
       for (final link in links)
@@ -1147,9 +1155,6 @@ class BackendApi implements BloggerVideoSocialApi {
     }
     return callCapability('testagram.social.profile.resolve', input: {'username': normalized});
   }
-  Future<Map<String, dynamic>> getMyProfile() =>
-      _request('GET', baseUri.resolve('/api/me/profile'));
-
   /// Updates the authenticated member's canonical profile. The Backend verifies
   /// ownership and readiness of uploaded avatar and cover media before saving.
   Future<Map<String, dynamic>> updateMyProfile({
