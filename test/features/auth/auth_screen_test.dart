@@ -445,4 +445,25 @@ void main() {
     expect(find.text('Sign in'), findsWidgets);
   });
 
+  testWidgets('Main mobile sign-in exposes a separate account creation journey',
+      (tester) async {
+    final mainAuth = MainMobileAuthClient(
+      baseUri: Uri.parse('https://blueski.top'),
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: AuthScreen(
+        authClient: mainAuth,
+        onSignedIn: () {},
+        identityApplicationStore: identityStore,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Create account with Google'), findsOneWidget);
+    expect(find.textContaining('Blogger is optional'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+    mainAuth.close();
+  });
+
 }
