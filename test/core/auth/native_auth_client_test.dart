@@ -79,6 +79,7 @@ void main() {
     await client.signUp(
       email: '  New.User@Example.Test ',
       username: '@New_User',
+      displayName: 'New User',
       password: 'native-password-123',
       termsAccepted: true,
       privacyAccepted: true,
@@ -95,11 +96,16 @@ void main() {
     expect(jsonDecode(requests[0].body), {
       'email': 'new.user@example.test',
       'username': 'new_user',
+      'display_name': 'New User',
+      'terms_version': '2026-11-28',
+      'privacy_version': '2026-11-28',
       'password': 'native-password-123',
       'terms_accepted': true,
       'privacy_accepted': true,
       'age_confirmed': true,
     });
+    expect(requests[0].headers['X-Testagram-Client'], 'mobile');
+    expect(requests[1].headers['X-Testagram-Client'], 'mobile');
     expect(jsonDecode(requests[1].body), {'email': 'new.user@example.test'});
     expect(jsonDecode(requests[2].body), {
       'token': 'single-use-native-verification-token',
