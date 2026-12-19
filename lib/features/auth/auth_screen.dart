@@ -1060,6 +1060,28 @@ class _AuthScreenState extends State<AuthScreen> {
               widget.authClient is MainMobileAuthClient ? 'Continue with Google' : 'Sign in',
               widget.authClient is MainMobileAuthClient ? _signInWithGoogle : _signIn,
             ),
+            if (_page == _Page.signIn && widget.authClient is MainMobileAuthClient) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _signInWithGoogle,
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  label: const Text('Create account with Google'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: blue,
+                    side: const BorderSide(color: Color(0xFFB9D2FA)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'New to Testagram? Your verified Google account creates your member profile. Blogger is optional.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, height: 1.45, color: muted),
+              ),
+            ],
             if (_page == _Page.signUp)
               primaryAction('Create account', _signUp),
             if (_page == _Page.forgot) primaryAction('Send reset link', _forgot),
