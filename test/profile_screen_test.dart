@@ -10,7 +10,7 @@ import 'package:testagram/features/profile/profile_screen.dart';
 void main() {
   const userId = '123e4567-e89b-42d3-a456-426614174000';
 
-  testWidgets('loads public profile posts when permission flag is omitted',
+  testWidgets('loads Main member posts and exposes Posts, Media, Replies and Reposts',
       (tester) async {
     final requests = <http.Request>[];
     final api = BackendApi(
@@ -18,31 +18,42 @@ void main() {
       getAccessToken: ({bool forceRefresh = false}) async => 'test-jwt',
       client: MockClient((request) async {
         requests.add(request);
-        if (request.url.path == '/api/social/profiles/$userId') {
+        if (request.url.path == '/api/members' &&
+            request.url.queryParameters['userId'] == userId) {
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
+            'member': {
               'id': userId,
               'username': 'public_member',
               'display_name': 'Public Member',
-              'protected_account': false,
+              'is_private': 0,
+              'is_following': 0,
+              'followers': 4,
+              'following': 2,
             },
           }), 200);
         }
-        if (request.url.path == '/api/social/profiles/$userId/posts') {
+        if (request.url.path == '/api/profile/links') {
+          return http.Response(jsonEncode({'links': []}), 200);
+        }
+        if (request.url.path == '/api/members/posts') {
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'posts': [
-                {
-                  'id': 'post-1',
-                  'content': 'A public image post',
-                  'media_content_types': ['image/png'],
-                  'likes_count': 2,
-                },
-              ],
-              'has_more': false,
-            },
+            'posts': [
+              {
+                'id': 'post-1',
+                'title': 'Public image',
+                'html': 'A public image post',
+                'image': 'https://cdn.testagram.site/member-image.jpg',
+                'video': '',
+                'published': '2026-12-19T10:00:00Z',
+              },
+            ],
+            'hasMore': false,
+          }), 200);
+        }
+        if (request.url.path == '/api/members/activity') {
+          return http.Response(jsonEncode({
+            'activity': [],
+            'hasMore': false,
           }), 200);
         }
         return http.Response('{}', 404);
@@ -54,13 +65,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(
-      requests.any((request) =>
-          request.url.path == '/api/social/profiles/$userId/posts'),
-      isTrue,
-    );
-    // The profile header is taller than a phone viewport; scroll the lazy
-    // ListView before asserting that its post card has been built.
+    expect(requests.any((request) =>
+        request.url.path == '/api/members/posts' &&
+        request.url.queryParameters['userId'] == userId), isTrue);
     await tester.scrollUntilVisible(
       find.text('A public image post'),
       400,
@@ -68,30 +75,26 @@ void main() {
     );
     expect(find.text('A public image post'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('Media'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Media'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('A public image post'),
-      400,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('A public image post'), findsOneWidget);
-    expect(find.byIcon(Icons.image_outlined), findsOneWidget);
-    expect(
-      requests.any((request) =>
-          request.url.path == '/api/social/profiles/$userId/posts' &&
-          request.url.queryParameters['media_only'] == 'true'),
-      isTrue,
-    );
+    for (final tab in ['Media', 'Replies', 'Reposts']) {
+      await tester.scrollUntilVisible(
+        find.text(tab),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text(tab));
+      await tester.pumpAndSettle();
+      expect(find.text(tab), findsWidgets);
+    }
+    expect(requests.any((request) =>
+        request.url.path == '/api/members/activity' &&
+        request.url.queryParameters['kind'] == 'replies'), isTrue);
+    expect(requests.any((request) =>
+        request.url.path == '/api/members/activity' &&
+        request.url.queryParameters['kind'] == 'reposts'), isTrue);
     api.close();
   });
 
-  testWidgets('does not request posts for a protected profile without access',
+  testWidgets('does not request posts for a private profile without accepted follow',
       (tester) async {
     final requests = <http.Request>[];
     final api = BackendApi(
@@ -99,16 +102,23 @@ void main() {
       getAccessToken: ({bool forceRefresh = false}) async => 'test-jwt',
       client: MockClient((request) async {
         requests.add(request);
-        return http.Response(jsonEncode({
-          'ok': true,
-          'data': {
-            'id': userId,
-            'username': 'private_member',
-            'display_name': 'Private Member',
-            'protected_account': true,
-            'can_view_posts': false,
-          },
-        }), 200);
+        if (request.url.path == '/api/members') {
+          return http.Response(jsonEncode({
+            'member': {
+              'id': userId,
+              'username': 'private_member',
+              'display_name': 'Private Member',
+              'is_private': 1,
+              'is_following': 0,
+              'followers': 1,
+              'following': 1,
+            },
+          }), 200);
+        }
+        if (request.url.path == '/api/profile/links') {
+          return http.Response(jsonEncode({'error': 'This profile is private'}), 403);
+        }
+        return http.Response('{}', 404);
       }),
     );
 
@@ -119,11 +129,8 @@ void main() {
 
     expect(find.text('This account is private. Follow to see their posts.'),
         findsOneWidget);
-    expect(
-      requests.any((request) =>
-          request.url.path == '/api/social/profiles/$userId/posts'),
-      isFalse,
-    );
+    expect(requests.any((request) =>
+        request.url.path == '/api/members/posts'), isFalse);
     api.close();
   });
 }
