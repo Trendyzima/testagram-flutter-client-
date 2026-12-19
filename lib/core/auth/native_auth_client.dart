@@ -39,6 +39,9 @@ abstract interface class NativeAuthSession {
   Future<void> signUp({
     required String email,
     required String username,
+    String displayName = '',
+    String termsVersion = '2026-11-28',
+    String privacyVersion = '2026-11-28',
     required String password,
     required bool termsAccepted,
     required bool privacyAccepted,
@@ -223,6 +226,9 @@ class NativeAuthClient implements NativeAuthSession {
     await _post('signup', body: {
       'email': email.trim().toLowerCase(),
       'username': username.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase(),
+      'display_name': displayName.trim(),
+      'terms_version': termsVersion,
+      'privacy_version': privacyVersion,
       'password': password,
       'terms_accepted': termsAccepted,
       'privacy_accepted': privacyAccepted,
@@ -559,6 +565,7 @@ class MainMobileAuthClient implements NativeAuthSession {
         headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
+          'X-Testagram-Client': 'mobile',
           if (bearer != null) 'Authorization': 'Bearer $bearer',
         },
         body: jsonEncode(body),
@@ -570,15 +577,17 @@ class MainMobileAuthClient implements NativeAuthSession {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String message = 'Testagram could not complete secure sign-in.';
+      String? code;
       try {
         final decoded = jsonDecode(response.body);
         if (decoded is Map && decoded['error'] is String) {
           message = decoded['error'] as String;
         } else if (decoded is Map && decoded['error'] is Map) {
           message = (decoded['error']['message'] ?? message).toString();
+          code = decoded['error']['code']?.toString();
         }
       } catch (_) {}
-      throw NativeAuthException(message, statusCode: response.statusCode);
+      throw NativeAuthException(message, statusCode: response.statusCode, code: code);
     }
     if (response.statusCode == 204 || response.body.isEmpty) {
       return <String, dynamic>{'ok': true, 'data': <String, dynamic>{}};
@@ -676,39 +685,83 @@ class MainMobileAuthClient implements NativeAuthSession {
     _accessExpiresAt = null;
   }
 
+  Future<bool> loadEmailPasswordCapability() async {
+    if (_closed) return false;
+    try {
+      final response = await _http.get(
+        baseUri.resolve('/api/auth/capabilities'),
+        headers: const {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) return false;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map || decoded['ok'] != true || decoded['data'] is! Map) return false;
+      return decoded['data']['emailPasswordEnabled'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   Future<void> signUp({
     required String email,
     required String username,
+    String displayName = '',
+    String termsVersion = '2026-11-28',
+    String privacyVersion = '2026-11-28',
     required String password,
     required bool termsAccepted,
     required bool privacyAccepted,
     required bool ageConfirmed,
-  }) => _unsupported();
+  }) async {
+    await _mobilePost('/api/auth/signup', {
+      'email': email.trim().toLowerCase(),
+      'username': username.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase(),
+      'display_name': displayName.trim(),
+      'terms_version': termsVersion,
+      'privacy_version': privacyVersion,
+      'password': password,
+      'terms_accepted': termsAccepted,
+      'privacy_accepted': privacyAccepted,
+      'age_confirmed': ageConfirmed,
+    });
+  }
 
   @override
-  Future<void> resendVerification(String email) => _unsupported();
+  Future<void> resendVerification(String email) async {
+    await _mobilePost('/api/auth/resend-verification', {'email': email.trim().toLowerCase()});
+  }
 
   @override
-  Future<void> verifyEmail(String token, {String? email}) => _unsupported();
+  Future<void> verifyEmail(String token, {String? email}) async {
+    await _mobilePost('/api/auth/verify-email', {
+      'token': token.trim(),
+      if (email != null && email.trim().isNotEmpty) 'email': email.trim().toLowerCase(),
+    });
+  }
 
   @override
   Future<Map<String, dynamic>> signIn({
     required String email,
     required String password,
-  }) => _unsupported();
+  }) async {
+    final response = await _mobilePost('/api/auth/login', {
+      'email': email.trim().toLowerCase(),
+      'password': password,
+    });
+    final data = _tokenData(response);
+    await _persistSession(data);
+    return data;
+  }
 
   @override
-  Future<void> requestPasswordReset(String email) => _unsupported();
+  Future<void> requestPasswordReset(String email) async {
+    await _mobilePost('/api/auth/forgot-password', {'email': email.trim().toLowerCase()});
+  }
 
   @override
-  Future<void> resetPassword({required String token, required String password}) =>
-      _unsupported();
-
-  Never _unsupported() => throw const NativeAuthException(
-    'Use Google sign-in for the Main Testagram account.',
-    code: 'GOOGLE_SIGN_IN_REQUIRED',
-  );
+  Future<void> resetPassword({required String token, required String password}) async {
+    await _mobilePost('/api/auth/reset-password', {'token': token.trim(), 'password': password});
+  }
 
   void close() {
     _closed = true;
