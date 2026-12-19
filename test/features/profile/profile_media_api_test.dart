@@ -6,7 +6,7 @@ import 'package:http/testing.dart';
 import 'package:testagram/core/backend_api.dart';
 
 void main() {
-  test('requests server-filtered media profile timeline pages', () async {
+  test('adapts Main member timeline pages into profile media pagination', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
       baseUri: Uri.parse('https://api.testagram.site'),
@@ -14,20 +14,40 @@ void main() {
       client: MockClient((request) async {
         requests.add(request);
         return http.Response(jsonEncode({
-          'ok': true,
-          'data': {'posts': [], 'has_more': false, 'next_cursor': ''},
+          'posts': [
+            {
+              'id': 'image-1',
+              'html': 'Photo post',
+              'image': 'https://cdn.testagram.site/photo.jpg',
+              'video': '',
+            },
+            {
+              'id': 'article-1',
+              'html': 'Text only',
+              'image': '',
+              'video': '',
+            },
+          ],
+          'hasMore': true,
         }), 200);
       }),
     );
 
-    await api.getProfilePosts(
+    final response = await api.getProfilePosts(
       '123e4567-e89b-42d3-a456-426614174000',
       mediaOnly: true,
     );
 
-    expect(requests.single.url.path,
-        '/api/social/profiles/123e4567-e89b-42d3-a456-426614174000/posts');
-    expect(requests.single.url.queryParameters['media_only'], 'true');
+    expect(requests.single.url.path, '/api/members/posts');
+    expect(requests.single.url.queryParameters, {
+      'userId': '123e4567-e89b-42d3-a456-426614174000',
+      'limit': '20',
+      'offset': '0',
+    });
+    final data = response['data'] as Map;
+    expect(data['posts'], hasLength(1));
+    expect(data['next_cursor'], '2');
+    expect(data['has_more'], isTrue);
     api.close();
   });
 }
