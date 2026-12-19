@@ -11,7 +11,7 @@ Blogger is the canonical binary host for public member images and videos. Each m
 ## Playback
 
 - `BloggerVideoFeedScreen` consumes Main's `/api/public/videos` and `/api/public/blogger-video` endpoints, paginates the public Blogger inventory as members swipe, and renders each creator's post body as the Reels caption.
-- Blogger Reels use the canonical Blogger post URL as the Testagram `postKey`; likes, reposts, engagement counts and comments use Main's existing `/api/reactions`, `/api/reposts`, `/api/feed/engagement` and `/api/comments` routes. No duplicate social post or media record is created by the player.
+- Blogger Reels use the canonical Blogger post URL as the Testagram `postKey`; likes, reposts, engagement counts and comments use the centrally contracted Dart SDK methods from `Trendyzima/testagram-api`, which call Main's `/api/reactions`, `/api/reposts`, `/api/feed/engagement` and `/api/comments` routes. No duplicate social post or media record is created by the player.
 - Direct Blogger CDN URLs are accepted only with Main's byte-range verification and use Flutter `video_player` / Android ExoPlayer.
 - Opaque `www.blogger.com/video.g?token=...` URLs remain exact and use Blogger's native player in a constrained Android WebView or an inline web iframe.
 - YouTube is not an upload, storage, native player or fallback dependency.
@@ -28,4 +28,4 @@ Blogger is the canonical binary host for public member images and videos. Each m
 
 ## Current mobile integration gates
 
-The public Blogger video feed/player is implemented on the integration branch. The Flutter Google OAuth/session bridge and native Blogger image/video publishing composer still need end-to-end implementation before the app can claim complete publishing fusion. Until then, the web composer remains the supported Blogger video editor handoff. Real Android device and Blogger account acceptance are mandatory before production promotion.
+The public Blogger video feed/player is merged into Flutter mainline. The Flutter Google OAuth/session bridge and native Blogger image/video publishing composer still need end-to-end implementation before the app can claim complete publishing fusion. Until then, the web composer remains the supported Blogger video editor handoff. Real Android device and Blogger account acceptance are mandatory before production promotion.
