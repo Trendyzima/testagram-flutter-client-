@@ -706,14 +706,14 @@ class BackendApi {
     final key = postKey.trim();
     if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
     return _request(liked ? 'POST' : 'DELETE', baseUri.resolve('/api/reactions'),
-      body: {'postKey': key});
+      body: {'postKey': key}, includeDeleteBody: true);
   }
 
   Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) {
     final key = postKey.trim();
     if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
     return _request(reposted ? 'POST' : 'DELETE', baseUri.resolve('/api/reposts'),
-      body: {'postKey': key});
+      body: {'postKey': key}, includeDeleteBody: true);
   }
 
   Future<Map<String, dynamic>> listPostComments(String postKey) {
@@ -2062,6 +2062,7 @@ class BackendApi {
     Map<String, dynamic>? body,
     Map<String, String> extraHeaders = const {},
     bool authenticated = true,
+    bool includeDeleteBody = false,
     void Function(int statusCode)? onResponseStatus,
   }) async {
     Future<http.Response> send(
@@ -2082,7 +2083,8 @@ class BackendApi {
             return await _client.put(uri, headers: headers, body: jsonEncode(body ?? {}))
                 .timeout(timeout);
           case 'DELETE':
-            return await _client.delete(uri, headers: headers).timeout(timeout);
+            return await _client.delete(uri, headers: headers,
+              body: includeDeleteBody ? jsonEncode(body ?? {}) : null).timeout(timeout);
           default:
             throw ArgumentError.value(method, 'method', 'Unsupported HTTP method');
         }
@@ -2100,7 +2102,7 @@ class BackendApi {
     Map<String, String> headers = {
       if (authenticated) ...await _headers() else 'Accept': 'application/json',
       ...extraHeaders,
-      if (body != null || method == 'POST' || method == 'PUT') 'Content-Type': 'application/json',
+      if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody) 'Content-Type': 'application/json',
     };
     var response = await send(headers);
 
