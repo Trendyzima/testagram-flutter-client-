@@ -66,6 +66,7 @@ jobs:
 
           app_config = Path("lib/core/app_config.dart").read_text()
           mobile_auth = Path("lib/core/auth/native_auth_client.dart").read_text()
+          auth_screen = Path("lib/features/auth/auth_screen.dart").read_text()
           main_api = Path("lib/core/main_blogger_api.dart").read_text()
           mobile_shell = Path("lib/features/main_blogger/main_blogger_shell.dart").read_text()
           flutter_ci = Path(".github/workflows/flutter-ci.yml").read_text()
@@ -79,6 +80,9 @@ jobs:
 
           assert "https://api.blueski.top" in app_config, "Flutter must use Main's checked-in Worker API origin"
           assert "MainMobileAuthClient" in mobile_auth and "/api/mobile/auth/exchange" in mobile_auth, "Android auth must use Main's PKCE mobile session"
+          assert "loadEmailPasswordCapability" in mobile_auth and "/api/auth/signup" in mobile_auth and "/api/auth/reset-password" in mobile_auth, "Email/password lifecycle must be owned by Main and capability-gated"
+          assert "_canUseEmailAuth" in auth_screen and "Continue with Google" in auth_screen, "Flutter auth UI must show supported email flows only when Main enables them and retain Google OIDC"
+          assert "2026-11-28" in app_config, "Flutter consent versions must match current Testagram legal documents"
           assert "'/api/posts'" in main_api and "'/api/media/upload'" in main_api, "Flutter publishing must use Main's Blogger-first routes"
           assert "'/api/public/posts'" in main_api and "sourceMediaAssetId" in main_api, "Feed and media publishing must use Main canonical contracts"
           assert "BloggerNativeVideoPlayer" in mobile_shell and "draft-sync" in main_api, "Blogger-native video and media reconciliation must be present"
