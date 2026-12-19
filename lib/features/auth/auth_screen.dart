@@ -1081,8 +1081,24 @@ class _AuthScreenState extends State<AuthScreen> {
             const SizedBox(height: 20),
             if (_page == _Page.signIn && _canUseEmailAuth)
               primaryAction('Sign in', _signIn),
-            if (_page == _Page.signIn && widget.authClient is MainMobileAuthClient)
+            if (_page == _Page.signIn && widget.authClient is MainMobileAuthClient && !_canUseEmailAuth)
               primaryAction('Continue with Google', _signInWithGoogle),
+            if (_page == _Page.signIn && widget.authClient is MainMobileAuthClient && _canUseEmailAuth) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Row(children: [
+                  Expanded(child: Divider()),
+                  Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('OR', style: TextStyle(fontSize: 11, letterSpacing: 1.1, color: muted, fontWeight: FontWeight.w700))),
+                  Expanded(child: Divider()),
+                ]),
+              ),
+              SizedBox(height: 52, child: OutlinedButton.icon(
+                onPressed: _busy ? null : _signInWithGoogle,
+                icon: const Icon(Icons.account_circle_outlined),
+                label: const Text('Continue with Google'),
+                style: OutlinedButton.styleFrom(foregroundColor: blue, side: const BorderSide(color: Color(0xFFB9D2FA)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
+              )),
+            ],
             if (_page == _Page.signUp && _canUseEmailAuth)
               primaryAction('Create account', _signUp),
             if (_page == _Page.forgot && _canUseEmailAuth) primaryAction('Send reset link', _forgot),
