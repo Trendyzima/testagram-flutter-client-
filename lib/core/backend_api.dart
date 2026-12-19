@@ -1301,9 +1301,17 @@ class BackendApi implements BloggerVideoSocialApi {
     if (limit < 1 || limit > 100) {
       throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 100');
     }
+    final offset = int.tryParse(cursor ?? '') ?? 0;
+    if (offset < 0 || offset > 10000) {
+      throw ArgumentError.value(cursor, 'cursor', 'Offset must be between 0 and 10000');
+    }
     final response = await _request(
       'GET',
-      baseUri.resolve('/api/$kind').replace(queryParameters: {'userId': userId}),
+      baseUri.resolve('/api/$kind').replace(queryParameters: {
+        'userId': userId,
+        'limit': '$limit',
+        'offset': '$offset',
+      }),
     );
     final rows = response['members'] is List
         ? (response['members'] as List)
@@ -1311,14 +1319,13 @@ class BackendApi implements BloggerVideoSocialApi {
             .map((item) => Map<String, dynamic>.from(item))
             .toList()
         : <Map<String, dynamic>>[];
-    final offset = int.tryParse(cursor ?? '') ?? 0;
-    final page = rows.skip(offset).take(limit).toList();
-    final next = offset + page.length;
+    final next = offset + rows.length;
+    final hasMore = response['hasMore'] == true;
     return {
       'data': {
-        'items': page,
-        'next_cursor': next < rows.length ? '$next' : '',
-        'has_more': next < rows.length,
+        'items': rows,
+        'next_cursor': hasMore ? '$next' : '',
+        'has_more': hasMore && next > offset,
       },
     };
   }
