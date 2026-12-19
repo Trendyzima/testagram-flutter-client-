@@ -6,6 +6,8 @@ The Flutter client is presentation and device UX only. Main (`Trendyzima/blogger
 
 All product API requests, public video discovery, upload preparation, Blogger reconciliation and verified playback resolution must go through **only the Cloudflare Worker** in Main. Flutter does not call Blogger REST with member credentials, D1, a separate backend, the CDN repository, object storage, or YouTube upload APIs.
 
+The Dart SDK in `Trendyzima/testagram-api` is the shared transport and typed contract for Main-backed product routes. Reels discovery (`/api/public/videos`), verified player resolution (`/api/public/blogger-video`), engagement, reactions, reposts and comments all use that SDK through `MainBloggerApi`/`BackendApi`; the video feed screen does not create a parallel raw-HTTP transport. Public video reads remain unauthenticated as specified by OpenAPI, while social actions use the member's Main access token.
+
 Blogger is the canonical binary host for public member images and videos. Each member uses their own connected Blogger blog. D1 stores ownership and verified media-reference metadata only.
 
 ## Playback
