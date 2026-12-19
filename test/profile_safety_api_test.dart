@@ -27,10 +27,11 @@ void main() {
 
       expect(requests, hasLength(2));
       expect(requests[0].method, 'POST');
-      expect(requests[0].url.path, '/api/social/blocks');
-      expect(jsonDecode(requests[0].body), {'target_user_id': target});
+      expect(requests[0].url.path, '/api/blocks');
+      expect(jsonDecode(requests[0].body), {'userId': target});
       expect(requests[1].method, 'DELETE');
-      expect(requests[1].url.path, '/api/social/blocks/$target');
+      expect(requests[1].url.path, '/api/blocks');
+      expect(jsonDecode(requests[1].body), {'userId': target});
       expect(requests.every((request) =>
           request.headers['authorization'] == 'Bearer native-testagram-token'), isTrue);
       api.close();
