@@ -1,4 +1,4 @@
-import 'dart:html' as html;
+import 'package:web/web.dart' as web;
 import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/widgets.dart';
@@ -19,7 +19,7 @@ class _BloggerNativePlayerState extends State<BloggerNativePlayer> {
     super.initState();
     _viewType = 'testagram-blogger-native-player-${identityHashCode(this)}';
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int viewId) {
-      final frame = html.IFrameElement()
+      final frame = web.HTMLIFrameElement()
         ..src = widget.url.toString()
         ..allow = 'autoplay; fullscreen; picture-in-picture'
         ..style.border = '0'
