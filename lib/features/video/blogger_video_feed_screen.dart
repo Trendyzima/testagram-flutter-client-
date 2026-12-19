@@ -470,6 +470,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
                     Row(children: [
                       Expanded(child: TextField(
                         controller: controller,
+                        onChanged: (_) => refreshSheet(() {}),
                         maxLength: 2000,
                         style: const TextStyle(color: Colors.white),
                         decoration: const InputDecoration(
