@@ -929,7 +929,7 @@ class _AuthScreenState extends State<AuthScreen> {
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
+          const Row(children: [
             Icon(Icons.verified_user_outlined, color: blue, size: 19),
             const SizedBox(width: 9),
             const Expanded(child: Text('One secure sign-in', style: TextStyle(fontWeight: FontWeight.w800))),
