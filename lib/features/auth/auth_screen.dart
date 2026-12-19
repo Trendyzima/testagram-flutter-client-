@@ -902,6 +902,52 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
 
+    Widget googleAuthAction() => SizedBox(
+      height: 58,
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: _busy ? null : _signInWithGoogle,
+        icon: const Icon(Icons.account_circle_outlined, size: 21),
+        label: const Text('Continue with Google'),
+        style: FilledButton.styleFrom(
+          backgroundColor: blue,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: blue.withValues(alpha: 0.48),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+
+    Widget googleIdentityGuidance() => Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: pale.withValues(alpha: isDark ? 0.12 : 0.72),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: blue.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.verified_user_outlined, color: blue, size: 19),
+            const SizedBox(width: 9),
+            const Expanded(child: Text('One secure sign-in', style: TextStyle(fontWeight: FontWeight.w800))),
+          ]),
+          const SizedBox(height: 8),
+          const Text(
+            'Use the Google account linked to your Testagram profile. New members are registered automatically; existing members keep their profile and history.',
+            style: TextStyle(fontSize: 13, height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Blogger is connected separately. You can sign in without granting publishing access.',
+            style: TextStyle(fontSize: 12, height: 1.45, color: muted),
+          ),
+        ],
+      ),
+    );
+
     Widget formContent({required bool compact}) {
       return Form(
         key: _form,
@@ -1068,10 +1114,13 @@ class _AuthScreenState extends State<AuthScreen> {
             if (_error != null) ...[const SizedBox(height: 16), statusMessage(_error!, error: true)],
             if (_notice != null) ...[const SizedBox(height: 16), statusMessage(_notice!, error: false)],
             const SizedBox(height: 20),
-            if (_page == _Page.signIn) primaryAction(
-              widget.authClient is MainMobileAuthClient ? 'Continue with Google' : 'Sign in',
-              widget.authClient is MainMobileAuthClient ? _signInWithGoogle : _signIn,
-            ),
+            if (_page == _Page.signIn && widget.authClient is MainMobileAuthClient) ...[
+              googleIdentityGuidance(),
+              const SizedBox(height: 18),
+              googleAuthAction(),
+            ],
+            if (_page == _Page.signIn && widget.authClient is! MainMobileAuthClient)
+              primaryAction('Sign in', _signIn),
             if (_page == _Page.signUp)
               primaryAction('Create account', _signUp),
             if (_page == _Page.forgot) primaryAction('Send reset link', _forgot),
