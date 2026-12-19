@@ -756,23 +756,27 @@ void main() {
         client: MockClient((request) async {
           captured = request;
           return http.Response(jsonEncode({
-            'members': List.generate(31, (index) => {
+            'members': List.generate(30, (index) => {
               'id': 'member-$index',
               'username': 'member_$index',
               'display_name': 'Member $index',
             }),
+            'hasMore': true,
+            'limit': 30,
+            'offset': 0,
           }), 200);
         }),
       );
       final response = await api.listProfileConnections(
         '00000000-0000-4000-8000-000000000002',
         kind: 'followers',
-        cursor: '0',
       );
       expect(captured.method, 'GET');
       expect(captured.url.path, '/api/followers');
       expect(captured.url.queryParameters, {
         'userId': '00000000-0000-4000-8000-000000000002',
+        'limit': '30',
+        'offset': '0',
       });
       expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
       expect((response['data'] as Map)['items'], hasLength(30));
