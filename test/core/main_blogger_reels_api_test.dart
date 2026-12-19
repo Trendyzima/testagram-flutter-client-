@@ -1,0 +1,82 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:testagram/core/main_blogger_api.dart';
+
+void main() {
+  test('Main-backed Reels social actions use the central typed API SDK', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'native-main-access-token-12345678901234567890',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true, 'data': {
+          'reactions': {}, 'comments': {}, 'reposts': {},
+        }}), 200);
+      }),
+    );
+    const postKey = 'https://creator.blogspot.com/2026/12/reel.html';
+
+    await api.getFeedEngagement([postKey, postKey]);
+    await api.setPostLiked(postKey, liked: true);
+    await api.setPostLiked(postKey, liked: false);
+    await api.setPostReposted(postKey, reposted: true);
+    await api.setPostReposted(postKey, reposted: false);
+    await api.listPostComments(postKey);
+    await api.createPostComment(postKey, 'Excellent video');
+
+    expect(requests, hasLength(7));
+    expect(requests[0].method, 'GET');
+    expect(requests[0].url.origin, 'https://api.blueski.top');
+    expect(requests[0].url.path, '/api/feed/engagement');
+    expect(requests[0].url.queryParameters['postKeys'], postKey);
+    expect(requests[1].method, 'POST');
+    expect(requests[1].url.path, '/api/reactions');
+    expect(jsonDecode(requests[1].body), {'postKey': postKey});
+    expect(requests[2].method, 'DELETE');
+    expect(requests[2].url.path, '/api/reactions');
+    expect(requests[3].method, 'POST');
+    expect(requests[3].url.path, '/api/reposts');
+    expect(requests[4].method, 'DELETE');
+    expect(requests[4].url.path, '/api/reposts');
+    expect(requests[5].method, 'GET');
+    expect(requests[5].url.path, '/api/comments');
+    expect(requests[5].url.queryParameters['postKey'], postKey);
+    expect(requests[6].method, 'POST');
+    expect(requests[6].url.path, '/api/comments');
+    expect(jsonDecode(requests[6].body), {
+      'postKey': postKey,
+      'body': 'Excellent video',
+    });
+    expect(requests.every((request) =>
+        request.headers['authorization'] ==
+        'Bearer native-main-access-token-12345678901234567890'), isTrue);
+    api.close();
+  });
+
+  test('Main-backed Reels social actions reject invalid keys before network access', () async {
+    var requestCount = 0;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'token',
+      client: MockClient((_) async {
+        requestCount += 1;
+        return http.Response('{}', 200);
+      }),
+    );
+
+    expect(() => api.setPostLiked('', liked: true), throwsArgumentError);
+    expect(() => api.setPostReposted('x' * 2049, reposted: true),
+        throwsArgumentError);
+    expect(() => api.listPostComments(''), throwsArgumentError);
+    expect(() => api.createPostComment(postKey: '', body: 'reply'),
+        throwsArgumentError);
+    expect(requestCount, 0);
+    api.close();
+  });
+}
