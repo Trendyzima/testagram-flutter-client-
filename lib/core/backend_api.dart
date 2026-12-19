@@ -2114,7 +2114,7 @@ class BackendApi {
       headers = {
         ...await _headers(forceRefresh: true),
         ...extraHeaders,
-        if (body != null || method == 'POST' || method == 'PUT') 'Content-Type': 'application/json',
+        if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody) 'Content-Type': 'application/json',
       };
       response = await send(headers);
     }
