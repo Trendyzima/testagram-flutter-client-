@@ -74,7 +74,7 @@ void main() {
     expect(() => api.setPostReposted('x' * 2049, reposted: true),
         throwsArgumentError);
     expect(() => api.listPostComments(''), throwsArgumentError);
-    expect(() => api.createPostComment(postKey: '', body: 'reply'),
+    expect(() => api.createPostComment('', 'reply'),
         throwsArgumentError);
     expect(requestCount, 0);
     api.close();
