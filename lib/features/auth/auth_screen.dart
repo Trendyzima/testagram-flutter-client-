@@ -47,7 +47,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _password = TextEditingController(), _confirm = TextEditingController();
   final _otp = TextEditingController();
   _Page _page = _Page.signIn;
-  bool _busy = false, _obscure = true;
+  bool _busy = false, _obscure = true, _emailPasswordEnabled = false;
   int _resendCooldownSeconds = 0;
   Timer? _resendCooldownTimer;
   bool _adultConfirmed = false, _termsAccepted = false, _privacyAccepted = false;
@@ -77,10 +77,6 @@ class _AuthScreenState extends State<AuthScreen> {
         }
         break;
       case AuthEntryMode.verifyEmail:
-        if (widget.authClient is MainMobileAuthClient) {
-          _page = _Page.signIn;
-          break;
-        }
         _page = _Page.verify;
         if (entry.hasCompleteCallback) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -112,9 +108,28 @@ class _AuthScreenState extends State<AuthScreen> {
       _page = _Page.signUp;
     }
     if (widget.authClient is MainMobileAuthClient) {
-      _page = _Page.signIn;
-      _notice = 'Sign in with the Google account that owns your Blogger blog. Testagram uses that verified identity for publishing.';
+      _emailPasswordEnabled = false;
+      unawaited(_loadMainAuthCapabilities());
+    } else {
+      _emailPasswordEnabled = true;
     }
+  }
+
+  bool get _canUseEmailAuth =>
+      widget.authClient is! MainMobileAuthClient || _emailPasswordEnabled;
+
+  Future<void> _loadMainAuthCapabilities() async {
+    final client = widget.authClient;
+    if (client is! MainMobileAuthClient) return;
+    final enabled = await client.loadEmailPasswordCapability();
+    if (!mounted) return;
+    setState(() {
+      _emailPasswordEnabled = enabled;
+      if (!enabled && {_Page.signUp, _Page.forgot, _Page.reset}.contains(_page)) {
+        _page = _Page.signIn;
+        _notice = 'Email and password registration and recovery are not enabled yet. You can continue securely with Google.';
+      }
+    });
   }
 
   @override
@@ -370,6 +385,9 @@ class _AuthScreenState extends State<AuthScreen> {
       await widget.authClient.signUp(
         email: _email.text.trim().toLowerCase(),
         username: _username.text.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase(),
+        displayName: _name.text.trim(),
+        termsVersion: AppConfig.termsVersion,
+        privacyVersion: AppConfig.privacyVersion,
         password: _password.text,
         termsAccepted: _termsAccepted,
         privacyAccepted: _privacyAccepted,
