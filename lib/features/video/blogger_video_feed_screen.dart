@@ -165,6 +165,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   bool _hasMore = true;
   int _nextStartIndex = 1;
   String? _error;
+  final Map<String, Map<String, dynamic>> _engagementByPostKey = {};
 
   @override
   void initState() {
@@ -193,6 +194,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
         _hasMore = posts.length == 30;
         _loading = false;
       });
+      _loadEngagementFor(posts);
       if (_pages.hasClients) _pages.jumpToPage(0);
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error.toString(); });
@@ -205,19 +207,54 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
     try {
       final page = await _client.loadVideos(startIndex: _nextStartIndex);
       if (!mounted) return;
+      final known = _posts.map((post) => post.postKey).toSet();
+      final newPosts = page.where((post) => known.add(post.postKey)).toList(growable: false);
       setState(() {
-        final known = _posts.map((post) => post.postKey).toSet();
-        for (final post in page) {
-          if (known.add(post.postKey)) _posts.add(post);
-        }
+        _posts.addAll(newPosts);
         _nextStartIndex += page.length;
         _hasMore = page.length == 30;
         _loadingMore = false;
       });
+      if (newPosts.isNotEmpty) _loadEngagementFor(newPosts);
     } catch (error) {
       if (mounted) {
         setState(() { _loadingMore = false; _error = error.toString(); });
       }
+    }
+  }
+
+  int _engagementCount(dynamic value) => value is num
+      ? value.toInt()
+      : int.tryParse(value?.toString() ?? '') ?? 0;
+
+  Future<void> _loadEngagementFor(List<BloggerVideoPost> posts) async {
+    final keys = posts.map((post) => post.postKey).toSet().toList(growable: false);
+    if (keys.isEmpty) return;
+    try {
+      // One bounded batch per feed page avoids an authenticated request per card.
+      final payload = await widget.api.getFeedEngagement(keys);
+      final raw = payload['data'];
+      final data = raw is Map ? Map<String, dynamic>.from(raw) : payload;
+      final reactions = data['reactions'];
+      final comments = data['comments'];
+      final reposts = data['reposts'];
+      final snapshots = <String, Map<String, dynamic>>{};
+      for (final key in keys) {
+        final reaction = reactions is Map ? reactions[key] : null;
+        final commentCount = comments is Map ? comments[key] : null;
+        final repost = reposts is Map ? reposts[key] : null;
+        snapshots[key] = {
+          'liked': reaction is Map && reaction['liked'] == true,
+          'likeCount': reaction is Map ? _engagementCount(reaction['count']) : 0,
+          'commentCount': _engagementCount(commentCount),
+          'reposted': repost is Map && repost['reposted'] == true,
+          'repostCount': repost is Map ? _engagementCount(repost['count']) : 0,
+        };
+      }
+      if (!mounted) return;
+      setState(() => _engagementByPostKey.addAll(snapshots));
+    } catch (_) {
+      // Video playback must not wait for optional engagement hydration.
     }
   }
 
@@ -261,6 +298,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
                     post: _posts[index],
                     client: _client,
                     api: widget.api,
+                    engagement: _engagementByPostKey[_posts[index].postKey] ?? const {},
                     active: widget.isActive && index == _active,
                   ),
                 ),
@@ -317,10 +355,11 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
 
 class _BloggerVideoCard extends StatefulWidget {
   const _BloggerVideoCard({super.key, required this.post,
-    required this.client, required this.api, required this.active});
+    required this.client, required this.api, required this.engagement, required this.active});
   final BloggerVideoPost post;
   final BloggerVideoFeedClient client;
   final BloggerVideoSocialApi api;
+  final Map<String, dynamic> engagement;
   final bool active;
 
   @override
@@ -349,13 +388,26 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadEngagement();
+    _liked = widget.engagement['liked'] == true;
+    _likeCount = _count(widget.engagement['likeCount']);
+    _commentCount = _count(widget.engagement['commentCount']);
+    _reposted = widget.engagement['reposted'] == true;
+    _repostCount = _count(widget.engagement['repostCount']);
     if (widget.active) _start();
   }
 
   @override
   void didUpdateWidget(covariant _BloggerVideoCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!mapEquals(oldWidget.engagement, widget.engagement)) {
+      setState(() {
+        _liked = widget.engagement['liked'] == true;
+        _likeCount = _count(widget.engagement['likeCount']);
+        _commentCount = _count(widget.engagement['commentCount']);
+        _reposted = widget.engagement['reposted'] == true;
+        _repostCount = _count(widget.engagement['repostCount']);
+      });
+    }
     if (oldWidget.active != widget.active) {
       if (widget.active) {
         if (_playback?.mode == BloggerPlaybackMode.native) {
@@ -407,32 +459,6 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
       ? value.toInt()
       : int.tryParse(value?.toString() ?? '') ?? 0;
 
-  Future<void> _loadEngagement() async {
-    try {
-      final data = _data(await widget.api.getFeedEngagement([widget.post.postKey]));
-      final reactions = data['reactions'];
-      final comments = data['comments'];
-      final reposts = data['reposts'];
-      final reaction = reactions is Map ? reactions[widget.post.postKey] : null;
-      final commentCount = comments is Map ? comments[widget.post.postKey] : null;
-      final repost = reposts is Map ? reposts[widget.post.postKey] : null;
-      if (!mounted) return;
-      setState(() {
-        if (reaction is Map) {
-          _liked = reaction['liked'] == true;
-          _likeCount = _count(reaction['count']);
-        }
-        _commentCount = _count(commentCount);
-        if (repost is Map) {
-          _reposted = repost['reposted'] == true;
-          _repostCount = _count(repost['count']);
-        }
-      });
-    } catch (_) {
-      // Playback remains available if the optional engagement read is offline.
-    }
-  }
-
   Future<void> _toggleLike() async {
     if (_busyLike) return;
     final next = !_liked;
@@ -440,7 +466,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     try {
       final result = _data(await widget.api.setPostLiked(widget.post.postKey, liked: next));
       if (!mounted) return;
-      setState(() => _likeCount = _count(result['count']));
+      if (result.containsKey('count')) setState(() => _likeCount = _count(result['count']));
     } catch (error) {
       if (!mounted) return;
       setState(() { _liked = !next; _likeCount += next ? -1 : 1; });
@@ -459,7 +485,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     try {
       final result = _data(await widget.api.setPostReposted(widget.post.postKey, reposted: next));
       if (!mounted) return;
-      setState(() => _repostCount = _count(result['count']));
+      if (result.containsKey('count')) setState(() => _repostCount = _count(result['count']));
     } catch (error) {
       if (!mounted) return;
       setState(() { _reposted = !next; _repostCount += next ? -1 : 1; });
