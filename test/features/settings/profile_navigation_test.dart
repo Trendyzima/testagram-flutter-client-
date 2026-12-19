@@ -8,39 +8,35 @@ import 'package:testagram/core/backend_api.dart';
 import 'package:testagram/features/settings/settings_screen.dart';
 
 void main() {
-  testWidgets('My profile opens the signed-in user profile through BackendApi',
+  testWidgets('My profile resolves the native session through Main APIs',
       (tester) async {
-    http.Request? captured;
+    final requests = <http.Request>[];
     final client = MockClient((request) async {
-      if (request.url.path == '/api/me/profile') {
-        captured = request;
-        return http.Response(
-          jsonEncode({
-            'ok': true,
-            'data': {
-              'id': 'canonical-user-123',
-              'username': 'test_user',
-              'display_name': 'Test User',
-              'is_self': true,
-              'can_view_posts': false,
-              'followers_count': 3,
-              'following_count': 5,
-            },
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+      requests.add(request);
+      if (request.url.path == '/api/me') {
+        return http.Response(jsonEncode({
+          'user': {
+            'id': '123e4567-e89b-42d3-a456-426614174000',
+            'displayName': 'Test User',
+            'avatarUrl': '',
+          },
+        }), 200);
       }
-      if (request.url.path ==
-          '/api/social/profiles/canonical-user-123/posts') {
-        return http.Response(
-          jsonEncode({
-            'ok': true,
-            'data': {'posts': [], 'has_more': false},
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+      if (request.url.path == '/api/members') {
+        return http.Response(jsonEncode({
+          'member': {
+            'id': '123e4567-e89b-42d3-a456-426614174000',
+            'username': 'test_user',
+            'display_name': 'Test User',
+            'is_private': 1,
+            'is_following': 0,
+            'followers': 3,
+            'following': 5,
+          },
+        }), 200);
+      }
+      if (request.url.path == '/api/profile/links') {
+        return http.Response(jsonEncode({'links': []}), 200);
       }
       return http.Response('{}', 404);
     });
@@ -67,8 +63,13 @@ void main() {
     expect(find.text('Profile'), findsOneWidget);
     expect(find.text('Test User'), findsOneWidget);
     expect(find.text('@test_user'), findsOneWidget);
-    expect(captured?.url.path, '/api/me/profile');
-    expect(captured?.headers['Authorization'], 'Bearer test-jwt');
+    expect(requests.any((request) => request.url.path == '/api/me'), isTrue);
+    expect(requests.any((request) =>
+        request.url.path == '/api/members' &&
+        request.url.queryParameters['userId'] ==
+            '123e4567-e89b-42d3-a456-426614174000'), isTrue);
+    expect(requests.every((request) =>
+        request.headers['authorization'] == 'Bearer test-jwt'), isTrue);
 
     api.close();
   });
