@@ -381,6 +381,10 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _signUp() async {
     if (!_form.currentState!.validate()) return;
+    if (!_adultConfirmed || !_termsAccepted || !_privacyAccepted) {
+      setState(() => _error = 'Confirm that you are at least 18 and accept the Terms and Privacy Notice to create your account.');
+      return;
+    }
     await _run(() async {
       await widget.authClient.signUp(
         email: _email.text.trim().toLowerCase(),
