@@ -682,10 +682,9 @@ class BackendApi implements BloggerVideoSocialApi {
     final post = Map<String, dynamic>.from(raw);
     final html = (post['content'] ?? '').toString();
     final content = html
-        .replaceAll(RegExp(r'<(script|style)[^>]*>[\\s\\S]*?</\\1>', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ')
         .replaceAll(RegExp(r'<[^>]+>'), ' ')
-        .replaceAll(RegExp(r'\\s+'), ' ')
-        .trim();
+        .replaceAll(RegExp(r'\s+'), ' ').trim();
     return {
       'data': {
         ...post,
