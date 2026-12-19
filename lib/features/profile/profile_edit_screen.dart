@@ -333,6 +333,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 label: const Text('Change cover'),
               ),
             ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _saving || _loadingMedia ? null : () => _clearProfileImage(cover: true),
+                child: const Text('Remove cover'),
+              ),
+            ),
             Row(
               children: [
                 ClipOval(
@@ -353,6 +360,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                         onPressed: _saving || _loadingMedia ? null : () => _selectBloggerImage(cover: false),
                         icon: const Icon(Icons.photo_camera_outlined),
                         label: const Text('Change photo'),
+                      ),
+                      TextButton(
+                        onPressed: _saving || _loadingMedia ? null : () => _clearProfileImage(cover: false),
+                        child: const Text('Remove photo'),
                       ),
                     ],
                   ),
