@@ -496,7 +496,7 @@ void main() {
           return http.Response(jsonEncode({
             'ok': true,
             'blogs': [{
-              'blog_id': 'member-owned-blog-1',
+              'blog_id': '123456789012345',
               'name': 'Alice on Blogger',
               'url': 'https://alice.example.com/',
               'role': 'ADMIN',
@@ -546,7 +546,7 @@ void main() {
     );
     expect(quoteRequest.method, 'POST');
     final quotePayload = jsonDecode(quoteRequest.body) as Map<String, dynamic>;
-    expect(quotePayload['blogId'], 'member-owned-blog-1');
+    expect(quotePayload['blogId'], '123456789012345');
     expect(quotePayload['content'], 'Adding my perspective');
     expect(quotePayload['quoteOf'], 'https://alice.example.com/original-post.html');
     expect(quotePayload['quoteOfTitle'], 'Original post to quote');
