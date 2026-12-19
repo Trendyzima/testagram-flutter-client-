@@ -491,14 +491,32 @@ void main() {
             },
           }), 200);
         }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'blogs': [{
+              'blog_id': 'member-owned-blog-1',
+              'name': 'Alice on Blogger',
+              'url': 'https://alice.example.com/',
+              'role': 'ADMIN',
+            }],
+          }), 200);
+        }
         if (request.url.path.endsWith('/interaction-summary')) {
           return http.Response(jsonEncode({
             'ok': true,
-            'data': {'is_reposted': true, 'reposts': 1},
+            'data': {'is_reposted': true, 'reposts': 1, 'quotes': 1},
           }), 200);
         }
-        if (request.url.path == '/api/social/posts/quote-source-1/reposts') {
-          return http.Response(jsonEncode({'ok': true, 'data': {'id': 'quote-1'}}), 201);
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'id': 'quote-1',
+              'url': 'https://alice.example.com/2026/12/quote.html',
+              'publishStatus': 'succeeded',
+            },
+          }), 201);
         }
         return http.Response(jsonEncode({'ok': false}), 404);
       }),
@@ -522,11 +540,18 @@ void main() {
     await tester.pumpAndSettle();
 
     final quoteRequest = requests.firstWhere(
-      (request) => request.url.path == '/api/social/posts/quote-source-1/reposts',
+      (request) => request.url.path == '/api/posts',
     );
     expect(quoteRequest.method, 'POST');
-    expect(jsonDecode(quoteRequest.body), {'quote': 'Adding my perspective'});
-    expect(find.text('Your quote was published.'), findsOneWidget);
+    final quotePayload = jsonDecode(quoteRequest.body) as Map<String, dynamic>;
+    expect(quotePayload['blogId'], 'member-owned-blog-1');
+    expect(quotePayload['content'], 'Adding my perspective');
+    expect(quotePayload['quoteOf'], 'quote-source-1');
+    expect(quotePayload['quoteOfTitle'], 'Original post to quote');
+    expect(quotePayload['quoteOfAuthor'], 'Alice');
+    expect(quotePayload['draft'], isFalse);
+    expect(quoteRequest.headers['idempotency-key'], isNotEmpty);
+    expect(find.text('Your quote was published to Alice on Blogger.'), findsOneWidget);
     api.close();
   });
 
