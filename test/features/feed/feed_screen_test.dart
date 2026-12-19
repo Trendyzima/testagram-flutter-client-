@@ -502,20 +502,21 @@ void main() {
             }],
           }), 200);
         }
-        if (request.url.path.endsWith('/interaction-summary')) {
+        if (request.url.path == '/api/feed/engagement') {
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {'is_reposted': true, 'reposts': 1, 'quotes': 1},
+            'reactions': {'quote-source-1': {'count': 0, 'liked': false}},
+            'reposts': {'quote-source-1': {'count': 1, 'reposted': true}},
+            'quotes': {'quote-source-1': {'count': 1}},
           }), 200);
+        }
+        if (request.url.path == '/api/bookmarks') {
+          return http.Response(jsonEncode({'bookmarks': []}), 200);
         }
         if (request.url.path == '/api/posts') {
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'id': 'quote-1',
-              'url': 'https://alice.example.com/2026/12/quote.html',
-              'publishStatus': 'succeeded',
-            },
+            'id': 'quote-1',
+            'url': 'https://alice.example.com/2026/12/quote.html',
+            'publishStatus': 'succeeded',
           }), 201);
         }
         return http.Response(jsonEncode({'ok': false}), 404);
