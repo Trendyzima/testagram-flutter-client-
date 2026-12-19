@@ -2300,4 +2300,94 @@ void main() {
     });
   });
 
+  test('native post detail and engagement use Main canonical social routes', () async {
+    const postKey = 'https://creator.blogspot.com/2026/12/native-post.html';
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'native-post-jwt',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({
+            'post': {
+              'id': postKey,
+              'post_key': postKey,
+              'title': 'Creator update',
+              'content': '<p>Hello <strong>Testagram</strong></p>',
+              'provider': 'blogger',
+              'video': postKey,
+              'image_url': 'https://blogger.googleusercontent.com/thumb.jpg',
+              'profiles': {'username': 'creator_1', 'display_name': 'Creator One'},
+            },
+          }), 200);
+        }
+        if (request.url.path == '/api/feed/engagement') {
+          return http.Response(jsonEncode({
+            'reactions': {postKey: {'count': 4, 'liked': true}},
+            'reposts': {postKey: {'count': 2, 'reposted': false}},
+          }), 200);
+        }
+        if (request.url.path == '/api/bookmarks' && request.method == 'GET') {
+          return http.Response(jsonEncode({
+            'bookmarks': [{'post_key': postKey}],
+          }), 200);
+        }
+        if (request.url.path == '/api/comments' && request.method == 'GET') {
+          return http.Response(jsonEncode({
+            'comments': [{'id': 'comment-1', 'body': 'A reply', 'created_at': '2026-12-19'}],
+          }), 200);
+        }
+        if (request.url.path == '/api/comments' && request.method == 'POST') {
+          return http.Response(jsonEncode({
+            'comment': {'id': 'comment-2', 'body': 'New reply'},
+            'created': true,
+          }), 201);
+        }
+        if (request.url.path == '/api/post-interactions') {
+          return http.Response(jsonEncode({
+            'items': [{'id': 'member-2', 'profile': {'display_name': 'Another member'}}],
+            'hasMore': false,
+          }), 200);
+        }
+        return http.Response(jsonEncode({'ok': true}), 200);
+      }),
+    );
+
+    final post = await api.getPost(postKey);
+    expect((post['data'] as Map)['content'], 'Hello Testagram');
+    expect((post['data'] as Map)['provider'], 'blogger');
+
+    final engagement = await api.getPostInteractionSummary(postKey);
+    final state = engagement['data'] as Map;
+    expect(state['likes'], 4);
+    expect(state['is_liked'], isTrue);
+    expect(state['reposts'], 2);
+    expect(state['is_reposted'], isFalse);
+    expect(state['is_bookmarked'], isTrue);
+
+    await api.recordPostView(postKey);
+    await api.reactToPost(postKey);
+    await api.removePostReaction(postKey);
+    await api.repostPost(postKey);
+    await api.removePostRepost(postKey);
+    await api.bookmarkPost(postKey);
+    await api.removePostBookmark(postKey);
+    final replies = await api.listPostReplies(postKey);
+    expect(((replies['data'] as Map)['items'] as List).first['content'], 'A reply');
+    await api.createPostReply(postKey, 'New reply');
+    final interactions = await api.listPostInteractions(postKey, kind: 'likes');
+    expect(((interactions['data'] as Map)['items'] as List).length, 1);
+
+    expect(requests.map((request) => request.url.path), contains('/api/posts'));
+    expect(requests.map((request) => request.url.path), contains('/api/post-views'));
+    expect(requests.map((request) => request.url.path), contains('/api/reactions'));
+    expect(requests.map((request) => request.url.path), contains('/api/reposts'));
+    expect(requests.map((request) => request.url.path), contains('/api/comments'));
+    expect(requests.map((request) => request.url.path), contains('/api/post-interactions'));
+    expect(requests.any((request) => request.url.path.startsWith('/api/social/posts/')), isFalse);
+    expect(requests.first.headers['authorization'], 'Bearer native-post-jwt');
+    api.close();
+  });
+
 }
