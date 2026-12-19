@@ -926,21 +926,21 @@ class _AuthScreenState extends State<AuthScreen> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: blue.withValues(alpha: 0.18)),
       ),
-      child: Column(
+      child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(children: [
+          Row(children: [
             Icon(Icons.verified_user_outlined, color: blue, size: 19),
             SizedBox(width: 9),
             Expanded(child: Text('One secure sign-in', style: TextStyle(fontWeight: FontWeight.w800))),
           ]),
-          const SizedBox(height: 8),
-          const Text(
+          SizedBox(height: 8),
+          Text(
             'Use the Google account linked to your Testagram profile. New members are registered automatically; existing members keep their profile and history.',
             style: TextStyle(fontSize: 13, height: 1.5),
           ),
-          const SizedBox(height: 10),
-          const Text(
+          SizedBox(height: 10),
+          Text(
             'Blogger is connected separately. You can sign in without granting publishing access.',
             style: TextStyle(fontSize: 12, height: 1.45, color: muted),
           ),
