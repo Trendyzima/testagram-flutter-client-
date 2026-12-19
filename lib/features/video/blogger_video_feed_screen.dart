@@ -127,6 +127,66 @@ class BloggerVideoFeedClient {
 
   void close() {}
 }
+/// Focused full-screen Blogger player for a video opened from a member profile.
+class BloggerVideoPlayerScreen extends StatefulWidget {
+  const BloggerVideoPlayerScreen({
+    super.key,
+    required this.api,
+    required this.postKey,
+    required this.title,
+    required this.author,
+    this.description = '',
+    this.thumbnailUrl,
+  });
+
+  final BloggerVideoSocialApi api;
+  final String postKey;
+  final String title;
+  final String author;
+  final String description;
+  final String? thumbnailUrl;
+
+  @override
+  State<BloggerVideoPlayerScreen> createState() => _BloggerVideoPlayerScreenState();
+}
+
+class _BloggerVideoPlayerScreenState extends State<BloggerVideoPlayerScreen> {
+  late final BloggerVideoFeedClient _client;
+
+  @override
+  void initState() {
+    super.initState();
+    _client = BloggerVideoFeedClient(widget.api);
+  }
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final post = BloggerVideoPost(
+      postKey: widget.postKey,
+      title: widget.title,
+      author: widget.author,
+      description: widget.description,
+      thumbnailUrl: widget.thumbnailUrl,
+    );
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: _BloggerVideoCard(
+        post: post,
+        client: _client,
+        api: widget.api,
+        engagement: const {},
+        active: true,
+      ),
+    );
+  }
+}
+
 class BloggerVideoFeedScreen extends StatefulWidget {
   const BloggerVideoFeedScreen({super.key, required this.api, this.isActive = true});
   final BloggerVideoSocialApi api;
