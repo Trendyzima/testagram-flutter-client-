@@ -83,17 +83,23 @@ def configure_android(root: Path) -> None:
                 1,
             )
             manifest_tag = re.search(r"<manifest\b[^>]*>", manifest_source)
-    if 'android:scheme="testagram"' not in manifest_source:
-        activity_pattern = re.compile(
-            r'(<activity(?=\s)(?=[^>]*android:name="[^"]*MainActivity")[^>]*>)(.*?)(</activity>)',
-            re.DOTALL,
+    activity_pattern = re.compile(
+        r'(<activity(?=\s)(?=[^>]*android:name="[^"]*MainActivity")[^>]*>)(.*?)(</activity>)',
+        re.DOTALL,
+    )
+    for callback_path in ("/callback", "/blogger/callback"):
+        data_declaration = (
+            f'<data android:scheme="testagram" android:host="oauth" '
+            f'android:path="{callback_path}" />'
         )
-        intent_filter = """
+        if data_declaration in manifest_source:
+            continue
+        intent_filter = f"""
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="testagram" android:host="oauth" android:path="/callback" />
+                {data_declaration}
             </intent-filter>
         """
         updated, activity_count = activity_pattern.subn(
@@ -102,7 +108,9 @@ def configure_android(root: Path) -> None:
             count=1,
         )
         if activity_count != 1:
-            raise ValueError("Generated Android MainActivity was not found for the secure Testagram OAuth callback.")
+            raise ValueError(
+                f"Generated Android MainActivity was not found for Testagram OAuth callback {callback_path}."
+            )
         manifest_source = updated
     manifest.write_text(manifest_source, encoding="utf-8")
 

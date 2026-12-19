@@ -54,6 +54,38 @@ void main() {
     api.close();
   });
 
+  test('starts native Blogger OAuth through the central Main authorization route', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'ok': true,
+          'authorizationUrl': 'https://accounts.google.com/o/oauth2/v2/auth?state=test',
+          'expiresIn': 600,
+        }), 200);
+      }),
+    );
+
+    final response = await api.startBloggerAuthorization(
+      state: 'testagram_mobile_blogger_v1_abcdefghijklmnopqrstuvwxyz123456',
+      codeVerifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-abc',
+    );
+
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/mobile/blogger/authorization/start');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(jsonDecode(captured.body), {
+      'state': 'testagram_mobile_blogger_v1_abcdefghijklmnopqrstuvwxyz123456',
+      'code_verifier': 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-abc',
+    });
+    expect(response['authorizationUrl'], startsWith('https://accounts.google.com/'));
+    api.close();
+  });
+
   test('reads authenticated first-sync readiness for member-owned Blogger blogs', () async {
     late http.Request captured;
     final api = MainBloggerApi(

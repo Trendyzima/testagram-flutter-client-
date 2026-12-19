@@ -1,14 +1,5 @@
-# Fediverse feed presentation policy
+# Federated feed policy
 
-`lib/features/federation/fediverse_feed_policy.dart` is a client-owned, deterministic presentation helper ported from the legacy Flutter source.
+Flutter renders federated posts as Main-authorized public content. Main remains responsible for local identity, visibility, blocks, moderation, media ownership and interaction authorization. The Federation repository supplies protocol behavior; it is not a product API runtime.
 
-It reconciles a refreshed, Backend-authorized ActivityPub page with the reader's visible cards:
-- keeps existing card order during refresh;
-- stages newly discovered posts until explicit user action;
-- de-duplicates by ActivityPub URI, object URL, or stable ID;
-- removes a visible card when the refreshed page carries a tombstone;
-- sorts staged additions by publication time.
-
-The policy imports only Flutter foundation types. It contains no Supabase SDK, URL, key, session persistence, database/storage access, RPC, Edge Function, private service client, or server code.
-
-**Authority boundary:** this helper is not an authorization or deletion authority. The canonical Testagram Backend must filter visibility, blocks, account eligibility and deletion before returning candidates. The Flutter client must not call Federation directly. A Backend response adapter and end-to-end feed integration remain separate work; this port does not claim federated-feed feature parity.
+The client uses the same Main feed and interaction contracts for local and remote content. It does not store protocol keys, call remote inbox/outbox endpoints directly, or treat a remote activity as an authorization grant.

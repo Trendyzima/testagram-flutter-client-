@@ -24,9 +24,9 @@ The production mobile video feed is `BloggerVideoFeedScreen` and calls Main's `/
 
 ## Integration status
 
-**Implemented on the current mainline:** Main-owned Google OIDC mobile sign-in with S256 PKCE, cold/warm callback handling, opaque access tokens and rotating refresh sessions; Main-backed account/feed access; text publishing to the authenticated member's own Blogger blog; image ingestion through that member's authorized Mail2Blogger path; Blogger-native video draft/editor handoff and exact draft synchronization; and the Main public Blogger video feed with native Android playback for verified direct Blogger CDN files and Blogger's own player for opaque video.g tokens.
+**Implemented on the current mainline:** Main-owned Google OIDC mobile sign-in with S256 PKCE, cold/warm callback handling, opaque access tokens and rotating refresh sessions; Main-backed account/feed access; text publishing to the authenticated member's own Blogger blog; image ingestion through that member's authorized Mail2Blogger path; Blogger-native video draft/editor handoff and exact draft synchronization; and the Main public Blogger video feed with native Android playback for verified direct Blogger CDN files and Blogger's own player for opaque video.g tokens; Main-owned native Blogger OAuth with PKCE; first-login Blogger inbox notices; no-blog setup guidance; and automatic blog rediscovery when the app resumes after Blogger setup.
 
-**Still required before claiming full mobile acceptance:** shared typed media DTO adoption across the composer and feeds; multiple-photo batches and native in-app Blogger account connection; real-account Google OAuth and member-owned Blogger image/video publish/reconciliation tests; and physical Android verification of cold/warm callbacks, refresh rotation/replay revocation, logout, native seeking and Blogger token-player recovery. The staging video test is useful regression coverage, but it does not replace live provider/device acceptance.
+**Still required before claiming full mobile acceptance:** shared typed media DTO adoption across the composer and feeds; multiple-photo batches; real-account Google OAuth and member-owned Blogger image/video publish/reconciliation tests; and physical Android verification of cold/warm callbacks, refresh rotation/replay revocation, logout, native seeking and Blogger token-player recovery. The staging video test is useful regression coverage, but it does not replace live provider/device acceptance.
 
 The current Main-backed mobile shell deliberately limits its supported product surface to feed, account and Blogger publishing. Legacy messaging/calls, wallet, discovery, federation settings and other modules must not be treated as complete until each is migrated to reviewed Main API contracts and accepted end to end.
 
@@ -63,7 +63,9 @@ A green Flutter build does not prove Blogger upload or playback. Record live-pro
 The Android client authenticates through Main's PKCE-bound Google OAuth bridge. It does not hold Google provider tokens or client secrets. The app receives a short-lived Main access token and a rotating refresh token; the refresh token is stored in Android secure storage and access tokens remain in memory.
 
 - `GET /auth/google/mobile/start` starts the PKCE-bound handoff.
-- `testagram://oauth/callback` receives the one-time authorization code.
+- `testagram://oauth/callback` receives the one-time sign-in authorization code.
+- `POST /api/mobile/blogger/authorization/start` starts a separately user-bound, encrypted, expiring PKCE Blogger authorization.
+- `testagram://oauth/blogger/callback` receives only the validated Blogger connection status; the Worker stores provider tokens and discovers all writable blogs.
 - `POST /api/mobile/auth/exchange` exchanges the code and verifier.
 - `POST /api/mobile/auth/refresh` rotates the refresh token and revokes the session on reuse.
 - `POST /api/mobile/auth/logout` revokes the device session.
