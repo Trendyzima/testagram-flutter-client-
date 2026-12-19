@@ -61,9 +61,9 @@ class BloggerVideoFeedClient {
   final Uri baseUri;
   final http.Client _client;
 
-  Future<List<BloggerVideoPost>> loadVideos() async {
+  Future<List<BloggerVideoPost>> loadVideos({int startIndex = 1}) async {
     final uri = baseUri.resolve('/api/public/videos').replace(
-      queryParameters: const {'maxResults': '30', 'startIndex': '1'});
+      queryParameters: {'maxResults': '30', 'startIndex': '$startIndex'});
     final response = await _client.get(uri, headers: const {
       'accept': 'application/json', 'cache-control': 'no-cache'});
     if (response.statusCode != 200) {
@@ -150,6 +150,9 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   List<BloggerVideoPost> _posts = const [];
   int _active = 0;
   bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = true;
+  int _nextStartIndex = 1;
   String? _error;
 
   @override
@@ -168,14 +171,42 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   }
 
   Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+    setState(() { _loading = true; _loadingMore = false; _hasMore = true; _nextStartIndex = 1; _error = null; });
     try {
-      final posts = await _client.loadVideos();
+      final posts = await _client.loadVideos(startIndex: 1);
       if (!mounted) return;
-      setState(() { _posts = posts; _active = 0; _loading = false; });
+      setState(() {
+        _posts = posts;
+        _active = 0;
+        _nextStartIndex = posts.length + 1;
+        _hasMore = posts.length == 30;
+        _loading = false;
+      });
       if (_pages.hasClients) _pages.jumpToPage(0);
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error.toString(); });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _client.loadVideos(startIndex: _nextStartIndex);
+      if (!mounted) return;
+      setState(() {
+        final known = _posts.map((post) => post.postKey).toSet();
+        for (final post in page) {
+          if (known.add(post.postKey)) _posts.add(post);
+        }
+        _nextStartIndex += page.length;
+        _hasMore = page.length == 30;
+        _loadingMore = false;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() { _loadingMore = false; _error = error.toString(); });
+      }
     }
   }
 
@@ -207,9 +238,14 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
                   controller: _pages,
                   scrollDirection: Axis.vertical,
                   pageSnapping: true,
-                  itemCount: _posts.length,
-                  onPageChanged: (index) => setState(() => _active = index),
-                  itemBuilder: (_, index) => _BloggerVideoCard(
+                  itemCount: _posts.length + (_hasMore ? 1 : 0),
+                  onPageChanged: (index) {
+                    setState(() => _active = index);
+                    if (index >= _posts.length || index >= _posts.length - 3) _loadMore();
+                  },
+                  itemBuilder: (_, index) => index >= _posts.length
+                    ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                    : _BloggerVideoCard(
                     key: ValueKey(_posts[index].postKey),
                     post: _posts[index],
                     client: _client,
