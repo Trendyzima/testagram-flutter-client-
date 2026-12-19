@@ -276,7 +276,7 @@ void main() {
     );
     expect(requests.map((request) => request.url.path), [
       '/api/auth/login',
-      '/api/auth/logout',
+      '/api/mobile/auth/logout',
     ]);
     expect(storage.values['testagram.auth.refresh.v1'], refreshOne);
     client.close();
@@ -303,7 +303,7 @@ void main() {
     await client.signIn(email: 'user@example.test', password: 'correct-password-123');
     await client.signOut();
     final logout = requests.last;
-    expect(logout.url.path, '/api/auth/logout');
+    expect(logout.url.path, '/api/mobile/auth/logout');
     expect(logout.headers['Authorization'], 'Bearer $accessOne');
     expect(storage.values.containsKey('testagram.auth.refresh.v1'), isFalse);
     client.close();
