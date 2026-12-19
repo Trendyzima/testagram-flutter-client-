@@ -310,29 +310,24 @@ void main() {
     expect(find.textContaining('You do not need an ID document'), findsOneWidget);
   });
 
-  testWidgets('basic signup reaches email verification without legal declaration checkboxes', (tester) async {
+  testWidgets('basic signup requires 18+ and legal declaration checkboxes', (tester) async {
     final nativeAuth = _FakeNativeAuthSession();
     await tester.pumpWidget(MaterialApp(
       home: AuthScreen(authClient: nativeAuth, onSignedIn: () {}, identityApplicationStore: identityStore),
     ));
     await tapVisible(tester, find.text('Sign up'));
     final fields = find.byType(TextFormField);
-    expect(fields, findsNWidgets(4));
-    await tester.enterText(fields.at(0), 'basic_member');
-    await tester.enterText(fields.at(1), 'basic@example.test');
-    await tester.enterText(fields.at(2), 'a-strong-password-123');
+    expect(fields, findsNWidgets(5));
+    await tester.enterText(fields.at(0), 'Basic Member');
+    await tester.enterText(fields.at(1), 'basic_member');
+    await tester.enterText(fields.at(2), 'basic@example.test');
     await tester.enterText(fields.at(3), 'a-strong-password-123');
+    await tester.enterText(fields.at(4), 'a-strong-password-123');
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Create account'));
-    expect(nativeAuth.signUpCalls, 1);
-    expect(nativeAuth.signedUpEmail, 'basic@example.test');
-    expect(nativeAuth.signedUpUsername, 'basic_member');
-    expect(nativeAuth.signedUpPassword, 'a-strong-password-123');
-    expect(nativeAuth.signedUpTermsAccepted, isFalse);
-    expect(nativeAuth.signedUpPrivacyAccepted, isFalse);
-    expect(nativeAuth.signedUpAgeConfirmed, isFalse);
-    expect(find.text('Verify your email'), findsOneWidget);
-    expect(find.textContaining('verification email has been queued'), findsOneWidget);
-    expect(find.textContaining('delivery to your mailbox is not confirmed yet'), findsOneWidget);
+    expect(nativeAuth.signUpCalls, 0);
+    expect(find.textContaining('Confirm that you are at least 18'), findsOneWidget);
+    expect(find.text('Verify your email'), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNWidgets(3));
     for (final forbidden in ['Upload ID document', 'Enter ID number', 'National ID number', 'Passport number', 'Take selfie', 'Submit evidence', 'Approve identity']) {
       expect(find.textContaining(forbidden, skipOffstage: false), findsNothing, reason: 'Ordinary signup must not demand $forbidden.');
     }
@@ -426,7 +421,7 @@ void main() {
     expect(find.text('Submit application'), findsNothing);
     expect(find.text('Full name'), findsNothing);
     expect(find.text('Username'), findsOneWidget);
-    expect(find.text('Optional: I confirm that I am at least 18 years old.'), findsOneWidget);
+    expect(find.text('I confirm that I am at least 18 years old (required).'), findsOneWidget);
     expect(find.textContaining('You do not need an ID document'), findsWidgets);
   });
 
