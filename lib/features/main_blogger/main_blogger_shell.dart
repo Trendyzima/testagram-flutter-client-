@@ -992,8 +992,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        _awaitingBloggerEditorReturn &&
+    if (state == AppLifecycleState.resumed &&        _awaitingBloggerEditorReturn &&
         !_busy &&
         _pendingDraft != null) {
       _awaitingBloggerEditorReturn = false;
@@ -1628,8 +1627,7 @@ class _BloggerNativeVideoPlayerState extends State<BloggerNativeVideoPlayer> {
       child: WebViewWidget(controller: _controller),
     ));
   }
-}
-).hasMatch(rawDiagnostic)
+}).hasMatch(rawDiagnostic)
           ? rawDiagnostic
           : null;
       if (status == 'connected' || status == 'blogger_setup_required') {
@@ -2553,8 +2551,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        _awaitingBloggerEditorReturn &&
+    if (state == AppLifecycleState.resumed &&        _awaitingBloggerEditorReturn &&
         !_busy &&
         _pendingDraft != null) {
       _awaitingBloggerEditorReturn = false;
