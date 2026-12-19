@@ -919,20 +919,25 @@ class _AuthScreenState extends State<AuthScreen> {
             // mobileHero() on narrow screens and brandPanel() on desktop.
             // Repeating the wordmark here caused duplicate branding at tablet
             // widths and in the desktop form column.
-            if (_page != _Page.verify && widget.authClient is! MainMobileAuthClient) modeSwitch(),
+            if (_page != _Page.verify && _canUseEmailAuth) modeSwitch(),
             SizedBox(height: _page == _Page.verify ? 12 : 28),
             Text(title, style: TextStyle(fontSize: compact ? 29 : 32, height: 1.12, letterSpacing: -1.0, fontWeight: FontWeight.w800, color: isDark ? Colors.white : ink)),
             const SizedBox(height: 8),
             Text(subtitle, style: const TextStyle(fontSize: 14, height: 1.5, color: muted)),
             const SizedBox(height: 24),
-            if (widget.authClient is! MainMobileAuthClient && _page == _Page.signUp) ...[
+            if (_canUseEmailAuth && _page == _Page.signUp) ...[
+              field(controller: _name, label: 'Your name', icon: Icons.person_outline_rounded, autocorrect: false, action: TextInputAction.next, validator: (value) {
+                final name = (value ?? '').trim();
+                return name.length >= 2 && name.length <= 80 ? null : 'Enter your name (2–80 characters).';
+              }),
+              const SizedBox(height: 14),
               field(controller: _username, label: 'Username', icon: Icons.alternate_email_rounded, prefix: '@', autocorrect: false, action: TextInputAction.next, validator: (value) {
                 final username = (value ?? '').trim().replaceFirst(RegExp(r'^@'), '');
-                return RegExp(r'^[a-zA-Z0-9_]{3,30}$').hasMatch(username) ? null : 'Use 3–30 letters, numbers or underscores.';
+                return RegExp(r"^[a-zA-Z0-9_]{3,24}$").hasMatch(username) ? null : 'Use 3–24 letters, numbers or underscores.';
               }),
               const SizedBox(height: 14),
             ],
-            if (widget.authClient is! MainMobileAuthClient && {_Page.signIn, _Page.signUp, _Page.forgot, _Page.verify}.contains(_page)) ...[
+            if (_canUseEmailAuth && {_Page.signIn, _Page.signUp, _Page.forgot, _Page.verify}.contains(_page)) ...[
               field(controller: _email, label: 'Email address', icon: Icons.mail_outline_rounded, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email], autocorrect: false, action: TextInputAction.next, validator: _emailValid),
               const SizedBox(height: 14),
             ],
@@ -952,7 +957,7 @@ class _AuthScreenState extends State<AuthScreen> {
               }),
               const SizedBox(height: 14),
             ],
-            if (widget.authClient is! MainMobileAuthClient && {_Page.signIn, _Page.reset}.contains(_page)) ...[
+            if (_canUseEmailAuth && {_Page.signIn, _Page.reset}.contains(_page)) ...[
               field(
                 controller: _password,
                 label: _page == _Page.reset ? 'New password' : 'Password',
@@ -1013,21 +1018,21 @@ class _AuthScreenState extends State<AuthScreen> {
                 value: _adultConfirmed,
                 onChanged: _busy ? null : (value) => setState(() => _adultConfirmed = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Optional: I confirm that I am at least 18 years old.'),
+                title: const Text('I confirm that I am at least 18 years old (required).'),
               )),
               Material(color: Colors.transparent, child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _termsAccepted,
                 onChanged: _busy ? null : (value) => setState(() => _termsAccepted = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Optional: I agree to the Testagram Terms of Service.'),
+                title: const Text('I agree to the Testagram Terms of Service (required).'),
               )),
               Material(color: Colors.transparent, child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _privacyAccepted,
                 onChanged: _busy ? null : (value) => setState(() => _privacyAccepted = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Optional: I acknowledge the Testagram Privacy Notice.'),
+                title: const Text('I acknowledge the Testagram Privacy Notice (required).'),
               )),
               Wrap(
                 spacing: 8,
@@ -1074,13 +1079,13 @@ class _AuthScreenState extends State<AuthScreen> {
             if (_error != null) ...[const SizedBox(height: 16), statusMessage(_error!, error: true)],
             if (_notice != null) ...[const SizedBox(height: 16), statusMessage(_notice!, error: false)],
             const SizedBox(height: 20),
-            if (_page == _Page.signIn) primaryAction(
-              widget.authClient is MainMobileAuthClient ? 'Continue with Google' : 'Sign in',
-              widget.authClient is MainMobileAuthClient ? _signInWithGoogle : _signIn,
-            ),
-            if (_page == _Page.signUp)
+            if (_page == _Page.signIn && _canUseEmailAuth)
+              primaryAction('Sign in', _signIn),
+            if (_page == _Page.signIn && widget.authClient is MainMobileAuthClient)
+              primaryAction('Continue with Google', _signInWithGoogle),
+            if (_page == _Page.signUp && _canUseEmailAuth)
               primaryAction('Create account', _signUp),
-            if (_page == _Page.forgot) primaryAction('Send reset link', _forgot),
+            if (_page == _Page.forgot && _canUseEmailAuth) primaryAction('Send reset link', _forgot),
             if (_page == _Page.reset) primaryAction('Update password', _reset),
             if (_page == _Page.verify) ...[
               if (_identityApplication == null)
@@ -1097,7 +1102,7 @@ class _AuthScreenState extends State<AuthScreen> {
               )),
             ],
             const SizedBox(height: 12),
-            if (_page == _Page.signIn && widget.authClient is! MainMobileAuthClient) ...[
+            if (_page == _Page.signIn && _canUseEmailAuth) ...[
               Align(alignment: Alignment.center, child: TextButton(onPressed: _busy ? null : () => _go(_Page.forgot), child: const Text('Forgot password?'))),
               ...[
                 const SizedBox(height: 8),
