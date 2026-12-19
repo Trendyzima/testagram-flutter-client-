@@ -37,11 +37,21 @@ class BloggerVideoPost {
     final author = authors is List && authors.isNotEmpty && authors.first is Map
         ? _text((authors.first as Map)['name']) : 'Testagram creator';
     final thumb = row[r'media$thumbnail'];
+    final content = _text(row['summary'] ?? row['content'])
+        .replaceAll(RegExp(r'<script[^>]*>[\s\S]*?</script>', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll(RegExp(r'&nbsp;|&#160;', caseSensitive: false), ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
     return BloggerVideoPost(
       postKey: key,
       title: _text(row['title']).trim().isEmpty ? 'Blogger video' : _text(row['title']).trim(),
       author: author.trim().isEmpty ? 'Testagram creator' : author.trim(),
-      description: _text(row['summary']).replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim(),
+      description: content,
       thumbnailUrl: thumb is Map ? thumb['url']?.toString() : null,
     );
   }
