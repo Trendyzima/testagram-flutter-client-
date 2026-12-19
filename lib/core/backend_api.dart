@@ -703,6 +703,20 @@ class BackendApi implements BloggerVideoSocialApi {
       _request('GET', baseUri.resolve('/api/social/posts/$postId/replies')
           .replace(queryParameters: {'limit': '$limit'}));
 
+  @override
+  Future<Map<String, dynamic>> getPublicVideos({
+    int maxResults = 30,
+    int startIndex = 1,
+  }) =>
+      _socialApi.getPublicVideos(
+        maxResults: maxResults,
+        startIndex: startIndex,
+      );
+
+  @override
+  Future<Map<String, dynamic>> resolvePublicBloggerVideo(String postKey) =>
+      _socialApi.resolvePublicBloggerVideo(postKey);
+
   /// Reads Testagram engagement for canonical Blogger post URLs as well as native posts.
   @override
   Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) =>

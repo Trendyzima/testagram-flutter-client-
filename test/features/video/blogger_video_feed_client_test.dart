@@ -1,39 +1,30 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
+import 'package:testagram/core/blogger_video_social_api.dart';
 import 'package:testagram/features/video/blogger_video_feed_screen.dart';
 
 void main() {
   test('parses Blogger public video feed and ignores non-Blogger sources', () async {
-    final client = BloggerVideoFeedClient(
-      Uri.parse('https://api.blueski.top'),
-      client: MockClient((request) async {
-        expect(request.url.path, '/api/public/videos');
-        return http.Response(jsonEncode({
-          'feed': {
-            'entry': [
-              {
-                'provider': 'blogger',
-                'id': {r'$t': 'https://creator.blogspot.com/2026/12/video.html'},
-                'title': {r'$t': 'My Blogger video'},
-                'content': {r'$t': '<div><p>A short clip from the creator.</p></div>'},
-                'author': [{'name': {r'$t': 'Creator'}}],
-                'link': [{'rel': 'alternate', 'href': 'https://creator.blogspot.com/2026/12/video.html'}],
-                r'media$thumbnail': {'url': 'https://blogger.googleusercontent.com/thumb.jpg'},
-              },
-              {
-                'provider': 'youtube',
-                'id': {r'$t': 'https://youtube.com/watch?v=abcdefghijk'},
-                'title': {r'$t': 'External video'},
-              },
-            ],
+    final api = _FakeBloggerVideoApi(feed: {
+      'feed': {
+        'entry': [
+          {
+            'provider': 'blogger',
+            'id': {r'$t': 'https://creator.blogspot.com/2026/12/video.html'},
+            'title': {r'$t': 'My Blogger video'},
+            'content': {r'$t': '<div><p>A short clip from the creator.</p></div>'},
+            'author': [{'name': {r'$t': 'Creator'}}],
+            'link': [{'rel': 'alternate', 'href': 'https://creator.blogspot.com/2026/12/video.html'}],
+            r'media$thumbnail': {'url': 'https://blogger.googleusercontent.com/thumb.jpg'},
           },
-        }), 200);
-      }),
-    );
-
+          {
+            'provider': 'youtube',
+            'id': {r'$t': 'https://youtube.com/watch?v=abcdefghijk'},
+            'title': {r'$t': 'External video'},
+          },
+        ],
+      },
+    });
+    final client = BloggerVideoFeedClient(api);
     final posts = await client.loadVideos();
     expect(posts, hasLength(1));
     expect(posts.single.title, 'My Blogger video');
@@ -41,54 +32,47 @@ void main() {
     expect(posts.single.description, 'A short clip from the creator.');
     expect(posts.single.postKey, 'https://creator.blogspot.com/2026/12/video.html');
     expect(posts.single.thumbnailUrl, 'https://blogger.googleusercontent.com/thumb.jpg');
+    expect(api.lastMaxResults, 30);
+    expect(api.lastStartIndex, 1);
     client.close();
   });
 
-
   test('requests later Blogger Reels pages using the Main public-video offset', () async {
-    final client = BloggerVideoFeedClient(
-      Uri.parse('https://api.blueski.top'),
-      client: MockClient((request) async {
-        expect(request.url.queryParameters, {'maxResults': '30', 'startIndex': '31'});
-        return http.Response(jsonEncode({'feed': {'entry': []}}), 200);
-      }),
-    );
+    final api = _FakeBloggerVideoApi(feed: {'feed': {'entry': []}});
+    final client = BloggerVideoFeedClient(api);
     expect(await client.loadVideos(startIndex: 31), isEmpty);
+    expect(api.lastMaxResults, 30);
+    expect(api.lastStartIndex, 31);
     client.close();
   });
 
   test('resolves only range-verified direct Blogger CDN URLs for native playback', () async {
-    final client = BloggerVideoFeedClient(
-      Uri.parse('https://api.blueski.top'),
-      client: MockClient((request) async => http.Response(jsonEncode({
-        'provider': 'blogger',
-        'resolved': true,
-        'playerMode': 'native',
-        'rangeVerified': true,
-        'mimeType': 'video/mp4',
-        'videoUrl': 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/clip.mp4',
-      }), 200)),
-    );
-
+    final api = _FakeBloggerVideoApi(playback: {
+      'provider': 'blogger',
+      'resolved': true,
+      'playerMode': 'native',
+      'rangeVerified': true,
+      'mimeType': 'video/mp4',
+      'videoUrl': 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/clip.mp4',
+    });
+    final client = BloggerVideoFeedClient(api);
     final playback = await client.resolve('https://creator.blogspot.com/video-post.html');
+    expect(api.resolvedPostKey, 'https://creator.blogspot.com/video-post.html');
     expect(playback.mode, BloggerPlaybackMode.native);
     expect(BloggerVideoFeedClient.isDirectBloggerUrl(playback.url), isTrue);
     client.close();
   });
 
   test('rejects direct Blogger media without verified byte-range support', () async {
-    final client = BloggerVideoFeedClient(
-      Uri.parse('https://api.blueski.top'),
-      client: MockClient((request) async => http.Response(jsonEncode({
-        'provider': 'blogger',
-        'resolved': true,
-        'playerMode': 'native',
-        'rangeVerified': false,
-        'mimeType': 'video/mp4',
-        'videoUrl': 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/clip.mp4',
-      }), 200)),
-    );
-
+    final api = _FakeBloggerVideoApi(playback: {
+      'provider': 'blogger',
+      'resolved': true,
+      'playerMode': 'native',
+      'rangeVerified': false,
+      'mimeType': 'video/mp4',
+      'videoUrl': 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/clip.mp4',
+    });
+    final client = BloggerVideoFeedClient(api);
     await expectLater(
       client.resolve('https://creator.blogspot.com/video-post.html'),
       throwsFormatException,
@@ -97,25 +81,22 @@ void main() {
   });
 
   test('resolves Blogger token player without inventing a direct media URL', () async {
-    final client = BloggerVideoFeedClient(
-      Uri.parse('https://api.blueski.top'),
-      client: MockClient((request) async => http.Response(jsonEncode({
-        'provider': 'blogger',
-        'resolved': true,
-        'playerMode': 'blogger_native',
-        'rangeVerified': false,
-        'mimeType': 'video/x-blogger-embed',
-        'videoUrl': 'https://www.blogger.com/video.g?token=opaque-token',
-      }), 200)),
-    );
-
+    final api = _FakeBloggerVideoApi(playback: {
+      'provider': 'blogger',
+      'resolved': true,
+      'playerMode': 'blogger_native',
+      'rangeVerified': false,
+      'mimeType': 'video/x-blogger-embed',
+      'videoUrl': 'https://www.blogger.com/video.g?token=opaque-token',
+    });
+    final client = BloggerVideoFeedClient(api);
     final playback = await client.resolve('https://creator.blogspot.com/video-post.html');
     expect(playback.mode, BloggerPlaybackMode.bloggerNative);
     expect(playback.url.toString(), 'https://www.blogger.com/video.g?token=opaque-token');
     client.close();
   });
 
-  test('accepts only Blogger native token players and rejects YouTube URLs', () async {
+  test('accepts only Blogger native token players and rejects YouTube URLs', () {
     expect(BloggerVideoFeedClient.isBloggerNativePlayerUrl(
       Uri.parse('https://www.blogger.com/video.g?token=opaque-token')), isTrue);
     expect(BloggerVideoFeedClient.isBloggerNativePlayerUrl(
@@ -123,4 +104,49 @@ void main() {
     expect(BloggerVideoFeedClient.isDirectBloggerUrl(
       Uri.parse('https://attacker.example/clip.mp4')), isFalse);
   });
+}
+
+class _FakeBloggerVideoApi implements BloggerVideoSocialApi {
+  _FakeBloggerVideoApi({
+    this.feed = const {'feed': {'entry': []}},
+    this.playback = const {},
+  });
+
+  final Map<String, dynamic> feed;
+  final Map<String, dynamic> playback;
+  int? lastMaxResults;
+  int? lastStartIndex;
+  String? resolvedPostKey;
+
+  @override
+  Future<Map<String, dynamic>> getPublicVideos({
+    int maxResults = 30,
+    int startIndex = 1,
+  }) async {
+    lastMaxResults = maxResults;
+    lastStartIndex = startIndex;
+    return feed;
+  }
+
+  @override
+  Future<Map<String, dynamic>> resolvePublicBloggerVideo(String postKey) async {
+    resolvedPostKey = postKey;
+    return playback;
+  }
+
+  @override
+  Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) async =>
+      {'reactions': {}, 'comments': {}, 'reposts': {}};
+
+  @override
+  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) async => {};
+
+  @override
+  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) async => {};
+
+  @override
+  Future<Map<String, dynamic>> listPostComments(String postKey) async => {'comments': []};
+
+  @override
+  Future<Map<String, dynamic>> createPostComment(String postKey, String body) async => {};
 }

@@ -346,6 +346,34 @@ class MainBloggerApi implements BloggerVideoSocialApi {
         query: {'q': query.trim()},
       );
 
+  Future<Map<String, dynamic>> _typedSocialRequest(
+    Future<Map<String, dynamic>> Function() request,
+  ) async {
+    try {
+      return await request();
+    } on TestagramApiException catch (error) {
+      throw MainBloggerApiException(error.message, statusCode: error.statusCode);
+    } on StateError {
+      throw const MainBloggerApiException('Sign in to Testagram again.');
+    } on FormatException {
+      throw const MainBloggerApiException('Main returned an invalid JSON response.');
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> getPublicVideos({
+    int maxResults = 30,
+    int startIndex = 1,
+  }) =>
+      _typedSocialRequest(() => _api.getPublicVideos(
+        maxResults: maxResults,
+        startIndex: startIndex,
+      ));
+
+  @override
+  Future<Map<String, dynamic>> resolvePublicBloggerVideo(String postKey) =>
+      _typedSocialRequest(() => _api.resolvePublicBloggerVideo(postKey));
+
   @override
   Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) {
     final keys = postKeys.map((key) => key.trim())
@@ -355,48 +383,24 @@ class MainBloggerApi implements BloggerVideoSocialApi {
       return Future.value({'reactions': <String, dynamic>{},
         'comments': <String, dynamic>{}, 'reposts': <String, dynamic>{}});
     }
-    return _request('GET', '/api/feed/engagement',
-        query: {'postKeys': keys.join(',')});
+    return _typedSocialRequest(() => _api.getFeedEngagement(keys));
   }
 
   @override
-  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) {
-    final key = postKey.trim();
-    if (key.isEmpty || key.length > 2048) {
-      throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
-    }
-    return _request(liked ? 'POST' : 'DELETE', '/api/reactions',
-        body: {'postKey': key});
-  }
+  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) =>
+      _typedSocialRequest(() => _api.setPostLiked(postKey, liked: liked));
 
   @override
-  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) {
-    final key = postKey.trim();
-    if (key.isEmpty || key.length > 2048) {
-      throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
-    }
-    return _request(reposted ? 'POST' : 'DELETE', '/api/reposts',
-        body: {'postKey': key});
-  }
+  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) =>
+      _typedSocialRequest(() => _api.setPostReposted(postKey, reposted: reposted));
 
   @override
-  Future<Map<String, dynamic>> listPostComments(String postKey) {
-    final key = postKey.trim();
-    if (key.isEmpty || key.length > 2048) {
-      throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
-    }
-    return _request('GET', '/api/comments', query: {'postKey': key});
-  }
+  Future<Map<String, dynamic>> listPostComments(String postKey) =>
+      _typedSocialRequest(() => _api.getPostComments(postKey));
 
   @override
-  Future<Map<String, dynamic>> createPostComment(String postKey, String body) {
-    final key = postKey.trim();
-    final content = body.trim();
-    if (key.isEmpty || key.length > 2048 || content.isEmpty || content.length > 2000) {
-      throw ArgumentError('A valid post key and comment up to 2,000 characters are required');
-    }
-    return _request('POST', '/api/comments', body: {'postKey': key, 'body': content});
-  }
+  Future<Map<String, dynamic>> createPostComment(String postKey, String body) =>
+      _typedSocialRequest(() => _api.createPostComment(postKey, body));
 
   /// Public topic discovery shared by the web Explore surface.
   Future<Map<String, dynamic>> getPublicTopics() =>

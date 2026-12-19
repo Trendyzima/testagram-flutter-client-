@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:testagram/features/video/blogger_video_feed_screen.dart';
-import 'package:testagram/core/blogger_video_social_api.dart';
+import 'package:testagram/core/main_blogger_api.dart';
 import 'package:video_player/video_player.dart';
 
 void main() {
@@ -20,7 +20,11 @@ void main() {
       expect(expectedVideoTitle, isNotEmpty, reason: 'Exact Blogger video title is required');
 
       final baseUri = Uri.parse(mainWorkerUrl);
-      final client = BloggerVideoFeedClient(baseUri);
+      final api = MainBloggerApi(
+        baseUri: baseUri,
+        getAccessToken: ({bool forceRefresh = false}) async => null,
+      );
+      final client = BloggerVideoFeedClient(api);
       final posts = await client.loadVideos();
       expect(posts, isNotEmpty, reason: 'Main public Blogger video feed must be available');
       expect(posts.first.postKey, expectedPostUrl,
@@ -32,10 +36,7 @@ void main() {
       expect(BloggerVideoFeedClient.isDirectBloggerUrl(playback.url), isTrue);
 
       await tester.pumpWidget(MaterialApp(
-        home: BloggerVideoFeedScreen(
-            mainWorkerBaseUri: baseUri,
-            api: _NoopBloggerVideoSocialApi(),
-          ),
+        home: BloggerVideoFeedScreen(api: api),
       ));
 
       final titleFinder = find.text(expectedVideoTitle);
@@ -67,21 +68,9 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       client.close();
+      api.close();
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
 }
 
-class _NoopBloggerVideoSocialApi implements BloggerVideoSocialApi {
-  @override
-  Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) async =>
-      {'reactions': {}, 'comments': {}, 'reposts': {}};
-  @override
-  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) async => {};
-  @override
-  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) async => {};
-  @override
-  Future<Map<String, dynamic>> listPostComments(String postKey) async => {'comments': []};
-  @override
-  Future<Map<String, dynamic>> createPostComment(String postKey, String body) async => {};
-}
