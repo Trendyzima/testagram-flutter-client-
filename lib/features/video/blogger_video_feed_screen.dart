@@ -400,6 +400,10 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   @override
   void didUpdateWidget(covariant _BloggerVideoCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.engagement.isNotEmpty && widget.engagement.isEmpty) {
+      // A feed refresh invalidates the previous optimistic snapshot guard.
+      _engagementChangedLocally = false;
+    }
     if (!_engagementChangedLocally && !mapEquals(oldWidget.engagement, widget.engagement)) {
       setState(() {
         _liked = widget.engagement['liked'] == true;
