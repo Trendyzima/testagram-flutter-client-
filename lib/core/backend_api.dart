@@ -668,40 +668,132 @@ class BackendApi implements BloggerVideoSocialApi {
     return _request('GET', baseUri.resolve('/api/social/moderation/reviews/${Uri.encodeComponent(id)}'));
   }
 
-  Future<Map<String, dynamic>> getPost(String postId) =>
-      _request('GET', baseUri.resolve('/api/social/posts/$postId'));
+  /// Resolves a canonical Blogger, native Testagram or public-video metadata post
+  /// through Main's privacy-filtered detail endpoint.
+  Future<Map<String, dynamic>> getPost(String postId) async {
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/posts').replace(queryParameters: {'postKey': postId}),
+    );
+    final raw = response['post'];
+    if (raw is! Map) {
+      throw const BackendApiException('The server returned an invalid post detail response.');
+    }
+    final post = Map<String, dynamic>.from(raw);
+    final html = (post['content'] ?? '').toString();
+    final content = html
+        .replaceAll(RegExp(r'<(script|style)[^>]*>[\\s\\S]*?</\\1>', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'<[^>]+>'), ' ')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+    return {
+      'data': {
+        ...post,
+        'content': content,
+        'image_url': (post['image_url'] ?? '').toString(),
+        'profiles': post['profiles'] is Map
+            ? Map<String, dynamic>.from(post['profiles'] as Map)
+            : <String, dynamic>{},
+      },
+    };
+  }
 
-  /// Records a view through the Backend's privacy-filtered social post route.
-  /// Callers should de-duplicate within a viewing session to avoid inflating counts.
+  /// Main records views against canonical post keys with daily viewer de-duplication.
   Future<Map<String, dynamic>> recordPostView(String postId) =>
-      _request('POST', baseUri.resolve('/api/social/posts/$postId/view'));
+      _request('POST', baseUri.resolve('/api/post-views'),
+          body: {'postKeys': [postId]});
 
-  Future<Map<String, dynamic>> getPostInteractionSummary(String postId) =>
-      _request('GET', baseUri.resolve('/api/social/posts/$postId/interaction-summary'));
+  Future<Map<String, dynamic>> getPostInteractionSummary(String postId) async {
+    final payload = await getFeedEngagement([postId]);
+    final rawData = payload['data'];
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : payload;
+    final rawReactions = data['reactions'];
+    final rawReposts = data['reposts'];
+    final reaction = rawReactions is Map && rawReactions[postId] is Map
+        ? Map<String, dynamic>.from(rawReactions[postId] as Map)
+        : <String, dynamic>{};
+    final repost = rawReposts is Map && rawReposts[postId] is Map
+        ? Map<String, dynamic>.from(rawReposts[postId] as Map)
+        : <String, dynamic>{};
+    var bookmarked = false;
+    try {
+      final saved = await _request('GET', baseUri.resolve('/api/bookmarks'));
+      final rows = saved['bookmarks'];
+      bookmarked = rows is List && rows.any((row) =>
+          row is Map && row['post_key']?.toString() == postId);
+    } on BackendApiException catch (error) {
+      if (error.statusCode != 401 && error.statusCode != 403) rethrow;
+    }
+    return {
+      'data': {
+        'likes': reaction['count'] ?? 0,
+        'is_liked': reaction['liked'] == true,
+        'reposts': repost['count'] ?? 0,
+        'is_reposted': repost['reposted'] == true,
+        'is_bookmarked': bookmarked,
+      },
+    };
+  }
 
   Future<Map<String, dynamic>> reactToPost(String postId, {String emoji = '❤️'}) =>
-      _request('POST', baseUri.resolve('/api/social/posts/$postId/reaction'),
-          body: {'emoji': emoji});
+      _socialApi.setPostLiked(postId, liked: true);
 
   Future<Map<String, dynamic>> removePostReaction(String postId) =>
-      _request('DELETE', baseUri.resolve('/api/social/posts/$postId/reaction'));
+      _socialApi.setPostLiked(postId, liked: false);
 
   Future<Map<String, dynamic>> repostPost(String postId, {String quote = ''}) =>
-      _request('POST', baseUri.resolve('/api/social/posts/$postId/reposts'),
-          body: {'quote': quote});
+      _socialApi.setPostReposted(postId, reposted: true);
 
   Future<Map<String, dynamic>> removePostRepost(String postId) =>
-      _request('DELETE', baseUri.resolve('/api/social/posts/$postId/reposts'));
+      _socialApi.setPostReposted(postId, reposted: false);
 
   Future<Map<String, dynamic>> bookmarkPost(String postId) =>
-      _request('POST', baseUri.resolve('/api/social/posts/$postId/bookmarks'));
+      _request('POST', baseUri.resolve('/api/bookmarks'), body: {'postKey': postId});
 
   Future<Map<String, dynamic>> removePostBookmark(String postId) =>
-      _request('DELETE', baseUri.resolve('/api/social/posts/$postId/bookmarks'));
+      _request('DELETE', baseUri.resolve('/api/bookmarks'), body: {'postKey': postId});
 
-  Future<Map<String, dynamic>> listPostReplies(String postId, {int limit = 50}) =>
-      _request('GET', baseUri.resolve('/api/social/posts/$postId/replies')
-          .replace(queryParameters: {'limit': '$limit'}));
+  Future<Map<String, dynamic>> listPostReplies(String postId, {int limit = 50}) async {
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 100');
+    }
+    final response = await _socialApi.getPostComments(postId);
+    final raw = response['comments'];
+    final items = raw is List
+        ? raw.whereType<Map>().map((item) {
+            final row = Map<String, dynamic>.from(item);
+            return {...row, 'content': row['body'] ?? row['content'] ?? ''};
+          }).take(limit).toList()
+        : <Map<String, dynamic>>[];
+    return {'data': {'items': items}};
+  }
+
+  Future<Map<String, dynamic>> listPostInteractions(
+    String postId, {
+    required String kind,
+    int limit = 100,
+  }) async {
+    if (!const {'likes', 'reposts', 'quotes'}.contains(kind)) {
+      throw ArgumentError.value(kind, 'kind', 'Unsupported post interaction kind');
+    }
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 100');
+    }
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/post-interactions').replace(queryParameters: {
+        'postKey': postId,
+        'kind': kind,
+        'limit': '$limit',
+      }),
+    );
+    return {'data': response};
+  }
+
+  Future<Map<String, dynamic>> createPostReply(String postId, String content) =>
+      _socialApi.createPostComment(postId, content);
 
   @override
   Future<Map<String, dynamic>> getPublicVideos({
