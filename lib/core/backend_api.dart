@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'blogger_video_social_api.dart';
+import 'package:testagram_api/testagram_api.dart';
 
 import 'package:crypto/crypto.dart';
 
@@ -29,12 +30,20 @@ class BackendApi implements BloggerVideoSocialApi {
     required this.baseUri,
     required this.getAccessToken,
     http.Client? client,
-  }) : _client = client ?? http.Client();
+  }) : _client = client ?? http.Client() {
+    _socialApi = TestagramApiClient(
+      baseUri: baseUri,
+      tokenProvider: () => getAccessToken(forceRefresh: false),
+      refreshTokenProvider: () => getAccessToken(forceRefresh: true),
+      httpClient: _client,
+    );
+  }
 
   final Uri baseUri;
   /// Testagram-native session provider. Access tokens remain in memory.
   final Future<String?> Function({bool forceRefresh}) getAccessToken;
   final http.Client _client;
+  late final TestagramApiClient _socialApi;
 
   Future<Map<String, dynamic>> getBookmarkedPosts({
     int limit = 20,
@@ -696,50 +705,25 @@ class BackendApi implements BloggerVideoSocialApi {
 
   /// Reads Testagram engagement for canonical Blogger post URLs as well as native posts.
   @override
-  Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) {
-    final keys = postKeys.map((key) => key.trim()).where((key) => key.isNotEmpty && key.length <= 2048).toSet().take(100).toList();
-    if (keys.isEmpty) return Future.value({'reactions': <String, dynamic>{}, 'comments': <String, dynamic>{}, 'reposts': <String, dynamic>{}});
-    return _request('GET', baseUri.resolve('/api/feed/engagement').replace(
-      queryParameters: {'postKeys': keys.join(',')},
-    ));
-  }
+  Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) =>
+      _socialApi.getFeedEngagement(postKeys);
 
   /// Sets a like against the canonical post key used by the unified social feed.
   @override
-  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) {
-    final key = postKey.trim();
-    if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
-    return _request(liked ? 'POST' : 'DELETE', baseUri.resolve('/api/reactions'),
-      body: {'postKey': key}, includeDeleteBody: true);
-  }
+  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) =>
+      _socialApi.setPostLiked(postKey, liked: liked);
 
   @override
-  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) {
-    final key = postKey.trim();
-    if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
-    return _request(reposted ? 'POST' : 'DELETE', baseUri.resolve('/api/reposts'),
-      body: {'postKey': key}, includeDeleteBody: true);
-  }
+  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) =>
+      _socialApi.setPostReposted(postKey, reposted: reposted);
 
   @override
-  Future<Map<String, dynamic>> listPostComments(String postKey) {
-    final key = postKey.trim();
-    if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
-    return _request('GET', baseUri.resolve('/api/comments').replace(
-      queryParameters: {'postKey': key},
-    ));
-  }
+  Future<Map<String, dynamic>> listPostComments(String postKey) =>
+      _socialApi.getPostComments(postKey);
 
   @override
-  Future<Map<String, dynamic>> createPostComment(String postKey, String body) {
-    final key = postKey.trim();
-    final content = body.trim();
-    if (key.isEmpty || key.length > 2048 || content.isEmpty || content.length > 2000) {
-      throw ArgumentError('A valid post key and comment up to 2,000 characters are required');
-    }
-    return _request('POST', baseUri.resolve('/api/comments'),
-      body: {'postKey': key, 'body': content});
-  }
+  Future<Map<String, dynamic>> createPostComment(String postKey, String body) =>
+      _socialApi.createPostComment(postKey, body);
 
   /// Lists users who liked, reposted or quoted a visible post.
   /// The Backend validates visibility and caps the requested page at 100.
