@@ -14,6 +14,38 @@ import '../../core/main_blogger_api.dart';
 import '../video/blogger_video_feed_screen.dart';
 import 'profile_avatar_studio.dart';
 
+String bloggerAuthorizationDiagnosticCopy(String code) => switch (code) {
+  'google_account_mismatch' =>
+    'The saved Blogger authorization needs a fresh identity check. Reconnect the Google account that owns your blogs; it can be different from your Testagram sign-in.',
+  'google_identity_reverification_failed' =>
+    'Testagram could not re-verify the saved Blogger authorization. Reconnect the Google account that owns your Blogger blogs.',
+  'blogger_scope_missing' || 'google_oauth_scope_invalid' =>
+    'Google Blogger permission is missing or invalid. Reconnect and approve Blogger access.',
+  'refresh_token_missing' =>
+    'Google did not provide durable Blogger access. Reconnect and approve the requested permission.',
+  'blogger_api_not_enabled' =>
+    'The Blogger API is not enabled for the Google Cloud project used by Testagram. The project administrator must enable Blogger API v3 before reconnecting.',
+  'google_redirect_uri_mismatch' =>
+    'Google rejected the Blogger callback address. The Testagram operator must align the OAuth redirect URI with the production callback.',
+  'google_oauth_client_configuration' =>
+    'Google rejected the OAuth client credentials configured for Testagram. The Testagram operator must correct the OAuth client configuration.',
+  'google_consent_denied' =>
+    'Google authorization was declined. Retry and approve Blogger access if you want to connect your existing blogs.',
+  'google_invalid_grant' =>
+    'Google rejected the saved authorization grant. Reconnect the Google account that owns your existing Blogger blogs.',
+  'blogger_scope_or_permission_denied' || 'blogger_api_forbidden' =>
+    'Google denied Blogger access. Confirm the selected account owns or can publish to the blog, then reconnect.',
+  'blogger_api_quota_exceeded' =>
+    'Google temporarily limited Blogger API requests. Wait before retrying; your existing blog connections remain unchanged.',
+  'blogger_api_unauthorized' =>
+    'Google did not accept the Blogger access token. Reconnect the Google account that owns your blogs.',
+  'provider_timeout' || 'provider_network_error' =>
+    'Testagram could not reach Google or Blogger in time. Retry when the connection is stable.',
+  'persistence_error' =>
+    'Testagram could not safely save the Blogger connection state. Existing blog records and posts were preserved.',
+  _ => 'Blogger authorization needs attention. Reconnect Blogger on the Testagram website.',
+};
+
 class MainBloggerShell extends StatefulWidget {
   const MainBloggerShell({
     super.key,
@@ -258,17 +290,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             if (mounted) unawaited(_connectBlogger(automatic: true));
           });
         }
-        _blogDiscoveryError = switch (onboardingError) {
-          'google_account_mismatch' =>
-            'The saved Blogger authorization needs a fresh identity check. Reconnect the Google account that owns your blogs; it can be different from your Testagram sign-in.',
-          'google_identity_reverification_failed' =>
-            'Testagram could not re-verify the saved Blogger authorization. Reconnect the Google account that owns your Blogger blogs.',
-          'blogger_scope_missing' =>
-            'Google Blogger permission is missing. Reconnect and approve Blogger access.',
-          'refresh_token_missing' =>
-            'Google did not provide durable Blogger access. Reconnect and approve the requested permission.',
-          _ => 'Blogger authorization needs attention. Reconnect Blogger on the Testagram website.',
-        };
+        _blogDiscoveryError = bloggerAuthorizationDiagnosticCopy(onboardingError);
       }
       final retryLegacyBloggerGrant = onboardingStatus == 'authorization_required' && onboardingError == 'google_account_mismatch';
       if (const {'connected', 'blogger_setup_required', 'discovery_error'}.contains(onboardingStatus) || retryLegacyBloggerGrant) {
