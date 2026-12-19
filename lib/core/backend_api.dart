@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'blogger_video_social_api.dart';
+
 import 'package:crypto/crypto.dart';
 
 import 'money/kes_amount.dart';
@@ -22,7 +24,7 @@ class PrivateMediaAccess {
   Map<String, String> get headers => {'Authorization': authorization};
 }
 
-class BackendApi {
+class BackendApi implements BloggerVideoSocialApi {
   BackendApi({
     required this.baseUri,
     required this.getAccessToken,
