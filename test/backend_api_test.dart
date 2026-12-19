@@ -797,6 +797,7 @@ void main() {
               'user': {
                 'id': '00000000-0000-4000-8000-000000000002',
                 'displayName': 'Linked Member',
+                'avatarUrl': 'https://google.example/provider-avatar.png',
               },
             }), 200);
           }
@@ -806,6 +807,7 @@ void main() {
                 'id': '00000000-0000-4000-8000-000000000002',
                 'username': 'linked_member',
                 'display_name': 'Linked Member',
+                'avatar_url': 'https://blogger.googleusercontent.com/custom-avatar.png',
                 'is_private': 0,
                 'is_following': 0,
               },
@@ -825,6 +827,8 @@ void main() {
           request.headers['authorization'] == 'Bearer verified-native-access-token'), isTrue);
       expect((profile['data'] as Map)['username'], 'linked_member');
       expect((profile['data'] as Map)['is_self'], isTrue);
+      expect((profile['data'] as Map)['avatar_url'],
+          'https://blogger.googleusercontent.com/custom-avatar.png');
       api.close();
     });
 
