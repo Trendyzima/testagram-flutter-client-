@@ -926,13 +926,13 @@ class _AuthScreenState extends State<AuthScreen> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: blue.withValues(alpha: 0.18)),
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(children: [
             Icon(Icons.verified_user_outlined, color: blue, size: 19),
-            const SizedBox(width: 9),
-            const Expanded(child: Text('One secure sign-in', style: TextStyle(fontWeight: FontWeight.w800))),
+            SizedBox(width: 9),
+            Expanded(child: Text('One secure sign-in', style: TextStyle(fontWeight: FontWeight.w800))),
           ]),
           const SizedBox(height: 8),
           const Text(
