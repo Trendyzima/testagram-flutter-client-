@@ -127,6 +127,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     } on TimeoutException {
       if (!automatic && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Blogger authorization was not completed. You can retry from your account.')));
     } catch (error) {
+      if (mounted) await _load();
       if (mounted && !automatic) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
       _bloggerConnectBusy = false;
