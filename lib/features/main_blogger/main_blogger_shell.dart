@@ -886,6 +886,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
   int _restoredExpectedMediaCount = 0;
   bool _restoreAttempted = false;
   bool _awaitingBloggerEditorReturn = false;
+  bool _syncAfterBusyOperation = false;
 
   String get _storageKey => 'testagram_blogger_composer_${widget.ownerId}';
   bool get _hasSelectedMedia =>
@@ -1001,6 +1002,10 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         !_busy &&
         _pendingDraft != null) {
       _awaitingBloggerEditorReturn = false;
+      if (_busy) {
+        _syncAfterBusyOperation = true;
+        return;
+      }
       // Reconcile the exact draft on return. Main still verifies the Blogger
       // post, owner, media URL and provider metadata before it can be published.
       unawaited(_syncDraft());
@@ -1019,6 +1024,12 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       value.length >= 5 &&
       value.length <= 30 &&
       value.runes.every((character) => character >= 48 && character <= 57);
+
+  void _runDeferredResumeSync() {
+    if (!_syncAfterBusyOperation || _busy || !mounted || _pendingDraft == null) return;
+    _syncAfterBusyOperation = false;
+    unawaited(_syncDraft());
+  }
 
   Future<void> _openBloggerDraft(String blogId, String postId) async {
     if (!_validBloggerId(blogId) || !_validBloggerId(postId)) {
@@ -1187,6 +1198,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       if (mounted) setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
+      _runDeferredResumeSync();
     }
   }
 
@@ -1228,6 +1240,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       if (mounted) setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
+      _runDeferredResumeSync();
     }
   }
 
