@@ -483,4 +483,90 @@ void main() {
     client.close();
   });
 
+  test('Main mobile email auth capability is read from Main and defaults off safely', () async {
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: _MemoryNativeAuthStorage(),
+      httpClient: MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/auth/capabilities');
+        return http.Response(jsonEncode({
+          'ok': true,
+          'data': {
+            'emailPasswordEnabled': false,
+            'googleSignInEnabled': true,
+            'emailVerificationRequired': true,
+            'passwordRecoveryEnabled': false,
+          },
+        }), 200);
+      }),
+    );
+    expect(await client.loadEmailPasswordCapability(), isFalse);
+    client.close();
+  });
+
+  test('Main mobile email auth uses Main endpoints and persists only its rotating refresh token', () async {
+    final storage = _MemoryNativeAuthStorage();
+    final requests = <http.Request>[];
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/auth/signup' ||
+            request.url.path == '/api/auth/verify-email' ||
+            request.url.path == '/api/auth/resend-verification' ||
+            request.url.path == '/api/auth/forgot-password' ||
+            request.url.path == '/api/auth/reset-password') {
+          return http.Response(jsonEncode({'ok': true, 'data': {'accepted': true}}), 200);
+        }
+        if (request.url.path == '/api/auth/login') {
+          return http.Response(jsonEncode(session(accessOne, refreshOne)), 200);
+        }
+        return http.Response('unexpected route', 404);
+      }),
+    );
+
+    await client.signUp(
+      email: ' Member@Example.Test ',
+      username: '@member_one',
+      displayName: 'Member One',
+      password: 'a-long-secure-password-123',
+      termsAccepted: true,
+      privacyAccepted: true,
+      ageConfirmed: true,
+    );
+    await client.verifyEmail('single-use-email-token');
+    await client.resendVerification('member@example.test');
+    await client.requestPasswordReset('member@example.test');
+    await client.resetPassword(token: 'single-use-password-reset-token-123456', password: 'a-new-secure-password-456');
+    await client.signIn(email: 'member@example.test', password: 'a-long-secure-password-123');
+
+    expect(requests.map((request) => request.url.path).toList(), [
+      '/api/auth/signup',
+      '/api/auth/verify-email',
+      '/api/auth/resend-verification',
+      '/api/auth/forgot-password',
+      '/api/auth/reset-password',
+      '/api/auth/login',
+    ]);
+    for (final request in requests) {
+      expect(request.headers['X-Testagram-Client'], 'mobile');
+    }
+    expect(jsonDecode(requests.first.body), {
+      'email': 'member@example.test',
+      'username': 'member_one',
+      'display_name': 'Member One',
+      'terms_version': '2026-11-28',
+      'privacy_version': '2026-11-28',
+      'password': 'a-long-secure-password-123',
+      'terms_accepted': true,
+      'privacy_accepted': true,
+      'age_confirmed': true,
+    });
+    expect(storage.values, {'testagram.main.mobile.refresh.v1': refreshOne});
+    expect(await client.accessToken(), accessOne);
+    client.close();
+  });
+
 }
