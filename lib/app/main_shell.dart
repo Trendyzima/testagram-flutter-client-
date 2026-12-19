@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../core/backend_api.dart';
-import '../core/app_config.dart';
 import '../core/testagram_deep_link.dart';
 import '../core/testagram_background.dart';
 import '../core/testagram_theme.dart';
