@@ -361,6 +361,20 @@ class MainBloggerApi implements BloggerVideoSocialApi {
   }
 
   @override
+  Future<Map<String, dynamic>> getPublicVideos({
+    int maxResults = 30,
+    int startIndex = 1,
+  }) =>
+      _typedSocialRequest(() => _api.getPublicVideos(
+        maxResults: maxResults,
+        startIndex: startIndex,
+      ));
+
+  @override
+  Future<Map<String, dynamic>> resolvePublicBloggerVideo(String postKey) =>
+      _typedSocialRequest(() => _api.resolvePublicBloggerVideo(postKey));
+
+  @override
   Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) {
     final keys = postKeys.map((key) => key.trim())
         .where((key) => key.isNotEmpty && key.length <= 2048)
