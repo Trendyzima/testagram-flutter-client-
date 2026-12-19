@@ -1700,13 +1700,22 @@ void main() {
     await api.acceptFollowRequest('follower-uuid');
     await api.rejectFollowRequest('follower-uuid');
 
-    final payloads = requests.map((request) => jsonDecode(request.body) as Map<String, dynamic>).toList();
+    final payloads = requests
+        .where((request) => request.body.isNotEmpty)
+        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
+        .toList();
     expect(requests, hasLength(15));
-    expect(requests.every((request) => request.url.path == '/api/capability'), isTrue);
-    expect(requests.every((request) => request.method == 'POST'), isTrue);
+    expect(requests.take(12).every((request) =>
+        request.url.path == '/api/capability' && request.method == 'POST'), isTrue);
+    expect(requests[12].url.path, '/api/follow-requests');
+    expect(requests[12].method, 'GET');
+    expect(requests[13].url.path, '/api/follow-requests');
+    expect(requests[14].url.path, '/api/follow-requests');
+    expect(requests[13].method, 'POST');
+    expect(requests[14].method, 'POST');
     expect(requests.every((request) =>
         request.headers['authorization'] == 'Bearer native-route-contract-token'), isTrue);
-    expect(payloads.map((item) => item['capability']).toList(), [
+    expect(payloads.take(12).map((item) => item['capability']).toList(), [
       'testagram.audio_spaces.list_live',
       'testagram.audio_spaces.get',
       'testagram.audio_spaces.my_status',
@@ -1719,9 +1728,6 @@ void main() {
       'testagram.audio_spaces.update',
       'testagram.audio_spaces.superchat',
       'testagram.audio_spaces.end',
-      'testagram.follow_requests.list',
-      'testagram.follow_requests.accept',
-      'testagram.follow_requests.reject',
     ]);
     expect(payloads[3]['input'], {
       'title': 'Kenya builders',
@@ -1744,8 +1750,8 @@ void main() {
       'amount': '100',
       'idempotency_key': 'stable-superchat-key',
     });
-    expect(payloads[13]['input'], {'target_user_id': 'follower-uuid'});
-    expect(payloads[14]['input'], {'target_user_id': 'follower-uuid'});
+    expect(payloads[12], {'requesterId': 'follower-uuid', 'action': 'accept'});
+    expect(payloads[13], {'requesterId': 'follower-uuid', 'action': 'reject'});
     api.close();
   });
 
