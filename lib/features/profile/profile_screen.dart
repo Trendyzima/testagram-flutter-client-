@@ -125,22 +125,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     });
     try {
-      final response = await widget.api.getProfilePosts(
-        _targetUserId,
-        cursor: _postsCursor,
-        mediaOnly: _profileTabIndex == 1,
-      );
-      final data = response['data'];
-      if (data is! Map || data['posts'] is! List) {
-        throw const BackendApiException('The server returned an invalid profile posts page.');
-      }
-      final page = (data['posts'] as List)
-          .whereType<Map>()
-          .map((post) => Map<String, dynamic>.from(post))
-          .toList();
-      if (mounted) {
+      // Avoid an apparently empty Media tab when recent posts are text-only.
+      // Scan a bounded number of Main-owned pages until media appears or the
+      // timeline is exhausted; pagination and visibility remain server-owned.
+      final mediaCountBefore = _mediaPosts.length;
+      final pageBudget = _profileTabIndex == 1 ? 4 : 1;
+      var pagesLoaded = 0;
+      do {
+        final response = await widget.api.getProfilePosts(
+          _targetUserId,
+          cursor: _postsCursor,
+          mediaOnly: _profileTabIndex == 1,
+        );
+        final data = response['data'];
+        if (data is! Map || data['posts'] is! List) {
+          throw const BackendApiException('The server returned an invalid profile posts page.');
+        }
+        final page = (data['posts'] as List)
+            .whereType<Map>()
+            .map((post) => Map<String, dynamic>.from(post))
+            .toList();
+        if (!mounted) return;
         setState(() {
-          // Cursor pages can repeat their boundary item; retain the first copy.
           final knownIds = _posts
               .map((post) => (post['id'] ?? '').toString())
               .where((id) => id.isNotEmpty)
@@ -155,7 +161,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _postsCursor = nextCursor.isEmpty ? null : nextCursor;
           _postsHasMore = data['has_more'] == true && cursorAdvanced;
         });
-      }
+        pagesLoaded++;
+      } while (_profileTabIndex == 1 &&
+          _mediaPosts.length == mediaCountBefore &&
+          _postsHasMore &&
+          pagesLoaded < pageBudget);
     } catch (error) {
       if (mounted) setState(() => _postsError = error.toString());
     } finally {
