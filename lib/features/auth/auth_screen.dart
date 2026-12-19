@@ -112,8 +112,20 @@ class _AuthScreenState extends State<AuthScreen> {
       _page = _Page.signUp;
     }
     if (widget.authClient is MainMobileAuthClient) {
+      // Main mobile authentication is Google OIDC only. Do not silently turn
+      // email/password deep links into an unexplained generic sign-in screen:
+      // explain which identity provider owns the requested recovery/action.
       _page = _Page.signIn;
-      _notice = 'Sign in with the Google account that owns your Blogger blog. Testagram uses that verified identity for publishing.';
+      _notice = switch (entry.mode) {
+        AuthEntryMode.resetPassword || AuthEntryMode.forgotPassword =>
+          'Testagram mobile sign-in uses Google, not an app password. Recover your Google account through Google Account Recovery, then return here to continue.',
+        AuthEntryMode.verifyEmail =>
+          'Google verifies your email during Testagram sign-in. This email/password verification link is not used by Google sign-in; continue with the Google account you use for Testagram.',
+        AuthEntryMode.signUp =>
+          'New members can create a Testagram profile securely by continuing with Google. Existing members can use the same sign-in.',
+        AuthEntryMode.signIn =>
+          'Sign in with the Google account you use for Testagram. Blogger access is connected separately after sign-in.',
+      };
     }
   }
 
