@@ -6,6 +6,8 @@ These workflows exercise the real Flutter AuthScreen and Backend APIs on an Andr
 
 Create or configure the protected GitHub Actions environment named `staging`.
 
+**Backend provisioning prerequisite:** the authoritative Main repository currently defines the production Worker `flixnet-api` at `https://api.blueski.top` and its production D1 database `flixnet-social`. Its committed `wrangler.toml` does not define an isolated staging Worker or staging database. Therefore, do not populate `TESTAGRAM_STAGING_API_URL` with the production API, a retired hostname, or a placeholder. The internal-QA build must remain blocked until a separately deployed and verified staging Backend with isolated data and credentials exists. Do not point QA at production to make the build green.
+
 Set the environment variable:
 
 - `TESTAGRAM_STAGING_API_URL`: the HTTPS origin of the isolated staging Backend. Do not use `https://api.testagram.site`, `https://api.flixnet.testagram.site`, `https://api.blueski.top`, `https://blueski.top`, or any production hostname.
