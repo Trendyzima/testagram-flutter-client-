@@ -482,6 +482,8 @@ void main() {
     expect(find.textContaining('mobile sign-in uses Google, not an app password'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
     expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('One secure sign-in'), findsOneWidget);
+    expect(find.textContaining('Blogger is connected separately'), findsOneWidget);
   });
 
   testWidgets('Google mobile signup deep link explains automatic Google-based registration', (tester) async {
