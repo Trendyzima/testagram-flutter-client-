@@ -1074,14 +1074,70 @@ class BackendApi implements BloggerVideoSocialApi {
   }
 
   Future<Map<String, dynamic>> markNotificationRead(String notificationId) =>
-      _request('POST', baseUri.resolve('/api/social/notifications/$notificationId/read'));
+      _request('POST', baseUri.resolve('/api/notifications/read'),
+          body: {'notificationId': notificationId});
 
-  /// Reads an active profile through the authenticated Backend boundary.
-  Future<Map<String, dynamic>> getProfile(String userId) =>
-      _request('GET', baseUri.resolve('/api/social/profiles/$userId'));
+  /// Reads a member-owned Testagram profile from Main's canonical member API.
+  /// Main applies block, privacy and connected-Blogger ownership rules.
+  Future<Map<String, dynamic>> getProfile(String userId) async {
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/members').replace(queryParameters: {'userId': userId}),
+    );
+    final raw = response['member'];
+    if (raw is! Map) {
+      throw const BackendApiException('The server returned an invalid member profile.');
+    }
+    final profile = Map<String, dynamic>.from(raw);
+    final privateAccount = profile['is_private'] == true || profile['is_private'] == 1;
+    final following = profile['is_following'] == true || profile['is_following'] == 1;
+    final pending = profile['request_pending'] == true || profile['request_pending'] == 1;
+    profile
+      ..['protected_account'] = privateAccount
+      ..['can_view_posts'] = !privateAccount || following
+      ..['is_self'] = false
+      ..['followers_count'] = profile['followers'] ?? 0
+      ..['following_count'] = profile['following'] ?? 0
+      ..['follow_status'] = pending ? 'pending' : (following ? 'following' : 'none')
+      ..['is_verified'] = (profile['verified_at'] ?? '').toString().isNotEmpty;
 
-  /// Resolves the caller's canonical Testagram profile from the verified session.
-  /// External identity-provider IDs are not canonical Testagram account UUIDs.
+    final linksResponse = await _request(
+      'GET',
+      baseUri.resolve('/api/profile/links').replace(queryParameters: {'userId': userId}),
+    );
+    final rawLinks = linksResponse['links'];
+    final links = rawLinks is List
+        ? rawLinks.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+        : <Map<String, dynamic>>[];
+    profile['profile_links'] = links;
+    profile['social_links'] = {
+      for (final link in links)
+        (link['label'] ?? '').toString(): (link['url'] ?? '').toString(),
+    };
+    return {'data': profile};
+  }
+
+  /// Resolves the signed-in member through Main's session endpoint, then loads
+  /// the same canonical profile DTO used for every other member.
+  Future<Map<String, dynamic>> getMyProfile() async {
+    final session = await _request('GET', baseUri.resolve('/api/me'));
+    final user = session['user'];
+    if (user is! Map || (user['id'] ?? '').toString().isEmpty) {
+      throw const BackendApiException('Sign in to load your Testagram profile.');
+    }
+    final response = await getProfile(user['id'].toString());
+    final profile = Map<String, dynamic>.from(response['data'] as Map)
+      ..['is_self'] = true
+      ..['can_view_posts'] = true
+      ..['protected_account'] = false
+      ..['display_name'] = user['displayName'] ?? profileNameFallback(response['data'])
+      ..['avatar_url'] = user['avatarUrl'] ?? response['data']['avatar_url'];
+    return {'data': profile};
+  }
+
+  String profileNameFallback(dynamic profile) =>
+      profile is Map ? (profile['display_name'] ?? '').toString() : '';
+
   /// Resolves a public Testagram handle through the authenticated Backend.
   /// The Backend applies discoverability, protected-account and block rules.
   Future<Map<String, dynamic>> resolveProfileUsername(String username) {
@@ -1127,63 +1183,155 @@ class BackendApi implements BloggerVideoSocialApi {
         },
       );
 
-  /// Loads a profile's privacy-filtered posts using chronological pagination.
+  /// Loads the privacy-filtered Blogger/native/public-video timeline from Main.
+  /// Main currently uses bounded offset pagination; this adapter exposes the
+  /// cursor shape expected by the Flutter profile UI without inventing a second API.
   Future<Map<String, dynamic>> getProfilePosts(
     String userId, {
     int limit = 20,
     String? cursor,
     bool mediaOnly = false,
-  }) {
+  }) async {
     if (limit < 1 || limit > 50) {
       throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 50');
     }
-    return _request(
+    final offset = int.tryParse(cursor ?? '') ?? 0;
+    final response = await _request(
       'GET',
-      baseUri.resolve('/api/social/profiles/$userId/posts').replace(
-        queryParameters: {
-          'limit': '$limit',
-          'media_only': '$mediaOnly',
-          if (cursor != null && cursor.isNotEmpty) 'before': cursor,
-        },
-      ),
+      baseUri.resolve('/api/members/posts').replace(queryParameters: {
+        'userId': userId,
+        'limit': '$limit',
+        'offset': '$offset',
+      }),
     );
+    final rawPosts = response['posts'];
+    final rows = rawPosts is List
+        ? rawPosts.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+        : <Map<String, dynamic>>[];
+    final mapped = rows.map((post) {
+      final html = (post['html'] ?? '').toString();
+      final content = html
+          .replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\\1>', caseSensitive: false), ' ')
+          .replaceAll(RegExp(r'<[^>]+>'), ' ')
+          .replaceAll(RegExp(r'\\s+'), ' ')
+          .trim();
+      final image = (post['image'] ?? '').toString();
+      final video = (post['video'] ?? '').toString();
+      return <String, dynamic>{
+        ...post,
+        'content': content.isNotEmpty ? content : (post['title'] ?? '').toString(),
+        'image_url': image,
+        'is_video': video.isNotEmpty,
+        'media_urls': [
+          if (image.isNotEmpty) {'url': image},
+          if (video.isNotEmpty) {'url': video},
+        ],
+        'likes_count': post['likes_count'] ?? 0,
+        'replies_count': post['replies_count'] ?? 0,
+      };
+    }).toList();
+    final visible = mediaOnly
+        ? mapped.where((post) =>
+            (post['image_url'] ?? '').toString().isNotEmpty ||
+            post['is_video'] == true).toList()
+        : mapped;
+    final hasMore = response['hasMore'] == true;
+    final nextOffset = offset + rows.length;
+    return {
+      'data': {
+        'posts': visible,
+        'has_more': hasMore,
+        'next_cursor': hasMore ? '$nextOffset' : '',
+      },
+    };
   }
 
-  /// Lists a profile's privacy-filtered followers or following accounts.
+  /// Loads replies or reposts authored by a member from Main's unified activity API.
+  Future<Map<String, dynamic>> getProfileActivity(
+    String userId, {
+    required String kind,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    if (!const {'replies', 'reposts'}.contains(kind)) {
+      throw ArgumentError.value(kind, 'kind', 'Expected replies or reposts');
+    }
+    if (limit < 1 || limit > 40 || offset < 0 || offset > 10000) {
+      throw ArgumentError('Profile activity pagination is invalid');
+    }
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/members/activity').replace(queryParameters: {
+        'userId': userId,
+        'kind': kind,
+        'limit': '$limit',
+        'offset': '$offset',
+      }),
+    );
+    final rows = response['activity'] is List
+        ? (response['activity'] as List)
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList()
+        : <Map<String, dynamic>>[];
+    return {
+      'data': {
+        'activity': rows,
+        'has_more': response['hasMore'] == true,
+        'next_offset': offset + rows.length,
+      },
+    };
+  }
+
+  /// Main returns up to 100 privacy-filtered connections per request.
   Future<Map<String, dynamic>> listProfileConnections(
     String userId, {
     required String kind,
     int limit = 30,
     String? cursor,
-  }) {
-    const supported = {'followers', 'following'};
-    if (!supported.contains(kind)) {
+  }) async {
+    if (!const {'followers', 'following'}.contains(kind)) {
       throw ArgumentError.value(kind, 'kind', 'Expected followers or following');
     }
     if (limit < 1 || limit > 100) {
       throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 100');
     }
-    return _request(
+    final response = await _request(
       'GET',
-      baseUri.resolve('/api/social/profiles/$userId/connections').replace(
-        queryParameters: {
-          'kind': kind,
-          'limit': '$limit',
-          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
-        },
-      ),
+      baseUri.resolve('/api/$kind').replace(queryParameters: {'userId': userId}),
     );
+    final rows = response['members'] is List
+        ? (response['members'] as List)
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList()
+        : <Map<String, dynamic>>[];
+    final offset = int.tryParse(cursor ?? '') ?? 0;
+    final page = rows.skip(offset).take(limit).toList();
+    final next = offset + page.length;
+    return {
+      'data': {
+        'items': page,
+        'next_cursor': next < rows.length ? '$next' : '',
+        'has_more': next < rows.length,
+      },
+    };
   }
 
-  Future<Map<String, dynamic>> getFollowState(String targetUserId) =>
-      _request('GET', baseUri.resolve('/api/social/follows/$targetUserId'));
+  Future<Map<String, dynamic>> getFollowState(String targetUserId) async {
+    final response = await getProfile(targetUserId);
+    final profile = response['data'] as Map;
+    return {
+      'following': profile['is_following'] == true || profile['is_following'] == 1,
+      'pending': profile['follow_status'] == 'pending',
+    };
+  }
 
   Future<Map<String, dynamic>> followUser(String targetUserId) =>
-      _request('POST', baseUri.resolve('/api/social/follows'),
-          body: {'target_user_id': targetUserId});
+      _request('POST', baseUri.resolve('/api/follows'), body: {'userId': targetUserId});
 
   Future<Map<String, dynamic>> unfollowUser(String targetUserId) =>
-      _request('DELETE', baseUri.resolve('/api/social/follows/$targetUserId'));
+      _request('DELETE', baseUri.resolve('/api/follows'), body: {'userId': targetUserId});
   // Keep the client-side UUID rules identical to Backend socialUUIDPattern.
   // The Backend accepts RFC UUID versions 1-8 and the RFC variant bits only.
   bool _isCanonicalAccountId(String id) {
@@ -1212,8 +1360,8 @@ class BackendApi implements BloggerVideoSocialApi {
     if (!_isCanonicalAccountId(id)) {
       throw ArgumentError.value(targetUserId, 'targetUserId', 'Invalid Testagram account UUID');
     }
-    return _request('POST', baseUri.resolve('/api/social/blocks'),
-        body: {'target_user_id': id});
+    return _request('POST', baseUri.resolve('/api/blocks'),
+        body: {'userId': id});
   }
 
   /// Removes only the caller's block; previous follows are not restored.
@@ -1222,7 +1370,8 @@ class BackendApi implements BloggerVideoSocialApi {
     if (!_isCanonicalAccountId(id)) {
       throw ArgumentError.value(targetUserId, 'targetUserId', 'Invalid Testagram account UUID');
     }
-    return _request('DELETE', baseUri.resolve('/api/social/blocks/$id'));
+    return _request('DELETE', baseUri.resolve('/api/blocks'),
+        body: {'userId': id});
   }
 
   /// Reads the canonical federation preference through the public Backend API.
@@ -1641,24 +1790,32 @@ class BackendApi implements BloggerVideoSocialApi {
     return id;
   }
 
-  /// Follow-request moderation uses the same Backend handlers as native social routes.
-  Future<Map<String, dynamic>> listFollowRequests() =>
-      callCapability('testagram.follow_requests.list');
+  /// Follow-request moderation uses Main's canonical follow-request handlers.
+  Future<Map<String, dynamic>> listFollowRequests() async {
+    final response = await _request('GET', baseUri.resolve('/api/follow-requests'));
+    final rows = response['requests'] is List
+        ? (response['requests'] as List).whereType<Map>().map((item) {
+            final row = Map<String, dynamic>.from(item);
+            return {...row, 'user_id': row['requester_id'] ?? row['user_id']};
+          }).toList()
+        : <Map<String, dynamic>>[];
+    return {'data': {'items': rows}};
+  }
 
   Future<Map<String, dynamic>> acceptFollowRequest(String followerId) {
     if (followerId.trim().isEmpty || followerId.length > 64) {
       throw ArgumentError.value(followerId, 'followerId');
     }
-    return callCapability('testagram.follow_requests.accept',
-        input: {'target_user_id': followerId.trim()});
+    return _request('POST', baseUri.resolve('/api/follow-requests'),
+        body: {'requesterId': followerId.trim(), 'action': 'accept'});
   }
 
   Future<Map<String, dynamic>> rejectFollowRequest(String followerId) {
     if (followerId.trim().isEmpty || followerId.length > 64) {
       throw ArgumentError.value(followerId, 'followerId');
     }
-    return callCapability('testagram.follow_requests.reject',
-        input: {'target_user_id': followerId.trim()});
+    return _request('POST', baseUri.resolve('/api/follow-requests'),
+        body: {'requesterId': followerId.trim(), 'action': 'reject'});
   }
 
   Future<Map<String, dynamic>> getPostPoll(String postId) {
