@@ -7,6 +7,95 @@ import 'package:testagram/core/backend_api.dart';
 import 'package:testagram/features/profile/profile_edit_screen.dart';
 
 void main() {
+  testWidgets('profile editor saves through Main and selects only owned Blogger images',
+      (tester) async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'test-jwt',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.method == 'GET' && request.url.path == '/api/media') {
+          return http.Response(jsonEncode({
+            'media': [
+              {
+                'id': 'med_profile_image_123',
+                'blog_id': 'owned-blog-1',
+                'filename': 'member-photo.jpg',
+                'mime_type': 'image/jpeg',
+                'media_url': 'https://blogger.googleusercontent.com/member-photo.jpg',
+              },
+            ],
+          }), 200);
+        }
+        if (request.method == 'POST' && request.url.path == '/api/profiles/link') {
+          return http.Response(jsonEncode({
+            'linked': true,
+            'username': 'testmember',
+            'handle': 'testmember',
+            'displayName': 'Test Member',
+            'bio': 'Building with Testagram',
+            'website': 'https://testagram.site',
+            'location': 'Nairobi, Kenya',
+            'headline': 'Builder',
+            'pronouns': '',
+            'profileCategory': 'Creator',
+            'profileFields': {},
+            'socialLinks': {'instagram': 'https://instagram.com/testmember'},
+            'coverUrl': '',
+            'customAvatarUrl': 'https://blogger.googleusercontent.com/member-photo.jpg',
+            'avatarUrl': 'https://blogger.googleusercontent.com/member-photo.jpg',
+            'federationActorUpdateQueued': 0,
+          }), 201);
+        }
+        return http.Response('{}', 404);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: ProfileEditScreen(
+        api: api,
+        profile: const {
+          'display_name': 'Test Member',
+          'username': 'testmember',
+          'bio': 'Building with Testagram',
+          'website': 'https://testagram.site',
+          'location': 'Nairobi, Kenya',
+          'avatar_url': '',
+          'cover_url': '',
+          'profile_url': '',
+          'social_links': {'instagram': '@testmember'},
+          'profile_fields': {},
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Change photo'));
+    await tester.pumpAndSettle();
+    expect(requests.any((request) => request.url.path == '/api/media'), isTrue);
+    await tester.tap(find.text('member-photo.jpg'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Save profile'),
+      350,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+
+    final save = requests.singleWhere((request) => request.url.path == '/api/profiles/link');
+    final payload = jsonDecode(save.body) as Map<String, dynamic>;
+    expect(save.method, 'POST');
+    expect(payload['username'], 'testmember');
+    expect(payload['displayName'], 'Test Member');
+    expect(payload['avatarMediaAssetId'], 'med_profile_image_123');
+    expect(payload['socialLinks'], {'instagram': 'https://instagram.com/testmember'});
+    expect(requests.any((request) => request.url.path == '/api/media/upload-intent'), isFalse);
+    api.close();
+  });
+
   testWidgets('profile editor presents Testagram cover, avatar and profile fields', (tester) async {
     final api = BackendApi(
       baseUri: Uri.parse('https://api.testagram.site'),
