@@ -481,6 +481,7 @@ void main() {
             'data': {
               'posts': [{
                 'id': 'quote-source-1',
+                'canonical_url': 'https://alice.example.com/original-post.html',
                 'origin': 'local',
                 'content': 'Original post to quote',
                 'created_at': '2026-11-14T09:00:00Z',
@@ -547,7 +548,7 @@ void main() {
     final quotePayload = jsonDecode(quoteRequest.body) as Map<String, dynamic>;
     expect(quotePayload['blogId'], 'member-owned-blog-1');
     expect(quotePayload['content'], 'Adding my perspective');
-    expect(quotePayload['quoteOf'], 'quote-source-1');
+    expect(quotePayload['quoteOf'], 'https://alice.example.com/original-post.html');
     expect(quotePayload['quoteOfTitle'], 'Original post to quote');
     expect(quotePayload['quoteOfAuthor'], 'Alice');
     expect(quotePayload['draft'], isFalse);
