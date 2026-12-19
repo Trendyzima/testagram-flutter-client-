@@ -43,6 +43,8 @@ String bloggerAuthorizationDiagnosticCopy(String code) => switch (code) {
     'Testagram could not reach Google or Blogger in time. Retry when the connection is stable.',
   'persistence_error' =>
     'Testagram could not safely save the Blogger connection state. Existing blog records and posts were preserved.',
+  'crypto_configuration_error' =>
+    'Testagram secure session configuration is unavailable. Contact support; do not reconnect or recreate your blog.',
   _ => 'Blogger authorization needs attention. Reconnect Blogger on the Testagram website.',
 };
 
@@ -111,6 +113,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       final callback = await callbackFuture;
       if (callback.queryParameters['state'] != state) throw const MainBloggerApiException('Blogger authorization could not be verified. Start again.');
       final status = callback.queryParameters['status'] ?? 'authorization_failed';
+      final diagnosticCode = callback.queryParameters['diagnostic'] ?? '';
       if (status == 'connected' || status == 'blogger_setup_required') {
         await _load();
         if (mounted && status == 'blogger_setup_required') {
@@ -119,7 +122,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       } else if (!automatic) {
         throw MainBloggerApiException(status == 'authorization_cancelled'
             ? 'Blogger authorization was cancelled. You can continue using Testagram.'
-            : 'Blogger authorization could not be completed. Please try again.');
+            : bloggerAuthorizationDiagnosticCopy(diagnosticCode));
       }
     } on TimeoutException {
       if (!automatic && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Blogger authorization was not completed. You can retry from your account.')));
