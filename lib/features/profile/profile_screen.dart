@@ -36,13 +36,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _postsError;
   String? _resolvedUserId;
   int _profileTabIndex = 0;
+  final List<Map<String, dynamic>> _activity = [];
+  int _activityOffset = 0;
+  bool _activityHasMore = false;
+  bool _loadingActivity = false;
+  String? _activityError;
 
   String get _targetUserId => widget.userId ?? _resolvedUserId ?? '';
 
   @override
   void initState() {
     super.initState();
-    _profileTabIndex = widget.initialTab.clamp(0, 1).toInt();
+    _profileTabIndex = widget.initialTab.clamp(0, 3).toInt();
     _load();
   }
 
@@ -68,7 +73,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         // Public profiles remain viewable when older API payloads omit this flag.
         // Protected profiles require the server's explicit permission grant.
         if (_canViewPosts(raw)) {
-          await _loadPosts(reset: true);
+          if (_profileTabIndex < 2) {
+            await _loadPosts(reset: true);
+          } else {
+            await _loadActivity(reset: true);
+          }
         }
       }
     } catch (error) {
@@ -150,6 +159,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) setState(() => _postsError = error.toString());
     } finally {
       if (mounted) setState(() => _loadingPosts = false);
+    }
+  }
+
+  Future<void> _loadActivity({bool reset = false}) async {
+    if (_loadingActivity || (!reset && !_activityHasMore)) return;
+    final kind = _profileTabIndex == 2 ? 'replies' : 'reposts';
+    final offset = reset ? 0 : _activityOffset;
+    setState(() {
+      _loadingActivity = true;
+      _activityError = null;
+      if (reset) {
+        _activity.clear();
+        _activityOffset = 0;
+        _activityHasMore = false;
+      }
+    });
+    try {
+      final response = await widget.api.getProfileActivity(
+        _targetUserId,
+        kind: kind,
+        offset: offset,
+      );
+      final data = response['data'];
+      if (data is! Map || data['activity'] is! List) {
+        throw const BackendApiException('The server returned an invalid profile activity page.');
+      }
+      final page = (data['activity'] as List)
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      if (mounted) {
+        setState(() {
+          final known = _activity.map((item) =>
+            '${item['id'] ?? item['post_key'] ?? ''}:${item['created_at'] ?? ''}').toSet();
+          for (final item in page) {
+            final key = '${item['id'] ?? item['post_key'] ?? ''}:${item['created_at'] ?? ''}';
+            if (known.add(key)) _activity.add(item);
+          }
+          _activityOffset = (data['next_offset'] as num?)?.toInt() ?? offset + page.length;
+          _activityHasMore = data['has_more'] == true && _activityOffset > offset;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _activityError = error.toString());
+    } finally {
+      if (mounted) setState(() => _loadingActivity = false);
     }
   }
 
@@ -598,23 +653,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ],
                           const SizedBox(height: 20),
                           if (_canViewPosts(profile)) ...[
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
                               children: [
                                 ChoiceChip(
                                   label: const Text('Posts'),
                                   selected: _profileTabIndex == 0,
-                                  onSelected: _loadingPosts ? null : (_) {
+                                  onSelected: _loadingPosts || _loadingActivity ? null : (_) {
                                     setState(() => _profileTabIndex = 0);
                                     _loadPosts(reset: true);
                                   },
                                 ),
-                                const SizedBox(width: 8),
                                 ChoiceChip(
                                   label: const Text('Media'),
                                   selected: _profileTabIndex == 1,
-                                  onSelected: _loadingPosts ? null : (_) {
+                                  onSelected: _loadingPosts || _loadingActivity ? null : (_) {
                                     setState(() => _profileTabIndex = 1);
                                     _loadPosts(reset: true);
+                                  },
+                                ),
+                                ChoiceChip(
+                                  label: const Text('Replies'),
+                                  selected: _profileTabIndex == 2,
+                                  onSelected: _loadingPosts || _loadingActivity ? null : (_) {
+                                    setState(() => _profileTabIndex = 2);
+                                    _loadActivity(reset: true);
+                                  },
+                                ),
+                                ChoiceChip(
+                                  label: const Text('Reposts'),
+                                  selected: _profileTabIndex == 3,
+                                  onSelected: _loadingPosts || _loadingActivity ? null : (_) {
+                                    setState(() => _profileTabIndex = 3);
+                                    _loadActivity(reset: true);
                                   },
                                 ),
                               ],
@@ -625,39 +697,90 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const Center(child: Text('This account is private. Follow to see their posts.'))
                           else ...[
                             const SizedBox(height: 12),
-                            Text(_profileTabIndex == 0 ? 'Posts' : 'Media', style: Theme.of(context).textTheme.titleLarge),
-                            if (_postsError != null)
-                              TextButton(
-                                onPressed: () => _loadPosts(reset: _posts.isEmpty),
-                                child: const Text('Could not load posts. Retry'),
-                              ),
-                            for (final post in (_profileTabIndex == 0 ? _posts : _mediaPosts))
-                              Card(
-                                child: ListTile(
-                                  leading: _profileTabIndex == 1
-                                      ? _buildMediaPreview(post)
-                                      : null,
-                                  title: Text((post['content'] ?? '').toString(), maxLines: 5, overflow: TextOverflow.ellipsis),
-                                  subtitle: Text('${post['likes_count'] ?? 0} likes · ${post['replies_count'] ?? 0} replies'),
-                                  onTap: (post['id'] ?? '').toString().isEmpty ? null : () {
-                                    Navigator.of(context).push(MaterialPageRoute<void>(
-                                      builder: (_) => PostDetailScreen(
-                                        api: widget.api,
-                                        postId: post['id'].toString(),
-                                      ),
-                                    ));
-                                  },
+                            if (_profileTabIndex < 2) ...[
+                              Text(_profileTabIndex == 0 ? 'Posts' : 'Media',
+                                  style: Theme.of(context).textTheme.titleLarge),
+                              if (_postsError != null)
+                                TextButton(
+                                  onPressed: () => _loadPosts(reset: _posts.isEmpty),
+                                  child: const Text('Could not load posts. Retry'),
                                 ),
-                              ),
-                            if (_loadingPosts)
-                              const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
-                            if (_postsHasMore && !_loadingPosts)
-                              Center(child: TextButton(
-                                onPressed: _loadPosts,
-                                child: Text(_profileTabIndex == 1 ? 'Load more media' : 'Load more posts'),
-                              )),
-                            if ((_profileTabIndex == 0 ? _posts.isEmpty : _mediaPosts.isEmpty) && !_loadingPosts && _postsError == null)
-                              Center(child: Text(_profileTabIndex == 0 ? 'No posts yet.' : 'No media posts yet.')),
+                              for (final post in (_profileTabIndex == 0 ? _posts : _mediaPosts))
+                                Card(
+                                  child: ListTile(
+                                    leading: _profileTabIndex == 1 ? _buildMediaPreview(post) : null,
+                                    title: Text((post['content'] ?? '').toString(),
+                                        maxLines: 5, overflow: TextOverflow.ellipsis),
+                                    subtitle: Text('${post['likes_count'] ?? 0} likes · ${post['replies_count'] ?? 0} replies'),
+                                    onTap: (post['id'] ?? '').toString().isEmpty ? null : () {
+                                      Navigator.of(context).push(MaterialPageRoute<void>(
+                                        builder: (_) => PostDetailScreen(
+                                          api: widget.api,
+                                          postId: post['id'].toString(),
+                                        ),
+                                      ));
+                                    },
+                                  ),
+                                ),
+                              if (_loadingPosts)
+                                const Padding(padding: EdgeInsets.all(16),
+                                    child: Center(child: CircularProgressIndicator())),
+                              if (_postsHasMore && !_loadingPosts)
+                                Center(child: TextButton(
+                                  onPressed: _loadPosts,
+                                  child: Text(_profileTabIndex == 1 ? 'Load more media' : 'Load more posts'),
+                                )),
+                              if ((_profileTabIndex == 0 ? _posts.isEmpty : _mediaPosts.isEmpty) &&
+                                  !_loadingPosts && _postsError == null)
+                                Center(child: Text(_profileTabIndex == 0 ? 'No posts yet.' : 'No media posts yet.')),
+                            ] else ...[
+                              Text(_profileTabIndex == 2 ? 'Replies' : 'Reposts',
+                                  style: Theme.of(context).textTheme.titleLarge),
+                              if (_activityError != null)
+                                TextButton(
+                                  onPressed: () => _loadActivity(reset: _activity.isEmpty),
+                                  child: const Text('Could not load activity. Retry'),
+                                ),
+                              for (final item in _activity)
+                                Card(
+                                  child: ListTile(
+                                    leading: Icon(_profileTabIndex == 2
+                                        ? Icons.mode_comment_outlined
+                                        : Icons.repeat_rounded),
+                                    title: Text(
+                                      _profileTabIndex == 2
+                                          ? (item['body'] ?? '').toString()
+                                          : 'Reposted: ${item['title'] ?? 'Post'}',
+                                      maxLines: 4,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      '${item['author_name'] ?? 'Testagram member'} · ${item['created_at'] ?? ''}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onTap: (item['post_key'] ?? '').toString().isEmpty ? null : () {
+                                      Navigator.of(context).push(MaterialPageRoute<void>(
+                                        builder: (_) => PostDetailScreen(
+                                          api: widget.api,
+                                          postId: item['post_key'].toString(),
+                                        ),
+                                      ));
+                                    },
+                                  ),
+                                ),
+                              if (_loadingActivity)
+                                const Padding(padding: EdgeInsets.all(16),
+                                    child: Center(child: CircularProgressIndicator())),
+                              if (_activityHasMore && !_loadingActivity)
+                                Center(child: TextButton(
+                                  onPressed: _loadActivity,
+                                  child: const Text('Load more activity'),
+                                )),
+                              if (_activity.isEmpty && !_loadingActivity && _activityError == null)
+                                Center(child: Text(_profileTabIndex == 2
+                                    ? 'No replies yet.' : 'No reposts yet.')),
+                            ],
                           ],
                         ],
                       ),
