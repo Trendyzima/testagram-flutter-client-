@@ -107,12 +107,13 @@ void main() {
       }),
     );
 
-    expect(() => api.setPostLiked('', liked: true), throwsArgumentError);
-    expect(() => api.setPostReposted('x' * 2049, reposted: true),
-        throwsArgumentError);
-    expect(() => api.listPostComments(''), throwsArgumentError);
-    expect(() => api.createPostComment('', 'reply'),
-        throwsArgumentError);
+    await expectLater(api.setPostLiked('', liked: true), throwsArgumentError);
+    await expectLater(
+      api.setPostReposted('x' * 2049, reposted: true),
+      throwsArgumentError,
+    );
+    await expectLater(api.listPostComments(''), throwsArgumentError);
+    await expectLater(api.createPostComment('', 'reply'), throwsArgumentError);
     expect(requestCount, 0);
     api.close();
   });
