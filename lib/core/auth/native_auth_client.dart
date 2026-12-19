@@ -84,7 +84,11 @@ class NativeAuthClient implements NativeAuthSession {
   Future<String?>? _refreshInFlight;
   bool _closed = false;
 
-  Uri _endpoint(String action) => baseUri.resolve('/api/auth/$action');
+  Uri _endpoint(String action) {
+    if (action == 'refresh') return baseUri.resolve('/api/mobile/auth/refresh');
+    if (action == 'logout') return baseUri.resolve('/api/mobile/auth/logout');
+    return baseUri.resolve('/api/auth/$action');
+  }
 
   Future<Map<String, dynamic>> _post(
     String action, {
