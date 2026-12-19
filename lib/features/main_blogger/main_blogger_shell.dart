@@ -320,7 +320,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       _feedPage(),
       _explorePage(),
       _searchPage(),
-      BloggerVideoFeedScreen(mainWorkerBaseUri: widget.api.baseUri, isActive: _tab == 3),
+      BloggerVideoFeedScreen(mainWorkerBaseUri: widget.api.baseUri, api: widget.api, isActive: _tab == 3),
       _notificationsPage(),
       _accountPage(),
       _composePage(),
