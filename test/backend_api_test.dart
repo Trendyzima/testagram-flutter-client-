@@ -695,7 +695,7 @@ void main() {
       );
       expect(captured.method, 'GET');
       expect(captured.url.path,
-          '/api/social/posts/00000000-0000-4000-8000-000000000001/interactions/likes');
+          '/api/post-interactions');
       expect(captured.url.queryParameters['limit'], '100');
       expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
       api.close();
@@ -878,10 +878,12 @@ void main() {
           captured = request;
           return http.Response(jsonEncode({
             'ok': true,
-            'data': {
+            'post': {
               'id': '00000000-0000-4000-8000-000000000001',
               'content': 'A privacy-filtered post',
               'likes_count': 3,
+              'image_url': '',
+              'profiles': {},
             },
           }), 200);
         }),
@@ -890,7 +892,7 @@ void main() {
       final response = await api.getPost('00000000-0000-4000-8000-000000000001');
       expect(captured.method, 'GET');
       expect(captured.url.path,
-          '/api/social/posts/00000000-0000-4000-8000-000000000001');
+          '/api/posts');
       expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
       expect((response['data'] as Map)['content'], 'A privacy-filtered post');
       api.close();
@@ -909,7 +911,7 @@ void main() {
 
       await api.reactToPost('00000000-0000-4000-8000-000000000001');
       expect(captured.method, 'POST');
-      expect(captured.url.path, '/api/social/posts/00000000-0000-4000-8000-000000000001/reaction');
+      expect(captured.url.path, '/api/reactions');
       expect(jsonDecode(captured.body), {'emoji': '❤️'});
       expect(captured.headers['authorization'], 'Bearer jwt');
       api.close();
@@ -927,7 +929,7 @@ void main() {
       );
 
       await api.createPostReply('post-id', 'A reply');
-      expect(captured.url.path, '/api/social/posts/post-id/replies');
+      expect(captured.url.path, '/api/comments');
       expect(jsonDecode(captured.body), {'content': 'A reply'});
       api.close();
     });
