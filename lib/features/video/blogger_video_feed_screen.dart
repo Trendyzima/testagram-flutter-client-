@@ -8,6 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../core/backend_api.dart';
+
 class BloggerVideoPost {
   const BloggerVideoPost({required this.postKey, required this.title,
     required this.author, this.description = '', this.thumbnailUrl});
@@ -133,8 +135,9 @@ class BloggerVideoFeedClient {
 
 class BloggerVideoFeedScreen extends StatefulWidget {
   const BloggerVideoFeedScreen({super.key, required this.mainWorkerBaseUri,
-    this.isActive = true});
+    required this.api, this.isActive = true});
   final Uri mainWorkerBaseUri;
+  final BackendApi api;
   final bool isActive;
 
   @override
@@ -210,6 +213,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
                     key: ValueKey(_posts[index].postKey),
                     post: _posts[index],
                     client: _client,
+                    api: widget.api,
                     active: widget.isActive && index == _active,
                   ),
                 ),
@@ -266,9 +270,10 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
 
 class _BloggerVideoCard extends StatefulWidget {
   const _BloggerVideoCard({super.key, required this.post,
-    required this.client, required this.active});
+    required this.client, required this.api, required this.active});
   final BloggerVideoPost post;
   final BloggerVideoFeedClient client;
+  final BackendApi api;
   final bool active;
 
   @override
@@ -285,11 +290,19 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   bool _muted = true;
   String? _error;
   bool _resolving = false;
+  bool _liked = false;
+  bool _reposted = false;
+  bool _busyLike = false;
+  bool _busyRepost = false;
+  int _likeCount = 0;
+  int _commentCount = 0;
+  int _repostCount = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _loadEngagement();
     if (widget.active) _start();
   }
 
@@ -337,6 +350,172 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   }
 
   void _refresh() { if (mounted) setState(() {}); }
+
+  Map<String, dynamic> _data(Map<String, dynamic> payload) {
+    final value = payload['data'];
+    return value is Map ? Map<String, dynamic>.from(value) : payload;
+  }
+
+  int _count(dynamic value) => value is num
+      ? value.toInt()
+      : int.tryParse(value?.toString() ?? '') ?? 0;
+
+  Future<void> _loadEngagement() async {
+    try {
+      final data = _data(await widget.api.getFeedEngagement([widget.post.postKey]));
+      final reactions = data['reactions'];
+      final comments = data['comments'];
+      final reposts = data['reposts'];
+      final reaction = reactions is Map ? reactions[widget.post.postKey] : null;
+      final commentCount = comments is Map ? comments[widget.post.postKey] : null;
+      final repost = reposts is Map ? reposts[widget.post.postKey] : null;
+      if (!mounted) return;
+      setState(() {
+        if (reaction is Map) {
+          _liked = reaction['liked'] == true;
+          _likeCount = _count(reaction['count']);
+        }
+        _commentCount = _count(commentCount);
+        if (repost is Map) {
+          _reposted = repost['reposted'] == true;
+          _repostCount = _count(repost['count']);
+        }
+      });
+    } catch (_) {
+      // Playback remains available if the optional engagement read is offline.
+    }
+  }
+
+  Future<void> _toggleLike() async {
+    if (_busyLike) return;
+    final next = !_liked;
+    setState(() { _busyLike = true; _liked = next; _likeCount += next ? 1 : -1; if (_likeCount < 0) _likeCount = 0; });
+    try {
+      final result = _data(await widget.api.setPostLiked(widget.post.postKey, liked: next));
+      if (!mounted) return;
+      setState(() => _likeCount = _count(result['count']));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _liked = !next; _likeCount += next ? -1 : 1; });
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Could not update like: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busyLike = false);
+    }
+  }
+
+  Future<void> _toggleRepost() async {
+    if (_busyRepost) return;
+    final next = !_reposted;
+    setState(() { _busyRepost = true; _reposted = next; _repostCount += next ? 1 : -1; if (_repostCount < 0) _repostCount = 0; });
+    try {
+      final result = _data(await widget.api.setPostReposted(widget.post.postKey, reposted: next));
+      if (!mounted) return;
+      setState(() => _repostCount = _count(result['count']));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _reposted = !next; _repostCount += next ? -1 : 1; });
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Could not update repost: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busyRepost = false);
+    }
+  }
+
+  Future<void> _showComments() async {
+    final controller = TextEditingController();
+    var sending = false;
+    try {
+      final payload = _data(await widget.api.listPostComments(widget.post.postKey));
+      final raw = payload['comments'];
+      final comments = raw is List
+          ? raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
+          : <Map<String, dynamic>>[];
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF17191F),
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (context, refreshSheet) => SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.62,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Comments · $_commentCount',
+                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 12),
+                    Expanded(child: comments.isEmpty
+                      ? const Center(child: Text('Be the first to comment.', style: TextStyle(color: Colors.white70)))
+                      : ListView.separated(
+                          itemCount: comments.length,
+                          separatorBuilder: (_, __) => const Divider(color: Colors.white12),
+                          itemBuilder: (_, index) {
+                            final row = comments[index];
+                            return ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text((row['display_name'] ?? 'Testagram member').toString(),
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                              subtitle: Text((row['body'] ?? '').toString(),
+                                style: const TextStyle(color: Colors.white70)),
+                            );
+                          },
+                        )),
+                    Row(children: [
+                      Expanded(child: TextField(
+                        controller: controller,
+                        maxLength: 2000,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(
+                          hintText: 'Add a comment…',
+                          hintStyle: TextStyle(color: Colors.white54),
+                          counterStyle: TextStyle(color: Colors.white38),
+                        ),
+                      )),
+                      IconButton(
+                        tooltip: 'Send comment',
+                        onPressed: sending || controller.text.trim().isEmpty ? null : () async {
+                          refreshSheet(() => sending = true);
+                          try {
+                            await widget.api.createPostComment(widget.post.postKey, controller.text);
+                            if (!mounted) return;
+                            setState(() => _commentCount += 1);
+                            if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                          } catch (error) {
+                            refreshSheet(() => sending = false);
+                            if (sheetContext.mounted) {
+                              ScaffoldMessenger.maybeOf(sheetContext)?.showSnackBar(
+                                SnackBar(content: Text('Comment could not be sent: $error')),
+                              );
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.send_rounded, color: Colors.white),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('Comments are unavailable: $error')),
+        );
+      }
+    } finally {
+      controller.dispose();
+    }
+  }
 
   Future<void> _start() async {
     if (_resolving || !widget.active) return;
@@ -540,6 +719,23 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
                   style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900),
                 ),
               ),
+              const SizedBox(height: 18),
+              _BloggerVideoRailAction(
+                icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                label: _likeCount == 0 ? 'Like' : '$_likeCount',
+                color: _liked ? Colors.redAccent : Colors.white,
+                onTap: _busyLike ? () {} : _toggleLike),
+              const SizedBox(height: 18),
+              _BloggerVideoRailAction(
+                icon: Icons.mode_comment_outlined,
+                label: _commentCount == 0 ? 'Comment' : '$_commentCount',
+                onTap: _showComments),
+              const SizedBox(height: 18),
+              _BloggerVideoRailAction(
+                icon: _reposted ? Icons.repeat_on_rounded : Icons.repeat_rounded,
+                label: _repostCount == 0 ? 'Repost' : '$_repostCount',
+                color: _reposted ? Colors.lightGreenAccent : Colors.white,
+                onTap: _busyRepost ? () {} : _toggleRepost),
               const SizedBox(height: 18),
               _BloggerVideoRailAction(icon: Icons.share_rounded,
                 label: 'Share', onTap: _copyPostLink),
