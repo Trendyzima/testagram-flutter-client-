@@ -112,7 +112,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       if (post == null || (post['id'] ?? '').toString().isEmpty) {
         throw const BackendApiException('The server returned an invalid post.');
       }
-      final interaction = _data(await widget.api.getPostInteractionSummary(widget.postId)) ?? {};
+      Map<String, dynamic> interaction = {};
+      try {
+        interaction = _data(await widget.api.getPostInteractionSummary(widget.postId)) ?? {};
+      } catch (_) {
+        // Keep the canonical post readable when engagement cache or saved-state
+        // services are temporarily unavailable; actions can retry independently.
+      }
       if (!mounted) return;
       setState(() {
         _post = post;
