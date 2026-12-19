@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/backend_api.dart';
+import 'blogger_native_player.dart';
 
 class BloggerVideoPost {
   const BloggerVideoPost({required this.postKey, required this.title,
@@ -582,7 +583,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
         if (!mounted || !widget.active) { await player.dispose(); return; }
         await player.play();
       } else if (kIsWeb) {
-        await launchUrl(playback.url, mode: LaunchMode.externalApplication);
+        // The Blogger token player is rendered inline by BloggerNativePlayer.
       } else {
         final existingWeb = _web;
         if (existingWeb != null) {
@@ -663,6 +664,9 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
       fit: StackFit.expand,
       children: [
         const ColoredBox(color: Color(0xFF08090D)),
+        if (_playback?.mode == BloggerPlaybackMode.bloggerNative &&
+            widget.active && kIsWeb)
+          BloggerNativePlayer(url: _playback!.url),
         if (_playback?.mode == BloggerPlaybackMode.bloggerNative &&
             _web != null && widget.active && !kIsWeb)
           WebViewWidget(controller: _web!),
