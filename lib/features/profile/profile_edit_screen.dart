@@ -387,7 +387,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               ),
               validator: (value) {
                 final handle = (value ?? '').trim().replaceFirst(RegExp(r'^@'), '');
-                return RegExp(r'^[A-Za-z0-9_]{3,24}
+                return RegExp(r'^[A-Za-z0-9_]{3,24}$').hasMatch(handle)
+                    ? null
+                    : 'Use 3–24 letters, numbers or underscores.';
+              },
+            ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _headline,
               maxLength: 120,
