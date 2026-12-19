@@ -126,6 +126,40 @@ jobs:
       FIREBASE_APP_ID: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_APP_ID }}
     steps:
       - uses: actions/checkout@v5
+      - name: Preflight internal-QA configuration before installing Flutter
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || { echo "::error::Invalid build_name."; exit 1; }
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build_number must be a positive integer."; exit 1; }
+          required=(TESTAGRAM_API_URL FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_API_KEY FIREBASE_APP_ID)
+          missing=()
+          for name in "${required[@]}"; do
+            [[ -n "${!name:-}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            printf '::error::Missing internal-QA configuration values: %s. Set TESTAGRAM_STAGING_API_URL in the staging environment; do not substitute a production API.\n' "${missing[*]}"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          url = urlparse(os.environ["TESTAGRAM_API_URL"])
+          if url.scheme != "https" or not url.hostname:
+              raise SystemExit("TESTAGRAM_STAGING_API_URL must be an HTTPS origin")
+          host = url.hostname.lower().rstrip(".")
+          forbidden = {
+              "api.testagram.site", "api.flixnet.testagram.site",
+              "api.blueski.top", "blueski.top", "www.blueski.top",
+              "testagram.site", "www.testagram.site",
+              "media.testagram.site", "cdn.testagram.site",
+          }
+          if host in forbidden:
+              raise SystemExit("Refusing to build internal QA against a production Testagram hostname")
+          if url.path not in ("", "/") or url.query or url.fragment:
+              raise SystemExit("TESTAGRAM_STAGING_API_URL must be an origin without a path, query, or fragment")
+          PY
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -225,7 +259,7 @@ jobs:
             [[ -n "${!name:-}" ]] || missing+=("$name")
           done
           if (( ${#missing[@]} )); then
-            printf '::error::Missing Android Firebase configuration variables: %s\n' "${missing[*]}"
+            printf '::error::Missing internal-QA configuration values: %s\n' "${missing[*]}"
             exit 1
           fi
           python3 - <<'PY'
@@ -234,8 +268,15 @@ jobs:
           url = urlparse(os.environ["TESTAGRAM_API_URL"])
           if url.scheme != "https" or not url.hostname:
               raise SystemExit("TESTAGRAM_STAGING_API_URL must be an HTTPS origin")
-          if url.hostname.lower() in {"api.testagram.site", "api.flixnet.testagram.site", "testagram.site", "www.testagram.site"}:
-              raise SystemExit("Refusing to create an internal QA APK targeting the production Backend")
+          host = url.hostname.lower().rstrip(".")
+          forbidden = {
+              "api.testagram.site", "api.flixnet.testagram.site",
+              "api.blueski.top", "blueski.top", "www.blueski.top",
+              "testagram.site", "www.testagram.site",
+              "media.testagram.site", "cdn.testagram.site",
+          }
+          if host in forbidden:
+              raise SystemExit("Refusing to create an internal QA APK targeting a production Testagram hostname")
           if url.path not in ("", "/") or url.query or url.fragment:
               raise SystemExit("TESTAGRAM_STAGING_API_URL must be an origin")
           PY
