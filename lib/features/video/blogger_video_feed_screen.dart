@@ -183,7 +183,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   }
 
   Future<void> _load() async {
-    setState(() { _loading = true; _loadingMore = false; _hasMore = true; _nextStartIndex = 1; _error = null; });
+    setState(() { _loading = true; _loadingMore = false; _hasMore = true; _nextStartIndex = 1; _error = null; _engagementByPostKey.clear(); });
     try {
       final posts = await _client.loadVideos(startIndex: 1);
       if (!mounted) return;
@@ -380,6 +380,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   bool _reposted = false;
   bool _busyLike = false;
   bool _busyRepost = false;
+  bool _engagementChangedLocally = false;
   int _likeCount = 0;
   int _commentCount = 0;
   int _repostCount = 0;
@@ -399,7 +400,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   @override
   void didUpdateWidget(covariant _BloggerVideoCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!mapEquals(oldWidget.engagement, widget.engagement)) {
+    if (!_engagementChangedLocally && !mapEquals(oldWidget.engagement, widget.engagement)) {
       setState(() {
         _liked = widget.engagement['liked'] == true;
         _likeCount = _count(widget.engagement['likeCount']);
@@ -462,6 +463,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   Future<void> _toggleLike() async {
     if (_busyLike) return;
     final next = !_liked;
+    _engagementChangedLocally = true;
     setState(() { _busyLike = true; _liked = next; _likeCount += next ? 1 : -1; if (_likeCount < 0) _likeCount = 0; });
     try {
       final result = _data(await widget.api.setPostLiked(widget.post.postKey, liked: next));
@@ -481,6 +483,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   Future<void> _toggleRepost() async {
     if (_busyRepost) return;
     final next = !_reposted;
+    _engagementChangedLocally = true;
     setState(() { _busyRepost = true; _reposted = next; _repostCount += next ? 1 : -1; if (_repostCount < 0) _repostCount = 0; });
     try {
       final result = _data(await widget.api.setPostReposted(widget.post.postKey, reposted: next));
