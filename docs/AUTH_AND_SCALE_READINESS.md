@@ -24,3 +24,10 @@
 - Telemetry must be privacy-minimized and must never include auth tokens or message contents.
 
 A million registered users is a platform target, not a mobile-client benchmark. Validate with seeded test accounts, paginated large feeds, cold-start/session restoration tests and sustained request simulations against Main.
+
+## Quote and social mutation ownership
+- A quote is a new Blogger post on a writable blog owned by the signed-in member, not a repost toggle.
+- The client loads only Main-returned ADMIN/AUTHOR blogs and lets the member choose when more than one is connected.
+- Main validates the canonical original post, checks its visibility and block relationship, derives original title/author itself, and records the quote relationship only after Blogger confirms the new post.
+- If no writable member-owned blog exists, the client prompts the member to connect one and does not claim success or mutate the original post.
+- Likes, replies and reposts continue to use the canonical generated Testagram API payloads; do not reintroduce legacy emoji/content payload shapes.
