@@ -718,7 +718,7 @@ void main() {
       api.close();
     });
 
-    test('loads privacy-filtered profile posts through the authenticated API', () async {
+    test('loads privacy-filtered profile posts through Main member timeline', () async {
       late http.Request captured;
       final api = BackendApi(
         baseUri: Uri.parse('https://api.testagram.site'),
@@ -726,32 +726,29 @@ void main() {
         client: MockClient((request) async {
           captured = request;
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'posts': [{'id': 'post-1', 'content': 'Profile post'}],
-              'next_cursor': 'next-post',
-              'has_more': true,
-            },
+            'posts': [{'id': 'post-1', 'html': 'Profile post', 'image': '', 'video': ''}],
+            'hasMore': true,
           }), 200);
         }),
       );
       final response = await api.getProfilePosts(
         '00000000-0000-4000-8000-000000000002',
-        cursor: 'previous-post',
+        cursor: '20',
       );
       expect(captured.method, 'GET');
-      expect(captured.url.path, '/api/social/profiles/00000000-0000-4000-8000-000000000002/posts');
+      expect(captured.url.path, '/api/members/posts');
       expect(captured.url.queryParameters, {
+        'userId': '00000000-0000-4000-8000-000000000002',
         'limit': '20',
-        'media_only': 'false',
-        'before': 'previous-post',
+        'offset': '20',
       });
       expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
       expect((response['data'] as Map)['posts'], hasLength(1));
+      expect((response['data'] as Map)['next_cursor'], '21');
       api.close();
     });
 
-    test('lists profile followers with the authenticated cursor contract', () async {
+    test('lists profile followers from Main privacy-filtered connections', () async {
       late http.Request captured;
       final api = BackendApi(
         baseUri: Uri.parse('https://api.testagram.site'),
@@ -759,77 +756,107 @@ void main() {
         client: MockClient((request) async {
           captured = request;
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {'items': [], 'next_cursor': 'next-page', 'has_more': true, 'kind': 'followers'},
+            'members': List.generate(31, (index) => {
+              'id': 'member-$index',
+              'username': 'member_$index',
+              'display_name': 'Member $index',
+            }),
           }), 200);
         }),
       );
       final response = await api.listProfileConnections(
         '00000000-0000-4000-8000-000000000002',
         kind: 'followers',
-        cursor: 'previous-page',
+        cursor: '0',
       );
       expect(captured.method, 'GET');
-      expect(captured.url.path, '/api/social/profiles/00000000-0000-4000-8000-000000000002/connections');
+      expect(captured.url.path, '/api/followers');
       expect(captured.url.queryParameters, {
-        'kind': 'followers',
-        'limit': '30',
-        'cursor': 'previous-page',
+        'userId': '00000000-0000-4000-8000-000000000002',
       });
       expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
+      expect((response['data'] as Map)['items'], hasLength(30));
+      expect((response['data'] as Map)['next_cursor'], '30');
       expect((response['data'] as Map)['has_more'], isTrue);
       api.close();
     });
 
-    test('resolves the current native session to a canonical Backend account', () async {
-      late http.Request captured;
+    test('resolves the current native session through Main member APIs', () async {
+      final requests = <http.Request>[];
       final api = BackendApi(
         baseUri: Uri.parse('https://api.testagram.site'),
         getAccessToken: ({bool forceRefresh = false}) async => 'verified-native-access-token',
         client: MockClient((request) async {
-          captured = request;
-          return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'id': '00000000-0000-4000-8000-000000000002',
-              'username': 'linked_member',
-            },
-          }), 200);
+          requests.add(request);
+          if (request.url.path == '/api/me') {
+            return http.Response(jsonEncode({
+              'user': {
+                'id': '00000000-0000-4000-8000-000000000002',
+                'displayName': 'Linked Member',
+              },
+            }), 200);
+          }
+          if (request.url.path == '/api/members') {
+            return http.Response(jsonEncode({
+              'member': {
+                'id': '00000000-0000-4000-8000-000000000002',
+                'username': 'linked_member',
+                'display_name': 'Linked Member',
+                'is_private': 0,
+                'is_following': 0,
+              },
+            }), 200);
+          }
+          if (request.url.path == '/api/profile/links') {
+            return http.Response(jsonEncode({'links': []}), 200);
+          }
+          return http.Response('{}', 404);
         }),
       );
 
       final profile = await api.getMyProfile();
-      expect(captured.method, 'GET');
-      expect(captured.url.path, '/api/me/profile');
-      expect(captured.headers['authorization'], 'Bearer verified-native-access-token');
+      expect(requests.map((request) => request.url.path),
+          containsAll(['/api/me', '/api/members', '/api/profile/links']));
+      expect(requests.every((request) =>
+          request.headers['authorization'] == 'Bearer verified-native-access-token'), isTrue);
       expect((profile['data'] as Map)['username'], 'linked_member');
+      expect((profile['data'] as Map)['is_self'], isTrue);
       api.close();
     });
 
-    test('loads a profile through the authenticated Backend route', () async {
-      late http.Request captured;
+    test('loads a profile through Main member lookup', () async {
+      final requests = <http.Request>[];
       final api = BackendApi(
         baseUri: Uri.parse('https://api.testagram.site'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
-          captured = request;
-          return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'id': '00000000-0000-4000-8000-000000000002',
-              'username': 'test_user',
-              'avatar_url': 'https://media.testagram.site/avatar.png',
-              'is_following': false,
-              'can_view_posts': false,
-            },
-          }), 200);
+          requests.add(request);
+          if (request.url.path == '/api/members') {
+            return http.Response(jsonEncode({
+              'member': {
+                'id': '00000000-0000-4000-8000-000000000002',
+                'username': 'test_user',
+                'avatar_url': 'https://media.testagram.site/avatar.png',
+                'is_private': 1,
+                'is_following': 0,
+                'followers': 0,
+                'following': 0,
+              },
+            }), 200);
+          }
+          if (request.url.path == '/api/profile/links') {
+            return http.Response(jsonEncode({'links': []}), 403);
+          }
+          return http.Response('{}', 404);
         }),
       );
 
       final response = await api.getProfile('00000000-0000-4000-8000-000000000002');
-      expect(captured.method, 'GET');
-      expect(captured.url.path, '/api/social/profiles/00000000-0000-4000-8000-000000000002');
-      expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
+      expect(requests.first.method, 'GET');
+      expect(requests.first.url.path, '/api/members');
+      expect(requests.first.url.queryParameters['userId'],
+          '00000000-0000-4000-8000-000000000002');
+      expect(requests.first.headers['authorization'], 'Bearer testagram-native-access-token');
       expect((response['data'] as Map)['can_view_posts'], isFalse);
       api.close();
     });
