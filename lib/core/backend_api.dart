@@ -1118,7 +1118,11 @@ class BackendApi implements BloggerVideoSocialApi {
       // A private profile may correctly hide its custom links from this viewer.
     }
     profile['profile_links'] = links;
+    final savedSocialLinks = profile['social_links'] is Map
+        ? Map<String, dynamic>.from(profile['social_links'] as Map)
+        : <String, dynamic>{};
     profile['social_links'] = {
+      ...savedSocialLinks,
       for (final link in links)
         (link['label'] ?? '').toString(): (link['url'] ?? '').toString(),
     };
@@ -1155,15 +1159,20 @@ class BackendApi implements BloggerVideoSocialApi {
     }
     return callCapability('testagram.social.profile.resolve', input: {'username': normalized});
   }
-  /// Updates the authenticated member's canonical profile. The Backend verifies
-  /// ownership and readiness of uploaded avatar and cover media before saving.
-  Future<Map<String, dynamic>> updateMyProfile({
+  /// Updates the authenticated member's profile through Main's canonical
+  /// profile-link route. Avatar and cover IDs must reference verified media
+  /// already owned by this member in one of their connected Blogger blogs.
+  Future<Map<String, dynamic>> updateMemberProfile({
+    required String username,
     required String displayName,
     required String bio,
     required String website,
     required String location,
-    required String avatarKey,
-    required String coverKey,
+    String bloggerProfileUrl = '',
+    String? avatarMediaAssetId,
+    String? coverMediaAssetId,
+    bool clearAvatar = false,
+    bool clearCover = false,
     Map<String, String> socialLinks = const {},
     String headline = '',
     String pronouns = '',
@@ -1171,22 +1180,51 @@ class BackendApi implements BloggerVideoSocialApi {
     Map<String, String> profileFields = const {},
   }) =>
       _request(
-        'PUT',
-        baseUri.resolve('/api/me/profile'),
+        'POST',
+        baseUri.resolve('/api/profiles/link'),
         body: {
-          'display_name': displayName,
+          'username': username,
+          'displayName': displayName,
+          'bloggerProfileUrl': bloggerProfileUrl,
           'bio': bio,
           'website': website,
           'location': location,
-          'avatar_key': avatarKey,
-          'cover_key': coverKey,
-          'social_links': socialLinks,
           'headline': headline,
           'pronouns': pronouns,
-          'profile_category': profileCategory,
-          'profile_fields': profileFields,
+          'profileCategory': profileCategory,
+          'profileFields': profileFields,
+          'socialLinks': socialLinks,
+          if (avatarMediaAssetId != null && avatarMediaAssetId.isNotEmpty)
+            'avatarMediaAssetId': avatarMediaAssetId,
+          if (coverMediaAssetId != null && coverMediaAssetId.isNotEmpty)
+            'coverMediaAssetId': coverMediaAssetId,
+          if (clearAvatar) 'clearAvatar': true,
+          if (clearCover) 'clearCover': true,
         },
       );
+
+  /// Lists only ready, verified images from the signed-in member's connected
+  /// Blogger libraries. No local or third-party URL can be attached as profile media.
+  Future<Map<String, dynamic>> getOwnedBloggerMedia({String? blogId}) =>
+      _request(
+        'GET',
+        baseUri.resolve('/api/media').replace(queryParameters: {
+          if (blogId != null && blogId.isNotEmpty) 'blogId': blogId,
+        }),
+      );
+
+  Future<Map<String, dynamic>> updateProfileLinks(
+    List<Map<String, String>> links,
+  ) {
+    if (links.length > 5) {
+      throw ArgumentError.value(links.length, 'links', 'At most five profile links are allowed');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/profile/links'),
+      body: {'links': links},
+    );
+  }
 
   /// Loads the privacy-filtered Blogger/native/public-video timeline from Main.
   /// Main currently uses bounded offset pagination; this adapter exposes the
