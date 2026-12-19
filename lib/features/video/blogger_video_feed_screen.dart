@@ -225,7 +225,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
                     bottom: false,
                     child: Row(
                       children: [
-                        const Text('VIDEOS', style: TextStyle(
+                        const Text('REELS', style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 1.5,
