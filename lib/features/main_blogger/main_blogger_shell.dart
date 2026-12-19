@@ -867,7 +867,8 @@ class _MainBloggerComposer extends StatefulWidget {
   State<_MainBloggerComposer> createState() => _MainBloggerComposerState();
 }
 
-class _MainBloggerComposerState extends State<_MainBloggerComposer> {
+class _MainBloggerComposerState extends State<_MainBloggerComposer>
+    with WidgetsBindingObserver {
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   final _title = TextEditingController();
   final _caption = TextEditingController();
@@ -884,6 +885,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   String? _notice;
   int _restoredExpectedMediaCount = 0;
   bool _restoreAttempted = false;
+  bool _awaitingBloggerEditorReturn = false;
 
   String get _storageKey => 'testagram_blogger_composer_${widget.ownerId}';
   bool get _hasSelectedMedia =>
@@ -908,6 +910,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.blogs.isNotEmpty) {
       _blogId = widget.blogs.first['blog_id']?.toString();
     }
@@ -992,7 +995,21 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _awaitingBloggerEditorReturn &&
+        !_busy &&
+        _pendingDraft != null) {
+      _awaitingBloggerEditorReturn = false;
+      // Reconcile the exact draft on return. Main still verifies the Blogger
+      // post, owner, media URL and provider metadata before it can be published.
+      unawaited(_syncDraft());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _title.dispose();
     _caption.dispose();
     super.dispose();
@@ -1011,7 +1028,9 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
       return;
     }
     final uri = Uri.https('www.blogger.com', '/blog/post/edit/$blogId/$postId');
+    _awaitingBloggerEditorReturn = true;
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened) _awaitingBloggerEditorReturn = false;
     if (!opened && mounted) {
       setState(() => _error = 'Blogger could not be opened. Open the exact draft in Blogger, then return to synchronize.');
     }
@@ -1245,6 +1264,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer> {
         );
       }
       if (!mounted) return;
+      _awaitingBloggerEditorReturn = false;
       setState(() {
         _verifiedMedia = verified;
         _notice = 'Blogger verified ${verified.length} media item(s). Your photo carousel and video are ready to publish.';
