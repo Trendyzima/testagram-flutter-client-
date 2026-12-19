@@ -3,7 +3,7 @@ class AppConfig {
 
   static const termsVersion = String.fromEnvironment(
     'TESTAGRAM_TERMS_VERSION',
-    defaultValue: '2026-11-11',
+    defaultValue: '2026-11-28',
   );
   static const privacyVersion = String.fromEnvironment(
     'TESTAGRAM_PRIVACY_VERSION',
