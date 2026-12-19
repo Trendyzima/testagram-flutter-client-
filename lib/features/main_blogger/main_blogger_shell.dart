@@ -14,6 +14,11 @@ import '../../core/main_blogger_api.dart';
 import '../video/blogger_video_feed_screen.dart';
 import 'profile_avatar_studio.dart';
 
+String bloggerSetupRequiredTitle() => 'Check your existing Blogger blogs';
+
+String bloggerSetupRequiredDescription() =>
+    'Google access is connected, but no writable Blogger blogs were found for this Google account. If you already own a blog, reconnect with the Google account that owns it. Only create a blog if you confirm you do not already have one.';
+
 String bloggerAuthorizationDiagnosticCopy(String code) => switch (code) {
   'google_account_mismatch' =>
     'The saved Blogger authorization needs a fresh identity check. Reconnect the Google account that owns your blogs; it can be different from your Testagram sign-in.',
@@ -117,7 +122,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       if (status == 'connected' || status == 'blogger_setup_required') {
         await _load();
         if (mounted && status == 'blogger_setup_required') {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Google access is connected. Create your Blogger blog, then return here to sync it automatically.')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bloggerSetupRequiredDescription())));
         }
       } else if (!automatic) {
         throw MainBloggerApiException(status == 'authorization_cancelled'
@@ -584,12 +589,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           final isBloggerOnboarding = rawKind == 'blogger_onboarding';
           final isBloggerSetup = rawKind == 'blogger_setup_required';
           final kind = isBloggerOnboarding ? 'Set up Blogger'
-              : isBloggerSetup ? 'Create your Blogger blog' : rawKind.replaceAll('_', ' ');
+              : isBloggerSetup ? bloggerSetupRequiredTitle() : rawKind.replaceAll('_', ' ');
           final target = (item['target_key'] ?? item['entity_key'] ?? '').toString();
           final subtitle = isBloggerOnboarding
               ? 'Connect the Google account that owns your Blogger blogs.'
               : isBloggerSetup
-                  ? 'No Blogger blog was found. Create one, then return to Testagram; it will connect automatically.'
+                  ? bloggerSetupRequiredDescription()
                   : target;
           final read = item['read_at'] != null;
           final avatar = (item['avatar_url'] ?? '').toString();
