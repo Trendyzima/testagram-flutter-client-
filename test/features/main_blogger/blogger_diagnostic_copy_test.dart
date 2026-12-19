@@ -12,6 +12,7 @@ void main() {
     expect(bloggerAuthorizationDiagnosticCopy('blogger_api_quota_exceeded'), contains('temporarily limited'));
     expect(bloggerAuthorizationDiagnosticCopy('provider_network_error'), contains('reach Google or Blogger'));
     expect(bloggerAuthorizationDiagnosticCopy('persistence_error'), contains('preserved'));
+    expect(bloggerAuthorizationDiagnosticCopy('crypto_configuration_error'), contains('secure session configuration'));
   });
 
   test('unknown Blogger diagnostics remain safe and actionable', () {
