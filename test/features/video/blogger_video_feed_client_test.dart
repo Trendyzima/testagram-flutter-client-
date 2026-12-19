@@ -18,7 +18,7 @@ void main() {
                 'provider': 'blogger',
                 'id': {r'$t': 'https://creator.blogspot.com/2026/12/video.html'},
                 'title': {r'$t': 'My Blogger video'},
-                'summary': {r'$t': '<p>A short clip from the creator.</p>'},
+                'content': {r'$t': '<div><p>A short clip from the creator.</p></div>'},
                 'author': [{'name': {r'$t': 'Creator'}}],
                 'link': [{'rel': 'alternate', 'href': 'https://creator.blogspot.com/2026/12/video.html'}],
                 r'media$thumbnail': {'url': 'https://blogger.googleusercontent.com/thumb.jpg'},
@@ -41,6 +41,19 @@ void main() {
     expect(posts.single.description, 'A short clip from the creator.');
     expect(posts.single.postKey, 'https://creator.blogspot.com/2026/12/video.html');
     expect(posts.single.thumbnailUrl, 'https://blogger.googleusercontent.com/thumb.jpg');
+    client.close();
+  });
+
+
+  test('requests later Blogger Reels pages using the Main public-video offset', () async {
+    final client = BloggerVideoFeedClient(
+      Uri.parse('https://api.blueski.top'),
+      client: MockClient((request) async {
+        expect(request.url.queryParameters, {'maxResults': '30', 'startIndex': '31'});
+        return http.Response(jsonEncode({'feed': {'entry': []}}), 200);
+      }),
+    );
+    expect(await client.loadVideos(startIndex: 31), isEmpty);
     client.close();
   });
 
