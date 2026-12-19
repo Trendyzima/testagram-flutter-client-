@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../posts/post_detail_screen.dart';
+import '../video/blogger_video_feed_screen.dart';
 
 import '../../core/backend_api.dart';
 import 'follow_requests_screen.dart';
@@ -160,6 +161,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } finally {
       if (mounted) setState(() => _loadingPosts = false);
     }
+  }
+
+  void _openProfilePost(Map<String, dynamic> post) {
+    final videoKey = (post['video'] ?? '').toString().trim();
+    final videoUri = Uri.tryParse(videoKey);
+    final host = videoUri?.host.toLowerCase() ?? '';
+    final isYouTube = host == 'youtube.com' ||
+        host.endsWith('.youtube.com') ||
+        host == 'youtu.be';
+    if (videoUri != null &&
+        videoUri.scheme == 'https' &&
+        videoUri.userInfo.isEmpty &&
+        videoUri.host.isNotEmpty &&
+        !isYouTube) {
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => BloggerVideoPlayerScreen(
+          api: widget.api,
+          postKey: videoKey,
+          title: (post['title'] ?? 'Blogger video').toString(),
+          author: (post['author'] ?? _profile?['display_name'] ?? 'Testagram creator').toString(),
+          description: (post['content'] ?? '').toString(),
+          thumbnailUrl: (post['image_url'] ?? '').toString().isEmpty
+              ? null
+              : post['image_url'].toString(),
+        ),
+      ));
+      return;
+    }
+    final postId = (post['id'] ?? '').toString();
+    if (postId.isEmpty) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PostDetailScreen(api: widget.api, postId: postId),
+    ));
   }
 
   Future<void> _loadActivity({bool reset = false}) async {
@@ -713,12 +747,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         maxLines: 5, overflow: TextOverflow.ellipsis),
                                     subtitle: Text('${post['likes_count'] ?? 0} likes · ${post['replies_count'] ?? 0} replies'),
                                     onTap: (post['id'] ?? '').toString().isEmpty ? null : () {
-                                      Navigator.of(context).push(MaterialPageRoute<void>(
-                                        builder: (_) => PostDetailScreen(
-                                          api: widget.api,
-                                          postId: post['id'].toString(),
-                                        ),
-                                      ));
+                                      _openProfilePost(post);
                                     },
                                   ),
                                 ),
