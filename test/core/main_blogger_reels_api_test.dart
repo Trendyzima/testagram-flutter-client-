@@ -7,6 +7,43 @@ import 'package:http/testing.dart';
 import 'package:testagram/core/main_blogger_api.dart';
 
 void main() {
+  test('Main-backed Reels discovery and playback resolution use typed SDK routes', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => null,
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/public/videos') {
+          return http.Response(jsonEncode({'feed': {'entry': []}}), 200);
+        }
+        return http.Response(jsonEncode({
+          'provider': 'blogger',
+          'resolved': true,
+          'playerMode': 'blogger_native',
+          'videoUrl': 'https://www.blogger.com/video.g?token=opaque',
+        }), 200);
+      }),
+    );
+
+    final feed = await api.getPublicVideos(startIndex: 31);
+    final player = await api.resolvePublicBloggerVideo(
+      'https://creator.blogspot.com/2026/12/reel.html',
+    );
+
+    expect(feed['feed'], isA<Map>());
+    expect(player['provider'], 'blogger');
+    expect(requests, hasLength(2));
+    expect(requests[0].url.path, '/api/public/videos');
+    expect(requests[0].url.queryParameters, {'maxResults': '30', 'startIndex': '31'});
+    expect(requests[1].url.path, '/api/public/blogger-video');
+    expect(requests[1].url.queryParameters, {
+      'postKey': 'https://creator.blogspot.com/2026/12/reel.html',
+    });
+    expect(requests.every((request) => !request.headers.containsKey('authorization')), isTrue);
+    api.close();
+  });
+
   test('Main-backed Reels social actions use the central typed API SDK', () async {
     final requests = <http.Request>[];
     final api = MainBloggerApi(
