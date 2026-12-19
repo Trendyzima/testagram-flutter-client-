@@ -1,9 +1,7 @@
-import 'dart:typed_data';
-
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
+import 'profile_social_link.dart';
 
 class ProfileEditScreen extends StatefulWidget {
   const ProfileEditScreen({
@@ -21,7 +19,7 @@ class ProfileEditScreen extends StatefulWidget {
 
 class _ProfileEditScreenState extends State<ProfileEditScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _picker = ImagePicker();
+  late final TextEditingController _username;
   late final TextEditingController _displayName;
   late final TextEditingController _bio;
   late final TextEditingController _website;
@@ -38,10 +36,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   late final List<TextEditingController> _fieldLabels;
   late final List<TextEditingController> _fieldValues;
 
-  Uint8List? _avatarBytes;
-  Uint8List? _coverBytes;
-  XFile? _avatarFile;
-  XFile? _coverFile;
+  String? _avatarMediaAssetId;
+  String? _coverMediaAssetId;
+  String? _selectedAvatarUrl;
+  String? _selectedCoverUrl;
+  bool _clearAvatar = false;
+  bool _clearCover = false;
+  bool _loadingMedia = false;
+  List<Map<String, dynamic>>? _ownedImageAssets;
   bool _saving = false;
   String? _error;
 
@@ -52,6 +54,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         ? Map<String, dynamic>.from(widget.profile['social_links'] as Map)
         : <String, dynamic>{};
     _displayName = TextEditingController(text: _value('display_name'));
+    _username = TextEditingController(text: _value('username'));
     _bio = TextEditingController(text: _value('bio'));
     _website = TextEditingController(text: _value('website'));
     _location = TextEditingController(text: _value('location'));
@@ -81,6 +84,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   @override
   void dispose() {
     _displayName.dispose();
+    _username.dispose();
     _bio.dispose();
     _website.dispose();
     _location.dispose();
@@ -99,54 +103,117 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImage({required bool cover}) async {
+  Future<void> _selectBloggerImage({required bool cover}) async {
+    if (_loadingMedia || _saving) return;
+    setState(() => _loadingMedia = true);
     try {
-      final file = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 84,
-        maxWidth: cover ? 1600 : 640,
-      );
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty || bytes.length > 20 * 1024 * 1024) {
-        throw const BackendApiException('Choose an image smaller than 20 MiB.');
+      final cached = _ownedImageAssets;
+      final images = cached ?? (() {
+        return <Map<String, dynamic>>[];
+      })();
+      var available = images;
+      if (cached == null) {
+        final response = await widget.api.getOwnedBloggerMedia();
+        final raw = response['media'];
+        available = raw is List
+            ? raw.whereType<Map>()
+                .map((item) => Map<String, dynamic>.from(item))
+                .where((item) =>
+                    (item['mime_type'] ?? '').toString().toLowerCase().startsWith('image/') &&
+                    (item['id'] ?? '').toString().isNotEmpty &&
+                    (item['media_url'] ?? '').toString().startsWith('https://'))
+                .toList()
+            : <Map<String, dynamic>>[];
+        _ownedImageAssets = available;
       }
       if (!mounted) return;
+      if (available.isEmpty) {
+        setState(() => _error = 'No verified Blogger images were found. Upload a photo to one of your connected Blogger blogs first, then retry.');
+        return;
+      }
+      final selected = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(cover ? 'Choose Blogger cover image' : 'Choose Blogger profile photo'),
+          content: SizedBox(
+            width: 440,
+            height: 420,
+            child: ListView.separated(
+              itemCount: available.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, index) {
+                final asset = available[index];
+                final url = (asset['media_url'] ?? '').toString();
+                return ListTile(
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      url,
+                      width: 58,
+                      height: 58,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox(
+                        width: 58,
+                        height: 58,
+                        child: Icon(Icons.broken_image_outlined),
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    (asset['filename'] ?? asset['alt_text'] ?? 'Blogger image').toString(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '${asset['blog_id'] ?? ''} · ${asset['mime_type'] ?? 'image'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.of(dialogContext).pop(asset),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      );
+      if (selected == null || !mounted) return;
       setState(() {
         if (cover) {
-          _coverFile = file;
-          _coverBytes = bytes;
+          _coverMediaAssetId = selected['id'].toString();
+          _selectedCoverUrl = selected['media_url'].toString();
+          _clearCover = false;
         } else {
-          _avatarFile = file;
-          _avatarBytes = bytes;
+          _avatarMediaAssetId = selected['id'].toString();
+          _selectedAvatarUrl = selected['media_url'].toString();
+          _clearAvatar = false;
         }
         _error = null;
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loadingMedia = false);
     }
   }
 
-  String _contentType(XFile file) {
-    final name = file.name.toLowerCase();
-    if (name.endsWith('.png')) return 'image/png';
-    if (name.endsWith('.webp')) return 'image/webp';
-    if (name.endsWith('.gif')) return 'image/gif';
-    if (name.endsWith('.avif')) return 'image/avif';
-    return 'image/jpeg';
-  }
-
-  Future<String> _upload(XFile file, Uint8List bytes, String kind) async {
-    final asset = await widget.api.uploadPublicImage(
-      name: file.name,
-      contentType: _contentType(file),
-      bytes: bytes,
-    );
-    final key = (asset['key'] ?? '').toString();
-    if (key.isEmpty) {
-      throw BackendApiException('The $kind image upload was not confirmed.');
-    }
-    return key;
+  void _clearProfileImage({required bool cover}) {
+    setState(() {
+      if (cover) {
+        _coverMediaAssetId = null;
+        _selectedCoverUrl = null;
+        _clearCover = true;
+      } else {
+        _avatarMediaAssetId = null;
+        _selectedAvatarUrl = null;
+        _clearAvatar = true;
+      }
+    });
   }
 
   Future<void> _save() async {
@@ -156,44 +223,56 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       _error = null;
     });
     try {
-      var avatarKey = _value('avatar_key');
-      var coverKey = _value('cover_key');
-      if (_avatarFile != null && _avatarBytes != null) {
-        avatarKey = await _upload(_avatarFile!, _avatarBytes!, 'Avatar');
+      final rawLinks = <String, String>{
+        'x': _x.text.trim(),
+        'mastodon': _mastodon.text.trim(),
+        'bluesky': _bluesky.text.trim(),
+        'instagram': _instagram.text.trim(),
+        'linkedin': _linkedin.text.trim(),
+        'facebook': _facebook.text.trim(),
+      };
+      final socialLinks = <String, String>{};
+      for (final entry in rawLinks.entries) {
+        if (entry.value.isEmpty) continue;
+        final uri = socialProfileUri(entry.key, entry.value);
+        if (uri == null) {
+          throw BackendApiException('Enter a valid HTTPS ${entry.key} profile URL or handle.');
+        }
+        socialLinks[entry.key] = uri.toString();
       }
-      if (_coverFile != null && _coverBytes != null) {
-        coverKey = await _upload(_coverFile!, _coverBytes!, 'Cover');
-      }
-      final response = await widget.api.updateMyProfile(
+      final profileFields = <String, String>{
+        for (var i = 0; i < _fieldLabels.length; i++)
+          if (_fieldLabels[i].text.trim().isNotEmpty &&
+              _fieldValues[i].text.trim().isNotEmpty)
+            _fieldLabels[i].text.trim(): _fieldValues[i].text.trim(),
+      };
+      final response = await widget.api.updateMemberProfile(
+        username: _username.text.trim(),
         displayName: _displayName.text.trim(),
+        bloggerProfileUrl: _value('profile_url'),
         bio: _bio.text.trim(),
         website: _website.text.trim(),
         location: _location.text.trim(),
-        avatarKey: avatarKey,
-        coverKey: coverKey,
-        socialLinks: {
-          'x': _x.text.trim(),
-          'mastodon': _mastodon.text.trim(),
-          'bluesky': _bluesky.text.trim(),
-          'instagram': _instagram.text.trim(),
-          'linkedin': _linkedin.text.trim(),
-          'facebook': _facebook.text.trim(),
-        },
+        avatarMediaAssetId: _avatarMediaAssetId,
+        coverMediaAssetId: _coverMediaAssetId,
+        clearAvatar: _clearAvatar,
+        clearCover: _clearCover,
+        socialLinks: socialLinks,
         headline: _headline.text.trim(),
         pronouns: _pronouns.text.trim(),
         profileCategory: _category.text.trim(),
-        profileFields: {
-          for (var i = 0; i < _fieldLabels.length; i++)
-            if (_fieldLabels[i].text.trim().isNotEmpty &&
-                _fieldValues[i].text.trim().isNotEmpty)
-              _fieldLabels[i].text.trim(): _fieldValues[i].text.trim(),
-        },
+        profileFields: profileFields,
       );
-      final data = response['data'];
-      if (data is! Map) {
-        throw const BackendApiException('The server did not return the updated profile.');
-      }
-      if (mounted) Navigator.of(context).pop(Map<String, dynamic>.from(data));
+      final data = Map<String, dynamic>.from(response)
+        ..['display_name'] = response['displayName'] ?? _displayName.text.trim()
+        ..['username'] = response['username'] ?? _username.text.trim()
+        ..['profile_url'] = response['profileUrl'] ?? _value('profile_url')
+        ..['avatar_url'] = response['avatarUrl'] ?? _selectedAvatarUrl ?? _value('avatar_url')
+        ..['cover_url'] = response['coverUrl'] ?? _selectedCoverUrl ?? _value('cover_url')
+        ..['profile_category'] = response['profileCategory'] ?? _category.text.trim()
+        ..['profile_fields'] = response['profileFields'] ?? profileFields
+        ..['social_links'] = response['socialLinks'] ?? socialLinks;
+      if (mounted) Navigator.of(context).pop(data);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -204,7 +283,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   Widget _imagePreview({
     required bool cover,
     required String url,
-    required Uint8List? bytes,
   }) {
     final fallback = cover
         ? Container(
@@ -217,9 +295,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               _displayName.text.isEmpty ? '?' : _displayName.text[0].toUpperCase(),
             ),
           );
-    if (bytes != null) {
-      return Image.memory(bytes, fit: BoxFit.cover, width: double.infinity);
-    }
     if (url.startsWith('https://') || url.startsWith('http://')) {
       return Image.network(
         url,
@@ -234,8 +309,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final coverUrl = _value('cover_url');
-    final avatarUrl = _value('avatar_url');
+    final coverUrl = _clearCover ? '' : (_selectedCoverUrl ?? _value('cover_url'));
+    final avatarUrl = _clearAvatar ? '' : (_selectedAvatarUrl ?? _value('avatar_url'));
     return Scaffold(
       appBar: AppBar(title: const Text('Edit profile')),
       body: Form(
@@ -247,13 +322,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               borderRadius: BorderRadius.circular(18),
               child: SizedBox(
                 height: 150,
-                child: _imagePreview(cover: true, url: coverUrl, bytes: _coverBytes),
+                child: _imagePreview(cover: true, url: coverUrl),
               ),
             ),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
-                onPressed: _saving ? null : () => _pickImage(cover: true),
+                onPressed: _saving || _loadingMedia ? null : () => _selectBloggerImage(cover: true),
                 icon: const Icon(Icons.photo_camera_back_outlined),
                 label: const Text('Change cover'),
               ),
@@ -264,7 +339,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   child: SizedBox(
                     width: 80,
                     height: 80,
-                    child: _imagePreview(cover: false, url: avatarUrl, bytes: _avatarBytes),
+                    child: _imagePreview(cover: false, url: avatarUrl),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -275,7 +350,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                       Text('Profile photo', style: theme.textTheme.titleMedium),
                       Text('Use a clear square image.', style: theme.textTheme.bodySmall),
                       TextButton.icon(
-                        onPressed: _saving ? null : () => _pickImage(cover: false),
+                        onPressed: _saving || _loadingMedia ? null : () => _selectBloggerImage(cover: false),
                         icon: const Icon(Icons.photo_camera_outlined),
                         label: const Text('Change photo'),
                       ),
@@ -291,6 +366,179 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Display name'),
               validator: (value) => (value ?? '').trim().isEmpty ? 'Enter a display name.' : null,
+            ),
+            TextFormField(
+              controller: _username,
+              maxLength: 24,
+              decoration: const InputDecoration(
+                labelText: 'Testagram username',
+                prefixText: '@',
+              ),
+              validator: (value) {
+                final handle = (value ?? '').trim().replaceFirst(RegExp(r'^@'), '');
+                return RegExp(r'^[A-Za-z0-9_]{3,24}            const SizedBox(height: 12),
+            TextFormField(
+              controller: _headline,
+              maxLength: 120,
+              decoration: const InputDecoration(
+                labelText: 'Headline',
+                hintText: 'What you do or what you are known for',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _pronouns,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: 'Pronouns (optional)',
+                hintText: 'e.g. they/them',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _category,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: 'Profile category',
+                hintText: 'e.g. Creator, Artist, Business',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _bio,
+              maxLength: 500,
+              minLines: 3,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Bio',
+                hintText: 'Tell people a little about yourself',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _location,
+              maxLength: 120,
+              decoration: const InputDecoration(
+                labelText: 'Location',
+                prefixIcon: Icon(Icons.location_on_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _website,
+              maxLength: 2048,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Website',
+                hintText: 'https://example.com',
+                prefixIcon: Icon(Icons.link_rounded),
+              ),
+              validator: (value) {
+                final text = (value ?? '').trim();
+                if (text.isEmpty) return null;
+                final uri = Uri.tryParse(text);
+                if (uri == null || !uri.hasAuthority ||
+                    (uri.scheme != 'https' && uri.scheme != 'http')) {
+                  return 'Use a valid http:// or https:// address.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 20),
+            Text('Profile details', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            for (var i = 0; i < 4; i++) ...[
+              Row(
+                children: [
+                  Expanded(child: TextFormField(
+                    controller: _fieldLabels[i],
+                    maxLength: 32,
+                    decoration: InputDecoration(labelText: 'Detail ${i + 1} label'),
+                  )),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextFormField(
+                    controller: _fieldValues[i],
+                    maxLength: 120,
+                    decoration: InputDecoration(labelText: 'Detail ${i + 1} value'),
+                  )),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
+            Text('Social links', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _x,
+              maxLength: 256,
+              decoration: const InputDecoration(
+                labelText: 'X username or profile URL',
+                prefixIcon: Icon(Icons.alternate_email_rounded),
+              ),
+            ),
+            TextFormField(
+              controller: _mastodon,
+              maxLength: 256,
+              decoration: const InputDecoration(
+                labelText: 'Mastodon profile URL',
+                hintText: '@user@mastodon.social',
+                prefixIcon: Icon(Icons.alternate_email_rounded),
+              ),
+            ),
+            TextFormField(
+              controller: _bluesky,
+              maxLength: 256,
+              decoration: const InputDecoration(
+                labelText: 'Bluesky handle or profile URL',
+                prefixIcon: Icon(Icons.cloud_outlined),
+              ),
+            ),
+            TextFormField(
+              controller: _instagram,
+              maxLength: 256,
+              decoration: const InputDecoration(
+                labelText: 'Instagram username or URL',
+                prefixIcon: Icon(Icons.camera_alt_outlined),
+              ),
+            ),
+            TextFormField(
+              controller: _linkedin,
+              maxLength: 256,
+              decoration: const InputDecoration(
+                labelText: 'LinkedIn profile URL',
+                prefixIcon: Icon(Icons.work_outline_rounded),
+              ),
+            ),
+            TextFormField(
+              controller: _facebook,
+              maxLength: 256,
+              decoration: const InputDecoration(
+                labelText: 'Facebook profile URL',
+                prefixIcon: Icon(Icons.facebook),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            ],
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: _saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.check_rounded),
+              label: Text(_saving ? 'Saving profile…' : 'Save profile'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+).hasMatch(handle)
+                    ? null
+                    : 'Use 3–24 letters, numbers or underscores.';
+              },
             ),
             const SizedBox(height: 12),
             TextFormField(
