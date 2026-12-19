@@ -552,7 +552,7 @@ void main() {
     expect(quotePayload['quoteOfTitle'], 'Original post to quote');
     expect(quotePayload['quoteOfAuthor'], 'Alice');
     expect(quotePayload['draft'], isFalse);
-    expect(quoteRequest.headers['idempotency-key'], isNotEmpty);
+    expect(quoteRequest.headers.entries.any((entry) => entry.key.toLowerCase() == 'idempotency-key' && entry.value.isNotEmpty), isTrue);
     expect(find.text('Your quote was published to Alice on Blogger.'), findsOneWidget);
     api.close();
   });
