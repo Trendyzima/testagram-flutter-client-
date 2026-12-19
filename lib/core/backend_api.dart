@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'blogger_video_social_api.dart';
+
 import 'package:crypto/crypto.dart';
 
 import 'money/kes_amount.dart';
@@ -22,7 +24,7 @@ class PrivateMediaAccess {
   Map<String, String> get headers => {'Authorization': authorization};
 }
 
-class BackendApi {
+class BackendApi implements BloggerVideoSocialApi {
   BackendApi({
     required this.baseUri,
     required this.getAccessToken,
@@ -691,6 +693,53 @@ class BackendApi {
   Future<Map<String, dynamic>> listPostReplies(String postId, {int limit = 50}) =>
       _request('GET', baseUri.resolve('/api/social/posts/$postId/replies')
           .replace(queryParameters: {'limit': '$limit'}));
+
+  /// Reads Testagram engagement for canonical Blogger post URLs as well as native posts.
+  @override
+  Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) {
+    final keys = postKeys.map((key) => key.trim()).where((key) => key.isNotEmpty && key.length <= 2048).toSet().take(100).toList();
+    if (keys.isEmpty) return Future.value({'reactions': <String, dynamic>{}, 'comments': <String, dynamic>{}, 'reposts': <String, dynamic>{}});
+    return _request('GET', baseUri.resolve('/api/feed/engagement').replace(
+      queryParameters: {'postKeys': keys.join(',')},
+    ));
+  }
+
+  /// Sets a like against the canonical post key used by the unified social feed.
+  @override
+  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) {
+    final key = postKey.trim();
+    if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
+    return _request(liked ? 'POST' : 'DELETE', baseUri.resolve('/api/reactions'),
+      body: {'postKey': key}, includeDeleteBody: true);
+  }
+
+  @override
+  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) {
+    final key = postKey.trim();
+    if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
+    return _request(reposted ? 'POST' : 'DELETE', baseUri.resolve('/api/reposts'),
+      body: {'postKey': key}, includeDeleteBody: true);
+  }
+
+  @override
+  Future<Map<String, dynamic>> listPostComments(String postKey) {
+    final key = postKey.trim();
+    if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
+    return _request('GET', baseUri.resolve('/api/comments').replace(
+      queryParameters: {'postKey': key},
+    ));
+  }
+
+  @override
+  Future<Map<String, dynamic>> createPostComment(String postKey, String body) {
+    final key = postKey.trim();
+    final content = body.trim();
+    if (key.isEmpty || key.length > 2048 || content.isEmpty || content.length > 2000) {
+      throw ArgumentError('A valid post key and comment up to 2,000 characters are required');
+    }
+    return _request('POST', baseUri.resolve('/api/comments'),
+      body: {'postKey': key, 'body': content});
+  }
 
   /// Lists users who liked, reposted or quoted a visible post.
   /// The Backend validates visibility and caps the requested page at 100.
@@ -2020,6 +2069,7 @@ class BackendApi {
     Map<String, dynamic>? body,
     Map<String, String> extraHeaders = const {},
     bool authenticated = true,
+    bool includeDeleteBody = false,
     void Function(int statusCode)? onResponseStatus,
   }) async {
     Future<http.Response> send(
@@ -2040,7 +2090,8 @@ class BackendApi {
             return await _client.put(uri, headers: headers, body: jsonEncode(body ?? {}))
                 .timeout(timeout);
           case 'DELETE':
-            return await _client.delete(uri, headers: headers).timeout(timeout);
+            return await _client.delete(uri, headers: headers,
+              body: includeDeleteBody ? jsonEncode(body ?? {}) : null).timeout(timeout);
           default:
             throw ArgumentError.value(method, 'method', 'Unsupported HTTP method');
         }
@@ -2058,7 +2109,7 @@ class BackendApi {
     Map<String, String> headers = {
       if (authenticated) ...await _headers() else 'Accept': 'application/json',
       ...extraHeaders,
-      if (body != null || method == 'POST' || method == 'PUT') 'Content-Type': 'application/json',
+      if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody) 'Content-Type': 'application/json',
     };
     var response = await send(headers);
 
@@ -2070,7 +2121,7 @@ class BackendApi {
       headers = {
         ...await _headers(forceRefresh: true),
         ...extraHeaders,
-        if (body != null || method == 'POST' || method == 'PUT') 'Content-Type': 'application/json',
+        if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody) 'Content-Type': 'application/json',
       };
       response = await send(headers);
     }

@@ -188,7 +188,7 @@ class _MainShellState extends State<MainShell> {
     (2, Icons.lightbulb_outline_rounded, Icons.lightbulb_rounded, 'Ask'),
     (3, Icons.notifications_none_rounded, Icons.notifications_rounded, 'Notifications'),
     (4, Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
-    (5, Icons.video_library_outlined, Icons.video_library_rounded, 'Video'),
+    (5, Icons.play_circle_outline_rounded, Icons.play_circle_rounded, 'Reels'),
     (6, Icons.play_circle_outline_rounded, Icons.play_circle_rounded, 'Shorts'),
     (7, Icons.forum_outlined, Icons.forum_rounded, 'Threads'),
     (8, Icons.poll_outlined, Icons.poll_rounded, 'Polls'),
@@ -897,6 +897,7 @@ class _MainShellState extends State<MainShell> {
         ProfileScreen.currentUser(api: widget.api),
         BloggerVideoFeedScreen(
           mainWorkerBaseUri: AppConfig.mainWorkerOrigin,
+          api: widget.api,
           isActive: _index == 5,
         ),
         ShortsScreen(api: widget.api, isActive: _index == 6),

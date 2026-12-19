@@ -25,6 +25,7 @@ dependencies:
   firebase_messaging: ^17.1.0
   video_player: ^2.10.0
   webview_flutter: ^4.13.1
+  web: ^1.1.1
   flutter_webrtc: ^1.7.0
   web_socket_channel: ^3.0.3
   url_launcher: ^6.3.2

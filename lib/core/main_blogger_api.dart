@@ -6,6 +6,8 @@ import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:testagram_api/testagram_api.dart';
 
+import 'blogger_video_social_api.dart';
+
 class MainBloggerApiException implements Exception {
   const MainBloggerApiException(this.message, {this.statusCode});
   final String message;
@@ -19,7 +21,7 @@ class MainBloggerApiException implements Exception {
 /// This deliberately does not call the unrelated native social API routes in
 /// the legacy BackendApi. Main owns Google identity, connected Blogger blogs,
 /// publishing, canonical posts and media reconciliation.
-class MainBloggerApi {
+class MainBloggerApi implements BloggerVideoSocialApi {
   static const int directMail2BloggerImageMaxBytes = 3 * 1024 * 1024;
   static const int bloggerEditorImageMaxBytes = 15 * 1024 * 1024;
 
@@ -343,6 +345,58 @@ class MainBloggerApi {
         '/api/search',
         query: {'q': query.trim()},
       );
+
+  @override
+  Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) {
+    final keys = postKeys.map((key) => key.trim())
+        .where((key) => key.isNotEmpty && key.length <= 2048)
+        .toSet().take(100).toList();
+    if (keys.isEmpty) {
+      return Future.value({'reactions': <String, dynamic>{},
+        'comments': <String, dynamic>{}, 'reposts': <String, dynamic>{}});
+    }
+    return _request('GET', '/api/feed/engagement',
+        query: {'postKeys': keys.join(',')});
+  }
+
+  @override
+  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) {
+    final key = postKey.trim();
+    if (key.isEmpty || key.length > 2048) {
+      throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
+    }
+    return _request(liked ? 'POST' : 'DELETE', '/api/reactions',
+        body: {'postKey': key});
+  }
+
+  @override
+  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) {
+    final key = postKey.trim();
+    if (key.isEmpty || key.length > 2048) {
+      throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
+    }
+    return _request(reposted ? 'POST' : 'DELETE', '/api/reposts',
+        body: {'postKey': key});
+  }
+
+  @override
+  Future<Map<String, dynamic>> listPostComments(String postKey) {
+    final key = postKey.trim();
+    if (key.isEmpty || key.length > 2048) {
+      throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
+    }
+    return _request('GET', '/api/comments', query: {'postKey': key});
+  }
+
+  @override
+  Future<Map<String, dynamic>> createPostComment(String postKey, String body) {
+    final key = postKey.trim();
+    final content = body.trim();
+    if (key.isEmpty || key.length > 2048 || content.isEmpty || content.length > 2000) {
+      throw ArgumentError('A valid post key and comment up to 2,000 characters are required');
+    }
+    return _request('POST', '/api/comments', body: {'postKey': key, 'body': content});
+  }
 
   /// Public topic discovery shared by the web Explore surface.
   Future<Map<String, dynamic>> getPublicTopics() =>
