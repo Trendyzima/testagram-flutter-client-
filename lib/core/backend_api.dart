@@ -753,11 +753,15 @@ class BackendApi implements BloggerVideoSocialApi {
         : payload;
     final rawReactions = data['reactions'];
     final rawReposts = data['reposts'];
+    final rawQuotes = data['quotes'];
     final reaction = rawReactions is Map && rawReactions[postId] is Map
         ? Map<String, dynamic>.from(rawReactions[postId] as Map)
         : <String, dynamic>{};
     final repost = rawReposts is Map && rawReposts[postId] is Map
         ? Map<String, dynamic>.from(rawReposts[postId] as Map)
+        : <String, dynamic>{};
+    final quote = rawQuotes is Map && rawQuotes[postId] is Map
+        ? Map<String, dynamic>.from(rawQuotes[postId] as Map)
         : <String, dynamic>{};
     var bookmarked = false;
     try {
@@ -774,6 +778,7 @@ class BackendApi implements BloggerVideoSocialApi {
         'is_liked': reaction['liked'] == true,
         'reposts': repost['count'] ?? 0,
         'is_reposted': repost['reposted'] == true,
+        'quotes': quote['count'] ?? 0,
         'is_bookmarked': bookmarked,
       },
     };
