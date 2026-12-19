@@ -1216,9 +1216,9 @@ class BackendApi implements BloggerVideoSocialApi {
     final mapped = rows.map((post) {
       final html = (post['html'] ?? '').toString();
       final content = html
-          .replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\\1>', caseSensitive: false), ' ')
+          .replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ')
           .replaceAll(RegExp(r'<[^>]+>'), ' ')
-          .replaceAll(RegExp(r'\\s+'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
       final image = (post['image'] ?? '').toString();
       final video = (post['video'] ?? '').toString();
@@ -1376,7 +1376,7 @@ class BackendApi implements BloggerVideoSocialApi {
       throw ArgumentError.value(targetUserId, 'targetUserId', 'Invalid Testagram account UUID');
     }
     return _request('DELETE', baseUri.resolve('/api/blocks'),
-        body: {'userId': id});
+        body: {'userId': id}, includeDeleteBody: true);
   }
 
   /// Reads the canonical federation preference through the public Backend API.
