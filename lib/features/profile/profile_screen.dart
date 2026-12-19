@@ -174,6 +174,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         videoUri.scheme == 'https' &&
         videoUri.userInfo.isEmpty &&
         videoUri.host.isNotEmpty &&
+        post['provider'] == 'blogger' &&
         !isYouTube) {
       Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => BloggerVideoPlayerScreen(
