@@ -1,9 +1,6 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -67,21 +64,15 @@ class BloggerPlayback {
 }
 
 class BloggerVideoFeedClient {
-  BloggerVideoFeedClient(this.baseUri, {http.Client? client})
-      : _client = client ?? http.Client();
-  final Uri baseUri;
-  final http.Client _client;
+  BloggerVideoFeedClient(this.api);
+  final BloggerVideoSocialApi api;
 
   Future<List<BloggerVideoPost>> loadVideos({int startIndex = 1}) async {
-    final uri = baseUri.resolve('/api/public/videos').replace(
-      queryParameters: {'maxResults': '30', 'startIndex': '$startIndex'});
-    final response = await _client.get(uri, headers: const {
-      'accept': 'application/json', 'cache-control': 'no-cache'});
-    if (response.statusCode != 200) {
-      throw StateError('Main Blogger video feed returned HTTP ${response.statusCode}');
-    }
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map || decoded['feed'] is! Map) {
+    final decoded = await api.getPublicVideos(
+      maxResults: 30,
+      startIndex: startIndex,
+    );
+    if (decoded['feed'] is! Map) {
       throw const FormatException('Invalid Main Blogger video feed');
     }
     final entries = (decoded['feed'] as Map)['entry'];
@@ -97,15 +88,8 @@ class BloggerVideoFeedClient {
   }
 
   Future<BloggerPlayback> resolve(String postKey) async {
-    final uri = baseUri.resolve('/api/public/blogger-video')
-        .replace(queryParameters: {'postKey': postKey});
-    final response = await _client.get(uri, headers: const {
-      'accept': 'application/json', 'cache-control': 'no-cache'});
-    if (response.statusCode != 200) {
-      throw StateError('Blogger player resolution returned HTTP ${response.statusCode}');
-    }
-    final body = jsonDecode(response.body);
-    if (body is! Map || body['provider'] != 'blogger' ||
+    final body = await api.resolvePublicBloggerVideo(postKey);
+    if (body['provider'] != 'blogger' ||
         body['resolved'] != true || body['videoUrl'] is! String) {
       throw const FormatException('Main did not return a verified Blogger player');
     }
@@ -141,13 +125,10 @@ class BloggerVideoFeedClient {
       uri.scheme == 'https' && uri.host.toLowerCase() == 'www.blogger.com' &&
       uri.path == '/video.g' && (uri.queryParameters['token'] ?? '').isNotEmpty;
 
-  void close() => _client.close();
+  void close() {}
 }
-
 class BloggerVideoFeedScreen extends StatefulWidget {
-  const BloggerVideoFeedScreen({super.key, required this.mainWorkerBaseUri,
-    required this.api, this.isActive = true});
-  final Uri mainWorkerBaseUri;
+  const BloggerVideoFeedScreen({super.key, required this.api, this.isActive = true});
   final BloggerVideoSocialApi api;
   final bool isActive;
 
@@ -171,7 +152,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   void initState() {
     super.initState();
     _pages = PageController();
-    _client = BloggerVideoFeedClient(widget.mainWorkerBaseUri);
+    _client = BloggerVideoFeedClient(widget.api);
     if (widget.isActive) _load();
   }
 
