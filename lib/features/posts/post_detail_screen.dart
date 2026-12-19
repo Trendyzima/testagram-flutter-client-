@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/backend_api.dart';
 import '../discovery/hashtag_screen.dart';
 import '../feed/social_post_text.dart';
 import '../profile/profile_screen.dart';
+import '../video/blogger_video_feed_screen.dart';
 import 'post_interactions_screen.dart';
 
 /// Returns a viewer-bound CDN header only for the exact HTTPS URL authorized
@@ -64,12 +66,34 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   Future<void> _recordBrowsingHistory() async {
     try {
-      await widget.api.recordBrowsingHistory(
-        entityType: 'post',
-        entityId: widget.postId,
-        metadata: const {'source': 'post_detail'},
-      );
+      await widget.api.recordPostView(widget.postId);
     } catch (_) {}
+  }
+
+  Future<void> _openPostVideo() async {
+    final post = _post;
+    final video = (post?['video'] ?? '').toString().trim();
+    final uri = Uri.tryParse(video);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return;
+    if (post?['provider'] == 'blogger') {
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => BloggerVideoPlayerScreen(
+          api: widget.api,
+          postKey: video,
+          title: (post?['title'] ?? 'Blogger video').toString(),
+          author: (post?['author'] ?? 'Testagram creator').toString(),
+          description: (post?['content'] ?? '').toString(),
+          thumbnailUrl: (post?['image_url'] ?? '').toString().isEmpty
+              ? null
+              : post?['image_url'].toString(),
+        ),
+      ));
+      return;
+    }
+    if (post?['provider'] == 'youtube') {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   @override
@@ -246,6 +270,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final name = (authorMap['display_name'] ?? authorMap['username'] ?? 'Testagram user').toString();
     final username = (authorMap['username'] ?? '').toString();
     final imageUrl = (post?['image_url'] ?? '').toString();
+    final videoUrl = (post?['video'] ?? '').toString();
     final mediaUrl = imageUrl.isNotEmpty
         ? imageUrl
         : ((post?['media_urls'] is List && (post!['media_urls'] as List).isNotEmpty)
@@ -300,6 +325,17 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                               ),
+                            ),
+                          ),
+                        if (videoUrl.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                            child: OutlinedButton.icon(
+                              onPressed: _openPostVideo,
+                              icon: const Icon(Icons.play_circle_outline),
+                              label: Text(post['provider'] == 'youtube'
+                                  ? 'Open external video source'
+                                  : 'Play Blogger video'),
                             ),
                           ),
                         Padding(
