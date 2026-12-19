@@ -1138,12 +1138,17 @@ class BackendApi implements BloggerVideoSocialApi {
       throw const BackendApiException('Sign in to load your Testagram profile.');
     }
     final response = await getProfile(user['id'].toString());
-    final profile = Map<String, dynamic>.from(response['data'] as Map)
+    final canonical = Map<String, dynamic>.from(response['data'] as Map);
+    final profile = canonical
       ..['is_self'] = true
       ..['can_view_posts'] = true
       ..['protected_account'] = false
-      ..['display_name'] = user['displayName'] ?? profileNameFallback(response['data'])
-      ..['avatar_url'] = user['avatarUrl'] ?? response['data']['avatar_url'];
+      ..['display_name'] = profileNameFallback(canonical).isNotEmpty
+          ? profileNameFallback(canonical)
+          : (user['displayName'] ?? '')
+      // Main's member DTO already prefers the member-owned Blogger avatar.
+      // Never overwrite it with the Google provider fallback from /api/me.
+      ..['avatar_url'] = canonical['avatar_url'] ?? user['avatarUrl'];
     return {'data': profile};
   }
 
