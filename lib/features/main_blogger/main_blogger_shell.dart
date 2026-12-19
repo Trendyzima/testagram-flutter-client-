@@ -79,15 +79,1571 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       final callback = await callbackFuture;
       if (callback.queryParameters['state'] != state) throw const MainBloggerApiException('Blogger authorization could not be verified. Start again.');
       final status = callback.queryParameters['status'] ?? 'authorization_failed';
+      final rawDiagnostic = callback.queryParameters['diagnostic']?.trim() ?? '';
+      // Main returns a stable, non-secret diagnostic code for failed provider
+      // callbacks. Preserve it for support and parity with the web account UI;
+      // never display raw provider payloads or OAuth credentials.
+      final diagnostic = RegExp(r'^[a-zA-Z0-9_.-]{1,80}
+    } on TimeoutException {
+      if (!automatic && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Blogger authorization was not completed. You can retry from your account.')));
+    } catch (error) {
+      if (mounted && !automatic) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      _bloggerConnectBusy = false;
+    }
+  }
+
+  Future<void> _openBloggerSetup() async {
+    _refreshBloggerOnResume = true;
+    final opened = await launchUrl(Uri.parse('https://www.blogger.com/'), mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      _refreshBloggerOnResume = false;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open Blogger. Please try again.')));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _refreshBloggerOnResume && mounted) {
+      _refreshBloggerOnResume = false;
+      unawaited(_refreshBlogs());
+    }
+  }
+
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    _loadExplore();
+    _loadNotifications();
+    _blogRefreshTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+      if (mounted && _blogs.isNotEmpty && !_blogDiscoveryLoading) {
+        unawaited(_refreshBlogs().catchError((Object _) {}));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _blogRefreshTimer?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadExplore() async {
+    if (mounted) setState(() { _exploreLoading = true; _exploreError = null; });
+    try {
+      final values = await Future.wait([
+        widget.api.getPublicTopics(),
+        widget.api.getSuggestedMembers(),
+      ]);
+      final rawTopics = values[0]['topics'];
+      final rawSuggestions = values[1]['suggestions'];
+      if (!mounted) return;
+      setState(() {
+        _topics = rawTopics is List
+            ? rawTopics.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+            : [];
+        _suggestions = rawSuggestions is List
+            ? rawSuggestions.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+            : [];
+      });
+    } catch (error) {
+      if (mounted) setState(() => _exploreError = error.toString());
+    } finally {
+      if (mounted) setState(() => _exploreLoading = false);
+    }
+  }
+
+  Future<void> _loadNotifications() async {
+    if (mounted) setState(() { _notificationsLoading = true; _notificationsError = null; });
+    try {
+      final response = await widget.api.getNotifications();
+      final raw = response['notifications'];
+      if (!mounted) return;
+      setState(() {
+        _notifications = raw is List
+            ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+            : [];
+        _unreadNotifications = (response['unread'] as num?)?.toInt() ?? 0;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _notificationsError = error.toString());
+    } finally {
+      if (mounted) setState(() => _notificationsLoading = false);
+    }
+  }
+
+  Future<void> _runSearch([String? value]) async {
+    final query = (value ?? _searchController.text).trim();
+    if (query.isEmpty || _searchLoading) return;
+    _searchController.text = query;
+    setState(() { _searchLoading = true; _searchError = null; });
+    try {
+      final response = await widget.api.search(query);
+      if (mounted) setState(() => _searchResults = response);
+    } catch (error) {
+      if (mounted) setState(() => _searchError = error.toString());
+    } finally {
+      if (mounted) setState(() => _searchLoading = false);
+    }
+  }
+
+  Future<void> _markNotificationRead(Map<String, dynamic> item) async {
+    final id = (item['id'] ?? '').toString();
+    if (id.isEmpty || item['read_at'] != null) return;
+    try {
+      await widget.api.markNotificationRead(id);
+      if (!mounted) return;
+      setState(() {
+        item['read_at'] = DateTime.now().toUtc().toIso8601String();
+        if (_unreadNotifications > 0) _unreadNotifications -= 1;
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not mark notification as read: $error')),
+        );
+      }
+    }
+  }
+
+  void _openComposer() {
+    _composeReturnTab = _tab < 6 ? _tab : 0;
+    setState(() => _tab = 6);
+  }
+
+  Future<void> _onPublished() async {
+    await _load();
+    if (mounted) setState(() => _tab = _composeReturnTab);
+  }
+
+  Future<bool> _waitForBloggerSync({int maxAttempts = 15}) async {
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        final status = await widget.api.getBloggerSyncStatus();
+        if (status['syncing'] != true) return status['ready'] == true;
+      } catch (_) {
+        return false;
+      }
+      await Future.delayed(const Duration(seconds: 1));
+    }
+    return false;
+  }
+
+  Future<void> _load() async {
+    if (mounted) setState(() { _loading = true; _error = null; _blogSyncPending = false; });
+    try {
+      final values = await Future.wait([
+        widget.api.getMe(),
+        widget.api.getPublicFeed(maxResults: 40),
+      ]);
+      var meResponse = values[0];
+      var feedResponse = values[1];
+      final onboarding = meResponse['bloggerOnboarding'];
+      final onboardingStatus = onboarding is Map ? (onboarding['status'] ?? '').toString() : '';
+      final onboardingError = onboarding is Map ? (onboarding['last_error_code'] ?? '').toString() : '';
+      if (onboardingStatus == 'authorization_required') {
+        if (!_autoBloggerConnectAttempted && onboardingError.isEmpty) {
+          _autoBloggerConnectAttempted = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_connectBlogger(automatic: true));
+          });
+        }
+        _blogDiscoveryError = switch (onboardingError) {
+          'google_account_mismatch' =>
+            'The saved Blogger authorization needs a fresh identity check. Reconnect the Google account that owns your blogs; it can be different from your Testagram sign-in.',
+          'google_identity_reverification_failed' =>
+            'Testagram could not re-verify the saved Blogger authorization. Reconnect the Google account that owns your Blogger blogs.',
+          'blogger_scope_missing' =>
+            'Google Blogger permission is missing. Reconnect and approve Blogger access.',
+          'refresh_token_missing' =>
+            'Google did not provide durable Blogger access. Reconnect and approve the requested permission.',
+          _ => 'Blogger authorization needs attention. Reconnect Blogger on the Testagram website.',
+        };
+      }
+      final retryLegacyBloggerGrant = onboardingStatus == 'authorization_required' && onboardingError == 'google_account_mismatch';
+      if (const {'connected', 'blogger_setup_required', 'discovery_error'}.contains(onboardingStatus) || retryLegacyBloggerGrant) {
+        if (mounted) {
+          setState(() {
+            _blogDiscoveryLoading = true;
+            _blogDiscoveryError = null;
+          });
+        }
+        try {
+          final discovery = await widget.api.refreshConnectedBlogs();
+          final syncPending = discovery['syncQueued'] == true
+              ? !await _waitForBloggerSync()
+              : false;
+          if (mounted) setState(() => _blogSyncPending = syncPending);
+          meResponse = await widget.api.getMe();
+          feedResponse = await widget.api.getPublicFeed(maxResults: 40);
+        } catch (error) {
+          _blogDiscoveryError = error.toString();
+        } finally {
+          if (mounted) setState(() => _blogDiscoveryLoading = false);
+        }
+      }
+      final user = meResponse['user'];
+      final rawBlogs = meResponse['blogs'];
+      final feed = feedResponse['feed'];
+      final rawEntries = feed is Map ? feed['entry'] : null;
+      if (user is! Map || rawBlogs is! List || rawEntries is! List) {
+        throw const MainBloggerApiException('Main returned an incomplete account or feed response.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _me = Map<String, dynamic>.from(user);
+        _blogs = rawBlogs.whereType<Map>()
+            .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
+            .map((value) => Map<String, dynamic>.from(value)).toList();
+        _entries = rawEntries.whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList();
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      _feedPage(),
+      _explorePage(),
+      _searchPage(),
+      BloggerVideoFeedScreen(api: widget.api, isActive: _tab == 3),
+      _notificationsPage(),
+      _accountPage(),
+      _composePage(),
+    ];
+    final composing = _tab == 6;
+    final isVideo = _tab == 3;
+    return Scaffold(
+      appBar: isVideo ? null : AppBar(
+        leading: composing
+            ? IconButton(
+                tooltip: 'Back',
+                onPressed: () => setState(() => _tab = _composeReturnTab),
+                icon: const Icon(Icons.arrow_back_rounded),
+              )
+            : null,
+        title: Text(composing ? 'Create post' : 'testagram'),
+        actions: [
+          if (!composing)
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: _loading || _exploreLoading || _notificationsLoading
+                  ? null
+                  : () {
+                      if (_tab == 1) {
+                        _loadExplore();
+                      } else if (_tab == 4) {
+                        _loadNotifications();
+                      } else if (_tab == 5) {
+                        _refreshAccount();
+                      } else if (_tab == 0) {
+                        _load();
+                      } else if (_tab == 2) {
+                        _runSearch();
+                      }
+                    },
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+        ],
+      ),
+      body: IndexedStack(index: _tab, children: pages),
+      floatingActionButton: composing ? null : FloatingActionButton.extended(
+        onPressed: _openComposer,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Post'),
+      ),
+      bottomNavigationBar: composing ? null : NavigationBar(
+        selectedIndex: _tab < 6 ? _tab : 0,
+        onDestinationSelected: (value) => setState(() => _tab = value),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+          const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'Explore'),
+          const NavigationDestination(icon: Icon(Icons.search_rounded), selectedIcon: Icon(Icons.search_rounded), label: 'Search'),
+          const NavigationDestination(icon: Icon(Icons.play_circle_outline_rounded), selectedIcon: Icon(Icons.play_circle_rounded), label: 'Videos'),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: _unreadNotifications > 0,
+              label: Text(_unreadNotifications > 99 ? '99+' : '$_unreadNotifications'),
+              child: const Icon(Icons.notifications_none_rounded),
+            ),
+            selectedIcon: const Icon(Icons.notifications_rounded),
+            label: 'Alerts',
+          ),
+          const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+        ],
+      ),
+    );
+  }
+
+  Widget _explorePage() {
+    if (_exploreLoading && _topics.isEmpty && _suggestions.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_exploreError != null && _topics.isEmpty && _suggestions.isEmpty) {
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off_outlined, size: 40),
+          const SizedBox(height: 12),
+          Text(_exploreError!, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _loadExplore, child: const Text('Retry')),
+        ]),
+      ));
+    }
+    return RefreshIndicator(
+      onRefresh: _loadExplore,
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 90), children: [
+        Text('Explore Testagram', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 6),
+        Text('Discover real topics and creators from the shared Blueski network.', style: Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height: 22),
+        Text('Topics gaining attention', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        if (_topics.isEmpty) const Text('No public topics are trending yet.'),
+        Wrap(spacing: 8, runSpacing: 8, children: _topics.map((topic) {
+          final name = (topic['name'] ?? '').toString();
+          return ActionChip(
+            label: Text('#$name'),
+            onPressed: name.isEmpty ? null : () {
+              _searchController.text = name;
+              setState(() => _tab = 2);
+              _runSearch(name);
+            },
+          );
+        }).toList()),
+        const SizedBox(height: 24),
+        Text('Creators to discover', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        if (_suggestions.isEmpty) const Text('No creator suggestions are available yet.'),
+        ..._suggestions.map((person) {
+          final name = (person['display_name'] ?? person['username'] ?? 'Testagram member').toString();
+          final username = (person['username'] ?? '').toString();
+          final bio = (person['bio'] ?? '').toString();
+          final avatar = (person['avatar_url'] ?? '').toString();
+          return Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+                child: avatar.startsWith('https://') ? null : Text(name.isNotEmpty ? name.characters.first.toUpperCase() : 'T'),
+              ),
+              title: Text(name),
+              subtitle: Text([if (username.isNotEmpty) '@$username', if (bio.isNotEmpty) bio].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+            ),
+          );
+        }),
+      ]),
+    );
+  }
+
+  Widget _searchPage() {
+    final groups = <String, List<Map<String, dynamic>>>{
+      'People': _searchRows('people'),
+      'Posts': _searchRows('posts'),
+      'Communities': _searchRows('communities'),
+      'Questions': _searchRows('questions'),
+      'Answers': _searchRows('answers'),
+      'Pages': _searchRows('pages'),
+      'Media': _searchRows('media'),
+      'Hashtags': _searchRows('hashtags'),
+    };
+    final populated = groups.entries.where((entry) => entry.value.isNotEmpty).toList();
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onSubmitted: _runSearch,
+          decoration: InputDecoration(
+            hintText: 'Search people, posts, topics and communities',
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: IconButton(
+              tooltip: 'Search',
+              onPressed: _searchLoading ? null : _runSearch,
+              icon: const Icon(Icons.arrow_forward_rounded),
+            ),
+          ),
+        ),
+      ),
+      if (_searchLoading) const LinearProgressIndicator(),
+      if (_searchError != null) Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(_searchError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ),
+      Expanded(
+        child: _searchController.text.trim().isEmpty
+            ? const Center(child: Text('Search the shared Testagram network.'))
+            : populated.isEmpty && !_searchLoading
+                ? const Center(child: Text('No matching results yet.'))
+                : ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 90), children: [
+                    for (final group in populated) Card(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                            child: Text(group.key, style: Theme.of(context).textTheme.titleMedium),
+                          ),
+                          ...group.value.take(8).map((item) {
+                            final title = (item['display_name'] ?? item['name'] ?? item['title'] ?? item['username'] ?? item['preferred_username'] ?? 'Testagram result').toString();
+                            final subtitle = (item['bio'] ?? item['description'] ?? item['content_text'] ?? item['domain'] ?? item['created_at'] ?? '').toString();
+                            final avatar = (item['avatar_url'] ?? '').toString();
+                            return ListTile(
+                              leading: CircleAvatar(
+                                backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+                                child: avatar.startsWith('https://') ? null : Text(title.isNotEmpty ? title.characters.first.toUpperCase() : 'T'),
+                              ),
+                              title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              subtitle: subtitle.isEmpty ? null : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            );
+                          }),
+                        ]),
+                      ),
+                    ),
+                  ]),
+      ),
+    ]);
+  }
+
+  List<Map<String, dynamic>> _searchRows(String key) {
+    final raw = _searchResults[key];
+    return raw is List
+        ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+        : [];
+  }
+
+  Widget _notificationsPage() {
+    if (_notificationsLoading && _notifications.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_notificationsError != null && _notifications.isEmpty) {
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.notifications_off_outlined, size: 40),
+          const SizedBox(height: 12),
+          Text(_notificationsError!, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _loadNotifications, child: const Text('Retry')),
+        ]),
+      ));
+    }
+    if (_notifications.isEmpty) return const Center(child: Text('You are all caught up.'));
+    return RefreshIndicator(
+      onRefresh: _loadNotifications,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
+        itemCount: _notifications.length,
+        separatorBuilder: (_, __) => const Divider(height: 1),
+        itemBuilder: (context, index) {
+          final item = _notifications[index];
+          final name = (item['display_name'] ?? 'Testagram').toString();
+          final rawKind = (item['kind'] ?? 'activity').toString();
+          final isBloggerOnboarding = rawKind == 'blogger_onboarding';
+          final isBloggerSetup = rawKind == 'blogger_setup_required';
+          final kind = isBloggerOnboarding ? 'Set up Blogger'
+              : isBloggerSetup ? 'Create your Blogger blog' : rawKind.replaceAll('_', ' ');
+          final target = (item['target_key'] ?? item['entity_key'] ?? '').toString();
+          final subtitle = isBloggerOnboarding
+              ? 'Connect the Google account that owns your Blogger blogs.'
+              : isBloggerSetup
+                  ? 'No Blogger blog was found. Create one, then return to Testagram; it will connect automatically.'
+                  : target;
+          final read = item['read_at'] != null;
+          final avatar = (item['avatar_url'] ?? '').toString();
+          return ListTile(
+            tileColor: read ? null : Theme.of(context).colorScheme.primary.withValues(alpha: 0.06),
+            leading: CircleAvatar(
+              backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+              child: avatar.startsWith('https://') ? null : Text(name.isNotEmpty ? name.characters.first.toUpperCase() : 'T'),
+            ),
+            title: Text('$name · $kind', maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: subtitle.isEmpty ? null : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+            trailing: isBloggerOnboarding || isBloggerSetup
+                ? const Icon(Icons.chevron_right_rounded)
+                : read ? null : IconButton(
+                    tooltip: 'Mark as read',
+                    onPressed: () => _markNotificationRead(item),
+                    icon: const Icon(Icons.mark_email_read_outlined),
+                  ),
+            onTap: isBloggerOnboarding || isBloggerSetup
+                ? () async {
+                    await _markNotificationRead(item);
+                    if (isBloggerOnboarding) {
+                      await _connectBlogger();
+                    } else {
+                      await _openBloggerSetup();
+                    }
+                  }
+                : () => _markNotificationRead(item),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _feedPage() {
+    if (_loading && _entries.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (_error != null && _entries.isEmpty) {
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off_outlined, size: 42),
+          const SizedBox(height: 12),
+          Text(_error!, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _load, child: const Text('Retry')),
+        ]),
+      ));
+    }
+    if (_entries.isEmpty) {
+      return Center(child: Text(_blogSyncPending
+          ? 'Your Blogger posts are still syncing. Testagram will show them as soon as indexing finishes.'
+          : 'No public posts yet.'));
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+        itemCount: _entries.length + (_blogSyncPending ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (_blogSyncPending && index == 0) {
+            return const ListTile(
+              leading: Icon(Icons.sync, color: Colors.orange),
+              title: Text('Blogger posts are still syncing'),
+              subtitle: Text('Your feed will update when the first posts finish indexing.'),
+            );
+          }
+          return _postCard(_entries[index - (_blogSyncPending ? 1 : 0)]);
+        },
+      ),
+    );
+  }
+
+  Widget _postCard(Map<String, dynamic> entry) {
+    String atom(Map? value) => (value?['\$t'] ?? '').toString();
+    final title = atom(entry['title'] is Map ? entry['title'] as Map : null);
+    final content = atom(entry['content'] is Map ? entry['content'] as Map : null);
+    final authorRows = entry['author'];
+    final author = authorRows is List && authorRows.isNotEmpty && authorRows.first is Map
+        ? atom((authorRows.first as Map)['name'] is Map ? (authorRows.first as Map)['name'] as Map : null)
+        : 'Testagram member';
+    final published = atom(entry['published'] is Map ? entry['published'] as Map : null);
+    final linkRows = entry['link'];
+    final postUrl = linkRows is List
+        ? linkRows.whereType<Map>().where((item) => item['rel'] == 'alternate').map((item) => item['href']?.toString() ?? '').firstWhere((value) => value.isNotEmpty, orElse: () => '')
+        : '';
+    final iframe = RegExp(r"""<iframe\b[^>]*src=["']([^"']+)["']""", caseSensitive: false).firstMatch(content)?.group(1);
+    final image = RegExp(r"""<img\b[^>]*src=["']([^"']+)["']""", caseSensitive: false).firstMatch(content)?.group(1);
+    final video = RegExp(r"""<video\b[^>]*src=["']([^"']+)["']""", caseSensitive: false).firstMatch(content)?.group(1);
+    final plain = content.replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final postUri = postUrl.isEmpty ? null : Uri.tryParse(postUrl);
+    final safePostUrl = postUri != null && postUri.scheme == 'https' ? postUrl : '';
+    final iframeUri = iframe == null ? null : Uri.tryParse(iframe);
+    final safeIframeUrl = iframeUri != null && iframeUri.scheme == 'https' &&
+        (iframeUri.host == 'www.blogger.com' || iframeUri.host == 'www.youtube-nocookie.com') ? iframe : null;
+    final isBloggerNativeVideo = iframeUri != null && iframeUri.scheme == 'https' &&
+        iframeUri.host == 'www.blogger.com' && iframeUri.path == '/video.g' &&
+        (iframeUri.queryParameters['token'] ?? '').length >= 8;
+    final videoUri = video == null ? null : Uri.tryParse(video);
+    final safeVideo = videoUri != null && videoUri.scheme == 'https' &&
+        (videoUri.host == 'blogger.googleusercontent.com' ||
+         videoUri.host.endsWith('.blogger.googleusercontent.com') ||
+         videoUri.host == 'googlevideo.com' ||
+         videoUri.host.endsWith('.googlevideo.com')) ? video : null;
+    final imageUri = image == null ? null : Uri.tryParse(image);
+    final safeImage = imageUri != null && imageUri.scheme == 'https' &&
+        (imageUri.host == 'blogger.googleusercontent.com' ||
+         imageUri.host.endsWith('.blogger.googleusercontent.com') ||
+         imageUri.host == 'bp.blogspot.com' ||
+         imageUri.host.endsWith('.bp.blogspot.com')) ? image : null;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const CircleAvatar(radius: 17, child: Icon(Icons.person, size: 18)),
+            const SizedBox(width: 9),
+            Expanded(child: Text(author, style: const TextStyle(fontWeight: FontWeight.w700))),
+            Text(published.length >= 10 ? published.substring(0, 10) : published,
+                style: Theme.of(context).textTheme.labelSmall),
+          ]),
+          const SizedBox(height: 12),
+          if (title.isNotEmpty) Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          if (iframe != null && isBloggerNativeVideo && !kIsWeb) ...[
+            const SizedBox(height: 10),
+            BloggerNativeVideoPlayer(key: ValueKey(iframe), url: iframe),
+          ] else if (safeIframeUrl != null) ...[
+            const SizedBox(height: 10),
+            _mediaLink(safeIframeUrl, 'Open video'),
+          ] else if (safeVideo != null) ...[
+            const SizedBox(height: 10),
+            _mediaLink(safeVideo, 'Open Blogger video'),
+          ] else if (safeImage != null) ...[
+            const SizedBox(height: 10),
+            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(safeImage, width: double.infinity, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox(height: 100, child: Center(child: Icon(Icons.broken_image_outlined))))),
+          ],
+          if (plain.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(plain.length > 500 ? '${plain.substring(0, 500)}…' : plain),
+          ],
+          if (safePostUrl.isNotEmpty) Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => launchUrl(Uri.parse(safePostUrl), mode: LaunchMode.externalApplication),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: const Text('Open post'),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _mediaLink(String url, String label) => OutlinedButton.icon(
+    onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+    icon: const Icon(Icons.play_circle_outline),
+    label: Text(label),
+  );
+
+  Widget _composePage() => _MainBloggerComposer(
+    ownerId: (_me['id'] ?? 'unknown').toString(),
+    blogs: _blogs,
+    onRefreshBlogs: _refreshBlogs,
+    onPublished: _onPublished,
+    api: widget.api,
+  );
+
+  Future<void> _refreshBlogs() async {
+    if (mounted) {
+      setState(() {
+        _blogDiscoveryLoading = true;
+        _blogDiscoveryError = null;
+        _blogSyncPending = false;
+      });
+    }
+    try {
+      final discovery = await widget.api.refreshConnectedBlogs();
+      final syncPending = discovery['syncQueued'] == true
+          ? !await _waitForBloggerSync()
+          : false;
+      if (mounted) setState(() => _blogSyncPending = syncPending);
+      final response = await widget.api.getMe();
+      final raw = response['blogs'];
+      if (raw is List && mounted) {
+        setState(() => _blogs = raw.whereType<Map>()
+            .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
+            .map((value) => Map<String, dynamic>.from(value)).toList());
+      }
+      try {
+        final feedResponse = await widget.api.getPublicFeed(maxResults: 40);
+        final rawFeed = feedResponse['feed'];
+        final rawEntries = rawFeed is Map ? rawFeed['entry'] : null;
+        if (rawEntries is List && mounted) {
+          setState(() => _entries = rawEntries.whereType<Map>()
+              .map((value) => Map<String, dynamic>.from(value)).toList());
+        }
+      } catch (_) { /* Keep the existing timeline if the feed refresh is temporarily unavailable. */ }
+    } catch (error) {
+      if (mounted) setState(() => _blogDiscoveryError = error.toString());
+      rethrow;
+    } finally {
+      if (mounted) setState(() => _blogDiscoveryLoading = false);
+    }
+  }
+
+  Future<void> _refreshAccount() async {
+    final response = await widget.api.getMe();
+    final user = response['user'];
+    final rawBlogs = response['blogs'];
+    if (!mounted || user is! Map || rawBlogs is! List) return;
+    setState(() {
+      _me = Map<String, dynamic>.from(user);
+      _blogs = rawBlogs.whereType<Map>()
+          .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
+          .map((value) => Map<String, dynamic>.from(value)).toList();
+    });
+  }
+
+  Widget _accountPage() {
+    final email = (_me['email'] ?? '').toString();
+    final name = (_me['displayName'] ?? _me['display_name'] ?? '').toString();
+    final customAvatar = (_me['customAvatarUrl'] ?? '').toString().trim();
+    final avatar = customAvatar.isNotEmpty ? customAvatar : (_me['avatarUrl'] ?? '').toString();
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      Center(child: CircleAvatar(
+        radius: 38,
+        backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+        child: avatar.startsWith('https://') ? null : Text(name.isNotEmpty ? name.characters.first.toUpperCase() : 'T', style: const TextStyle(fontSize: 24)),
+      )),
+      const SizedBox(height: 12),
+      Text(name.isEmpty ? 'Testagram account' : name, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+      Text(email, textAlign: TextAlign.center),
+      const SizedBox(height: 20),
+      ProfileAvatarStudio(
+        api: widget.api,
+        user: _me,
+        blogs: _blogs,
+        onSaved: _refreshAccount,
+      ),
+      const SizedBox(height: 20),
+      Text('Your connected Blogger blogs', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 8),
+      if (_blogDiscoveryLoading) const ListTile(
+        leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+        title: Text('Checking your existing Blogger blogs…'),
+        subtitle: Text('Testagram is syncing every blog this Google account can publish to.'),
+      ),
+      if (_blogSyncPending) const ListTile(
+        leading: Icon(Icons.sync, color: Colors.orange),
+        title: Text('Your Blogger posts are still syncing'),
+        subtitle: Text('Your connected blogs are saved. Testagram will show their published posts as soon as indexing finishes.'),
+      ),
+      if (_blogDiscoveryError != null) ListTile(
+        leading: const Icon(Icons.cloud_off_outlined),
+        title: const Text('Blogger discovery needs attention'),
+        subtitle: Text(_blogDiscoveryError!),
+      ),
+      if (_blogs.isEmpty && !_blogDiscoveryLoading && _blogDiscoveryError == null) const Text('No writable Blogger blogs have been discovered yet. Check your existing blogs before creating another one.'),
+      ..._blogs.map((blog) => ListTile(
+        leading: const Icon(Icons.article_outlined),
+        title: Text((blog['name'] ?? 'Blogger blog').toString()),
+        subtitle: Text((blog['url'] ?? '').toString()),
+        trailing: const Icon(Icons.verified_user_outlined),
+      )),
+      if (_blogs.isEmpty && !_blogDiscoveryLoading)
+        OutlinedButton.icon(
+          onPressed: _bloggerConnectBusy ? null : () => _connectBlogger(),
+          icon: const Icon(Icons.link),
+          label: Text(_bloggerConnectBusy ? 'Connecting Blogger…' : 'Connect Blogger securely'),
+        ),
+      if (_blogs.isEmpty && !_blogDiscoveryLoading)
+        OutlinedButton.icon(
+          onPressed: _openBloggerSetup,
+          icon: const Icon(Icons.open_in_new_rounded),
+          label: const Text('Create or open Blogger'),
+        ),
+      OutlinedButton.icon(onPressed: _refreshBlogs, icon: const Icon(Icons.sync), label: const Text('Refresh connected blogs')),
+      const SizedBox(height: 20),
+      FilledButton.tonalIcon(onPressed: widget.onSignOut, icon: const Icon(Icons.logout), label: const Text('Sign out')),
+    ]);
+  }
+}
+
+class _MainBloggerComposer extends StatefulWidget {
+  const _MainBloggerComposer({
+    required this.ownerId,
+    required this.blogs,
+    required this.api,
+    required this.onRefreshBlogs,
+    required this.onPublished,
+  });
+  final String ownerId;
+  final List<Map<String, dynamic>> blogs;
+  final MainBloggerApi api;
+  final Future<void> Function() onRefreshBlogs;
+  final Future<void> Function() onPublished;
+
+  @override
+  State<_MainBloggerComposer> createState() => _MainBloggerComposerState();
+}
+
+class _MainBloggerComposerState extends State<_MainBloggerComposer>
+    with WidgetsBindingObserver {
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  final _title = TextEditingController();
+  final _caption = TextEditingController();
+  String? _blogId;
+  final List<XFile> _selectedImages = <XFile>[];
+  XFile? _selectedVideo;
+  Map<String, dynamic>? _pendingDraft;
+  List<Map<String, dynamic>>? _verifiedMedia;
+  bool _busy = false;
+  bool _publishInDoubt = false;
+  String? _publishIdempotencyKey;
+  String? _draftSessionIdempotencyKey;
+  String? _error;
+  String? _notice;
+  int _restoredExpectedMediaCount = 0;
+  bool _restoreAttempted = false;
+  bool _awaitingBloggerEditorReturn = false;
+  bool _syncAfterBusyOperation = false;
+
+  String get _storageKey => 'testagram_blogger_composer_${widget.ownerId}';
+  bool get _hasSelectedMedia =>
+      _selectedImages.isNotEmpty || _selectedVideo != null || _restoredExpectedMediaCount > 0;
+  XFile? get _draftSeedFile => _selectedImages.isNotEmpty ? _selectedImages.first : _selectedVideo;
+  String get _draftMediaType => _selectedImages.isNotEmpty ? 'image' : 'video';
+  int get _expectedMediaCount => _restoredExpectedMediaCount > 0
+      ? _restoredExpectedMediaCount
+      : _selectedImages.length + (_selectedVideo == null ? 0 : 1);
+
+  @override
+  void didUpdateWidget(covariant _MainBloggerComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_blogId == null && widget.blogs.isNotEmpty) {
+      _blogId = widget.blogs.first['blog_id']?.toString();
+    }
+    if (oldWidget.blogs.isEmpty && widget.blogs.isNotEmpty && !_restoreAttempted) {
+      unawaited(_restorePendingDraft());
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.blogs.isNotEmpty) {
+      _blogId = widget.blogs.first['blog_id']?.toString();
+    }
+    unawaited(_restorePendingDraft());
+  }
+
+  Future<void> _persistDraftState() async {
+    if (_draftSessionIdempotencyKey == null && _pendingDraft == null) return;
+    try {
+      await _storage.write(
+        key: _storageKey,
+        value: jsonEncode({
+          'blogId': _blogId,
+          'postId': (_pendingDraft?['postId'] ?? '').toString(),
+          'uploadId': (_pendingDraft?['uploadId'] ?? '').toString(),
+          'provider': (_pendingDraft?['provider'] ?? '').toString(),
+          'uploadStatus': (_pendingDraft?['uploadStatus'] ?? '').toString(),
+          'sessionKey': _draftSessionIdempotencyKey,
+          'publishKey': _publishIdempotencyKey,
+          'expectedMediaCount': _expectedMediaCount,
+          'title': _title.text,
+          'caption': _caption.text,
+          'publishInDoubt': _publishInDoubt,
+        }),
+      );
+    } catch (_) {
+      // Publishing remains available if secure storage is temporarily unavailable.
+    }
+  }
+
+  Future<void> _clearDraftStorage() async {
+    try {
+      await _storage.delete(key: _storageKey);
+    } catch (_) {
+      // A stale recovery record cannot change Blogger ownership or publish state.
+    }
+  }
+
+  Future<void> _restorePendingDraft() async {
+    if (_restoreAttempted || widget.blogs.isEmpty) return;
+    _restoreAttempted = true;
+    try {
+      final raw = await _storage.read(key: _storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final blogId = (decoded['blogId'] ?? '').toString();
+      final sessionKey = (decoded['sessionKey'] ?? '').toString();
+      final expectedCount = decoded['expectedMediaCount'] is num
+          ? (decoded['expectedMediaCount'] as num).toInt()
+          : int.tryParse((decoded['expectedMediaCount'] ?? '').toString()) ?? 0;
+      if (blogId.isEmpty || sessionKey.isEmpty || expectedCount < 1 ||
+          !widget.blogs.any((blog) => blog['blog_id']?.toString() == blogId)) {
+        return;
+      }
+      if (!mounted) return;
+      _title.text = (decoded['title'] ?? '').toString();
+      _caption.text = (decoded['caption'] ?? '').toString();
+      setState(() {
+        _blogId = blogId;
+        _restoredExpectedMediaCount = expectedCount;
+        _draftSessionIdempotencyKey = sessionKey.isEmpty ? null : sessionKey;
+        _publishIdempotencyKey = (decoded['publishKey'] ?? '').toString().isEmpty
+            ? null
+            : (decoded['publishKey'] ?? '').toString();
+        _publishInDoubt = decoded['publishInDoubt'] == true;
+        _pendingDraft = {
+          'postId': (decoded['postId'] ?? '').toString(),
+          'uploadId': (decoded['uploadId'] ?? '').toString(),
+          'provider': (decoded['provider'] ?? '').toString(),
+          'uploadStatus': (decoded['uploadStatus'] ?? '').toString(),
+          'idempotencyKey': sessionKey,
+          'binaryUploaded': false,
+        };
+        _notice = decoded['provider'] == 'blogger-mail2blogger'
+            ? 'Recovered your Gmail-to-Blogger image upload. Check reconciliation status; do not resend while Blogger storage is being confirmed.'
+            : 'Recovered your pending Blogger draft and selected media count. Reopen the exact draft, then synchronize to verify it again before publishing.';
+      });
+    } catch (_) {
+      // The user can still continue with a fresh draft if local recovery fails.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _awaitingBloggerEditorReturn &&
+        !_busy &&
+        _pendingDraft != null) {
+      _awaitingBloggerEditorReturn = false;
+      if (_busy) {
+        _syncAfterBusyOperation = true;
+        return;
+      }
+      // Reconcile the exact draft on return. Main still verifies the Blogger
+      // post, owner, media URL and provider metadata before it can be published.
+      unawaited(_syncDraft());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _title.dispose();
+    _caption.dispose();
+    super.dispose();
+  }
+
+  bool _validBloggerId(String value) =>
+      value.length >= 5 &&
+      value.length <= 30 &&
+      value.runes.every((character) => character >= 48 && character <= 57);
+
+  void _runDeferredResumeSync() {
+    if (!_syncAfterBusyOperation || _busy || !mounted || _pendingDraft == null) return;
+    _syncAfterBusyOperation = false;
+    unawaited(_syncDraft());
+  }
+
+  Future<void> _openBloggerDraft(String blogId, String postId) async {
+    if (!_validBloggerId(blogId) || !_validBloggerId(postId)) {
+      if (mounted) {
+        setState(() => _error = 'Blogger returned an invalid draft address.');
+      }
+      return;
+    }
+    final uri = Uri.https('www.blogger.com', '/blog/post/edit/$blogId/$postId');
+    _awaitingBloggerEditorReturn = true;
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened) _awaitingBloggerEditorReturn = false;
+    if (!opened && mounted) {
+      setState(() => _error = 'Blogger could not be opened. Open the exact draft in Blogger, then return to synchronize.');
+    }
+  }
+
+  Future<void> _pickMedia(bool video) async {
+    final picker = ImagePicker();
+    if (video) {
+      final file = await picker.pickVideo(source: ImageSource.gallery);
+      if (file == null || !mounted) return;
+      unawaited(_clearDraftStorage());
+      setState(() {
+        _selectedVideo = file;
+        _restoredExpectedMediaCount = 0;
+        _pendingDraft = null;
+        _verifiedMedia = null;
+        _publishIdempotencyKey = null;
+        _draftSessionIdempotencyKey = null;
+        _publishInDoubt = false;
+        _error = null;
+        _notice = 'Video selected. You can combine it with up to 10 photos in one Blogger post.';
+      });
+      return;
+    }
+    final files = await picker.pickMultiImage();
+    if (files.isEmpty || !mounted) return;
+    final combined = <XFile>[..._selectedImages];
+    for (final file in files) {
+      if (!combined.any((item) => item.path == file.path && item.name == file.name)) {
+        combined.add(file);
+      }
+    }
+    if (combined.length > 10) {
+      setState(() => _error = 'A Testagram post can contain up to 10 photos and one video.');
+      return;
+    }
+    unawaited(_clearDraftStorage());
+    setState(() {
+      _selectedImages
+        ..clear()
+        ..addAll(combined);
+      _restoredExpectedMediaCount = 0;
+      _pendingDraft = null;
+      _verifiedMedia = null;
+      _publishIdempotencyKey = null;
+      _draftSessionIdempotencyKey = null;
+      _publishInDoubt = false;
+      _error = null;
+      _notice = '${combined.length} photo(s) selected${_selectedVideo == null ? '' : ' with a video'}. Add every selected item in the same Blogger draft before synchronizing.';
+    });
+  }
+
+  void _removeSelectedPhoto(XFile file) {
+    unawaited(_clearDraftStorage());
+    setState(() {
+      _selectedImages.remove(file);
+      _restoredExpectedMediaCount = 0;
+      _pendingDraft = null;
+      _verifiedMedia = null;
+      _publishIdempotencyKey = null;
+      _draftSessionIdempotencyKey = null;
+    });
+  }
+
+  void _removeSelectedVideo() {
+    unawaited(_clearDraftStorage());
+    setState(() {
+      _selectedVideo = null;
+      _restoredExpectedMediaCount = 0;
+      _pendingDraft = null;
+      _verifiedMedia = null;
+      _publishIdempotencyKey = null;
+      _draftSessionIdempotencyKey = null;
+    });
+  }
+
+  Future<void> _prepareBloggerDraft() async {
+    final blogId = _blogId;
+    final file = _draftSeedFile;
+    final type = _hasSelectedMedia ? _draftMediaType : null;
+    if (blogId == null || file == null || type == null) {
+      setState(() => _error = 'Choose a connected Blogger blog and at least one photo or video.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _notice = null; });
+    try {
+      _draftSessionIdempotencyKey ??= widget.api.newIdempotencyKey();
+      await _persistDraftState();
+      final sessionKey = _draftSessionIdempotencyKey!;
+      final mime = MainBloggerApi.mimeTypeForFile(file);
+      if (type == 'image') {
+        final images = _selectedImages.isNotEmpty
+            ? _selectedImages
+            : <XFile>[file];
+        for (final image in images) {
+          final imageMime = MainBloggerApi.mimeTypeForFile(image);
+          if (!MainBloggerApi.supportsBloggerEditorImage(
+            await image.length(),
+            imageMime,
+          )) {
+            throw const MainBloggerApiException(
+              'Each Blogger image must be JPEG, PNG, GIF, WebP or AVIF and no larger than 15 MB.',
+            );
+          }
+        }
+      }
+      final directMail2Blogger = _selectedImages.length == 1 &&
+          _selectedVideo == null &&
+          type == 'image' &&
+          MainBloggerApi.supportsDirectMail2BloggerImage(
+            await file.length(),
+            mime,
+          );
+      Map<String, dynamic> result;
+      if (directMail2Blogger) {
+        try {
+          result = await widget.api.uploadImage(
+            blogId: blogId,
+            file: file,
+            altText: _caption.text.trim(),
+            idempotencyKey: sessionKey,
+          );
+        } on MainBloggerApiException catch (error) {
+          if (error.statusCode != 412 && error.statusCode != 415) rethrow;
+          result = await widget.api.prepareBloggerEditorUpload(
+            blogId: blogId,
+            file: file,
+            mediaType: type,
+            idempotencyKey: sessionKey,
+          );
+        }
+      } else {
+        result = await widget.api.prepareBloggerEditorUpload(
+          blogId: blogId,
+          file: file,
+          mediaType: type,
+          idempotencyKey: sessionKey,
+        );
+      }
+      if (!mounted) return;
+      final mail2Blogger = result['provider'] == 'blogger-mail2blogger';
+      setState(() {
+        _pendingDraft = result;
+        _notice = mail2Blogger
+            ? 'Image sent through Gmail to your own Blogger blog. Gmail acceptance is not Blogger storage confirmation: check status until Testagram verifies the exact Blogger-hosted image before publishing.'
+            : 'Blogger created a draft in your own blog. In Blogger, choose Insert image or Insert video, add every selected file, save the draft, then return here to synchronize and verify the Blogger-hosted media.';
+      });
+      await _persistDraftState();
+      final postId = (result['postId'] ?? '').toString();
+      if (!mail2Blogger && postId.isNotEmpty) {
+        await _openBloggerDraft(blogId, postId);
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      _runDeferredResumeSync();
+    }
+  }
+
+  Future<void> _checkUploadStatus() async {
+    final key = (_pendingDraft?['idempotencyKey'] ?? _draftSessionIdempotencyKey ?? '').toString();
+    if (key.isEmpty) {
+      setState(() => _error = 'The Blogger upload has no reconciliation key. Start a new media draft.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final status = await widget.api.getUploadStatus(key);
+      if (!mounted) return;
+      final rawMedia = status['media'];
+      final media = rawMedia is Map ? Map<String, dynamic>.from(rawMedia) : null;
+      final verifiedMailImage = media != null &&
+          (media['id'] ?? '').toString().isNotEmpty &&
+          (media['blog_id'] ?? '').toString() == _blogId &&
+          (media['media_url'] ?? '').toString().startsWith('https://') &&
+          (media['mime_type'] ?? '').toString().toLowerCase().startsWith('image/');
+      final mail2Blogger = _pendingDraft?['provider'] == 'blogger-mail2blogger' || verifiedMailImage;
+      setState(() {
+        _pendingDraft = {...?_pendingDraft, ...status, 'provider': mail2Blogger ? 'blogger-mail2blogger' : (_pendingDraft?['provider'] ?? 'blogger'), 'idempotencyKey': key};
+        if (verifiedMailImage) _verifiedMedia = [media];
+        _notice = verifiedMailImage
+            ? 'Blogger verified and registered your image. It is ready to publish from this same canonical Blogger draft.'
+            : mail2Blogger
+                ? 'Gmail delivery is not proof of Blogger storage. Testagram is still reconciling the exact draft and hosted image; check again shortly.'
+                : (status['postId'] ?? '').toString().isNotEmpty
+                    ? 'Blogger draft found. Add every selected photo/video in Blogger, save as a draft, then synchronize it here.'
+                    : 'Blogger is still reconciling the draft. Wait a moment and check again.';
+      });
+      await _persistDraftState();
+      final postId = (status['postId'] ?? '').toString();
+      if (!mail2Blogger && postId.isNotEmpty && _blogId != null) {
+        await _openBloggerDraft(_blogId!, postId);
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      _runDeferredResumeSync();
+    }
+  }
+
+  Future<void> _syncDraft() async {
+    final draft = _pendingDraft;
+    final blogId = _blogId;
+    final postId = (draft?['postId'] ?? '').toString();
+    if (draft == null || blogId == null || !_validBloggerId(postId)) {
+      setState(() => _error = 'Create a Blogger media draft first.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final response = await widget.api.syncBloggerDraft(
+        blogId: blogId,
+        postId: postId,
+        status: 'DRAFT',
+      );
+      final media = response['media'];
+      final images = media is Map && media['registeredImages'] is List
+          ? (media['registeredImages'] as List).whereType<Map>().toList()
+          : <Map>[];
+      final videos = media is Map && media['registeredVideos'] is List
+          ? (media['registeredVideos'] as List).whereType<Map>().toList()
+          : <Map>[];
+      final all = [...images, ...videos];
+      if (all.isEmpty) {
+        throw const MainBloggerApiException('Blogger has not returned a verified photo or video yet. Check that you saved the media in the correct draft.');
+      }
+      final verified = all.map((item) => Map<String, dynamic>.from(item)).toList();
+      if (verified.length < _expectedMediaCount) {
+        throw MainBloggerApiException(
+          'Blogger verified ${verified.length} of $_expectedMediaCount selected media items. Add every selected photo/video to this same draft, save it, then synchronize again.',
+        );
+      }
+      if (!mounted) return;
+      _awaitingBloggerEditorReturn = false;
+      setState(() {
+        _verifiedMedia = verified;
+        _notice = 'Blogger verified ${verified.length} media item(s). Your photo carousel and video are ready to publish.';
+      });
+      await _persistDraftState();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _escapeHtml(String value) => value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+
+  Future<void> _publish() async {
+    final blogId = _blogId;
+    final title = _title.text.trim();
+    final caption = _caption.text.trim();
+    if (_hasSelectedMedia && _verifiedMedia == null) {
+      setState(() => _error = 'Complete the Blogger editor upload and synchronize every selected photo/video before publishing.');
+      return;
+    }
+    if (blogId == null || title.isEmpty || caption.isEmpty) {
+      setState(() => _error = 'Choose a Blogger blog and enter both a title and caption.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _notice = null; });
+    try {
+      final assets = _verifiedMedia ?? const <Map<String, dynamic>>[];
+      final escapedCaption = _escapeHtml(caption).replaceAll(String.fromCharCode(10), '<br>');
+      var html = '<p>$escapedCaption</p>';
+      String? sourceAssetId;
+      for (final asset in assets) {
+        final url = (asset['media_url'] ?? '').toString();
+        final mime = (asset['mime_type'] ?? '').toString().toLowerCase();
+        final assetId = (asset['id'] ?? '').toString();
+        if (url.isEmpty || assetId.isEmpty) {
+          throw const MainBloggerApiException('A verified Blogger media record is incomplete.');
+        }
+        sourceAssetId ??= assetId;
+        final safeUrl = _escapeHtml(url);
+        if (mime.startsWith('image/')) {
+          html += '<p><img src="$safeUrl" alt="" loading="lazy" /></p>';
+        } else if (mime.contains('google-apps') || url.contains('/video.g?')) {
+          html += '<iframe src="$safeUrl" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+        } else if (mime.startsWith('video/')) {
+          html += '<video controls playsinline src="$safeUrl"></video>';
+        } else {
+          throw const MainBloggerApiException('Blogger returned an unsupported media type.');
+        }
+      }
+      _publishIdempotencyKey ??= widget.api.newIdempotencyKey();
+      await _persistDraftState();
+      final result = await widget.api.publishBloggerPost(
+        blogId: blogId,
+        title: title,
+        content: html,
+        sourceMediaAssetId: sourceAssetId,
+        idempotencyKey: _publishIdempotencyKey,
+      );
+      if (!mounted) return;
+      final publishedPost = result['post'] is Map
+          ? Map<String, dynamic>.from(result['post'] as Map)
+          : <String, dynamic>{};
+      final publishStatus = (publishedPost['publishStatus'] ?? result['publishStatus'] ?? '').toString();
+      final succeeded = publishStatus == 'succeeded' || publishedPost['published'] == true;
+      setState(() {
+        _notice = succeeded
+            ? 'Published and reconciled with your Blogger blog.'
+            : 'Blogger is still reconciling this publication. Retry without changing the title or caption.';
+        _publishInDoubt = !succeeded;
+        if (succeeded) {
+          _pendingDraft = null;
+          _verifiedMedia = null;
+          _selectedImages.clear();
+          _selectedVideo = null;
+          _restoredExpectedMediaCount = 0;
+          _draftSessionIdempotencyKey = null;
+          _publishIdempotencyKey = null;
+          _title.clear();
+          _caption.clear();
+        }
+      });
+      if (succeeded) {
+        await _clearDraftStorage();
+        await widget.onPublished();
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          if (error is MainBloggerApiException && const [409, 429, 502, 503].contains(error.statusCode)) {
+            _publishInDoubt = true;
+          }
+        });
+        await _persistDraftState();
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final blogs = widget.blogs;
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      Text('Publish to Blogger', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+      const SizedBox(height: 8),
+      const Text('Every post is stored in the Blogger blog owned by the signed-in Google account. Blogger remains the canonical post and media store.'),
+      const SizedBox(height: 8),
+      const Text('A single JPEG, PNG or GIF photo up to 3 MB can be delivered directly through your Gmail-authorized Blogger email route. Multi-photo posts, larger/unsupported images and videos use one Blogger editor draft so every item remains attached to the same canonical post. Testagram verifies Blogger storage before publishing.'),
+      const SizedBox(height: 18),
+      if (blogs.isEmpty) ...[
+        const Text('Connect a writable Blogger blog before publishing.'),
+        OutlinedButton(onPressed: widget.onRefreshBlogs, child: const Text('Refresh Blogger blogs')),
+      ] else DropdownButtonFormField<String>(
+        initialValue: _blogId,
+        decoration: const InputDecoration(labelText: 'Publishing blog', border: OutlineInputBorder()),
+        items: blogs.map((blog) => DropdownMenuItem<String>(
+          value: blog['blog_id']?.toString(),
+          child: Text((blog['name'] ?? 'Blogger blog').toString(), overflow: TextOverflow.ellipsis),
+        )).toList(),
+        onChanged: _busy || _publishInDoubt || _pendingDraft != null
+            ? null
+            : (value) => setState(() {
+                _blogId = value;
+                _verifiedMedia = null;
+                _restoredExpectedMediaCount = 0;
+                _selectedImages.clear();
+                _selectedVideo = null;
+                _draftSessionIdempotencyKey = null;
+                _publishIdempotencyKey = null;
+                unawaited(_clearDraftStorage());
+              }),
+      ),
+      const SizedBox(height: 14),
+      TextField(controller: _title, enabled: !_busy && !_publishInDoubt, onChanged: (_) => unawaited(_persistDraftState()), decoration: const InputDecoration(labelText: 'Post title', border: OutlineInputBorder())),
+      const SizedBox(height: 12),
+      TextField(controller: _caption, enabled: !_busy && !_publishInDoubt, onChanged: (_) => unawaited(_persistDraftState()), minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Caption / text', border: OutlineInputBorder())),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          OutlinedButton.icon(
+            onPressed: _busy || _publishInDoubt || _pendingDraft != null ? null : () => _pickMedia(false),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Add photos'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy || _publishInDoubt || _pendingDraft != null ? null : () => _pickMedia(true),
+            icon: const Icon(Icons.video_library_outlined),
+            label: const Text('Add video'),
+          ),
+        ],
+      ),
+      if (_restoredExpectedMediaCount > 0 && _selectedImages.isEmpty && _selectedVideo == null)
+        Text('Recovered draft: $_restoredExpectedMediaCount selected media item(s). Synchronize the saved Blogger draft to continue.'),
+      if (_hasSelectedMedia && _restoredExpectedMediaCount == 0) ...[
+        Text(
+          '${_selectedImages.length} photos · ${_selectedVideo == null ? '0' : '1'} video selected',
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+        for (final photo in _selectedImages)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.image_outlined),
+            title: Text(photo.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: IconButton(
+              tooltip: 'Remove photo',
+              onPressed: _busy || _publishInDoubt || _pendingDraft != null
+                  ? null
+                  : () => _removeSelectedPhoto(photo),
+              icon: const Icon(Icons.close),
+            ),
+          ),
+        if (_selectedVideo != null)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.movie_outlined),
+            title: Text(_selectedVideo!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: IconButton(
+              tooltip: 'Remove video',
+              onPressed: _busy || _publishInDoubt || _pendingDraft != null
+                  ? null
+                  : _removeSelectedVideo,
+              icon: const Icon(Icons.close),
+            ),
+          ),
+        const Text('In the one Blogger draft, insert every selected photo and the selected video. Save once, return to Testagram and synchronize all media before publishing.'),
+      ],
+      if (_pendingDraft != null) ...[
+        const SizedBox(height: 8),
+        if (_pendingDraft?['provider'] == 'blogger-mail2blogger')
+          if (_verifiedMedia == null)
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _checkUploadStatus,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Check Blogger image verification'),
+            )
+          else
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.verified, color: Colors.green),
+              title: Text('Mail2Blogger image verified'),
+              subtitle: Text('Blogger-hosted media is ready to publish.'),
+            )
+        else if ((_pendingDraft?['postId'] ?? '').toString().isEmpty)
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _checkUploadStatus,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Check Blogger draft status'),
+          )
+        else ...[
+          OutlinedButton.icon(
+            onPressed: _busy || _blogId == null
+                ? null
+                : () => _openBloggerDraft(_blogId!, (_pendingDraft?['postId'] ?? '').toString()),
+            icon: const Icon(Icons.open_in_new_rounded),
+            label: const Text('Open Blogger draft'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _syncDraft,
+            icon: const Icon(Icons.sync),
+            label: const Text('Synchronize Blogger media'),
+          ),
+        ],
+      ] else if (_hasSelectedMedia) ...[
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          onPressed: _busy ? null : _prepareBloggerDraft,
+          icon: const Icon(Icons.cloud_upload_outlined),
+          label: const Text('Prepare Blogger media draft'),
+        ),
+      ],
+      if (_verifiedMedia != null) ...[
+        const SizedBox(height: 8),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.verified, color: Colors.green),
+          title: Text('${_verifiedMedia!.length} Blogger media item(s) verified'),
+          subtitle: Text(_verifiedMedia!.map((item) => (item['mime_type'] ?? 'unknown').toString()).join(' · ')),
+        ),
+        SizedBox(
+          height: 96,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _verifiedMedia!.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final item = _verifiedMedia![index];
+              final url = (item['media_url'] ?? '').toString();
+              final mime = (item['mime_type'] ?? '').toString().toLowerCase();
+              return SizedBox(
+                width: 96,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: mime.startsWith('image/') && url.isNotEmpty
+                      ? Image.network(
+                          url,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const ColoredBox(
+                            color: Color(0xFFE5E7EB),
+                            child: Icon(Icons.broken_image_outlined),
+                          ),
+                        )
+                      : const ColoredBox(
+                          color: Color(0xFF171923),
+                          child: Icon(Icons.play_circle_outline, color: Colors.white, size: 34),
+                        ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+      const SizedBox(height: 18),
+      FilledButton(
+        onPressed: _busy || blogs.isEmpty ? null : _publish,
+        child: _busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Text('Publish to Blogger'),
+      ),
+      if (_error != null) ...[
+        const SizedBox(height: 12),
+        Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ],
+      if (_notice != null) ...[
+        const SizedBox(height: 12),
+        Text(_notice!),
+      ],
+    ]);
+  }
+}
+
+class BloggerNativeVideoPlayer extends StatefulWidget {
+  const BloggerNativeVideoPlayer({super.key, required this.url});
+  final String url;
+
+  @override
+  State<BloggerNativeVideoPlayer> createState() => _BloggerNativeVideoPlayerState();
+}
+
+class _BloggerNativeVideoPlayerState extends State<BloggerNativeVideoPlayer> {
+  late final WebViewController _controller;
+  String? _error;
+
+  bool _allowed(Uri uri) {
+    if (uri.scheme != 'https' || uri.userInfo.isNotEmpty || uri.port != 0) return false;
+    final host = uri.host.toLowerCase();
+    return host == 'www.blogger.com' ||
+        host == 'blogger.googleusercontent.com' ||
+        host.endsWith('.blogger.googleusercontent.com') ||
+        host == 'googlevideo.com' ||
+        host.endsWith('.googlevideo.com') ||
+        host == 'googleusercontent.com' ||
+        host.endsWith('.googleusercontent.com');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final uri = Uri.tryParse(widget.url);
+    if (uri == null || !_allowed(uri) || uri.host != 'www.blogger.com' || uri.path != '/video.g' || (uri.queryParameters['token'] ?? '').length < 8) {
+      _error = 'This is not a verified Blogger native video embed.';
+      return;
+    }
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(NavigationDelegate(
+        onNavigationRequest: (request) {
+          final target = Uri.tryParse(request.url);
+          return target != null && _allowed(target)
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent;
+        },
+      ))
+      ..loadRequest(uri);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return Container(height: 190, alignment: Alignment.center, child: Text(_error!));
+    return SizedBox(height: 230, child: ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: WebViewWidget(controller: _controller),
+    ));
+  }
+}
+).hasMatch(rawDiagnostic)
+          ? rawDiagnostic
+          : null;
       if (status == 'connected' || status == 'blogger_setup_required') {
         await _load();
         if (mounted && status == 'blogger_setup_required') {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Google access is connected. Create your Blogger blog, then return here to sync it automatically.')));
         }
       } else if (!automatic) {
-        throw MainBloggerApiException(status == 'authorization_cancelled'
+        final message = status == 'authorization_cancelled'
             ? 'Blogger authorization was cancelled. You can continue using Testagram.'
-            : 'Blogger authorization could not be completed. Please try again.');
+            : 'Blogger authorization could not be completed. Please try again.';
+        throw MainBloggerApiException(
+          diagnostic == null ? message : '$message Diagnostic: $diagnostic',
+        );
       }
     } on TimeoutException {
       if (!automatic && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Blogger authorization was not completed. You can retry from your account.')));
