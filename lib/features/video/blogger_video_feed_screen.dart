@@ -8,7 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import '../../core/backend_api.dart';
+import '../../core/blogger_video_social_api.dart';
 import 'blogger_native_player.dart';
 
 class BloggerVideoPost {
@@ -148,7 +148,7 @@ class BloggerVideoFeedScreen extends StatefulWidget {
   const BloggerVideoFeedScreen({super.key, required this.mainWorkerBaseUri,
     required this.api, this.isActive = true});
   final Uri mainWorkerBaseUri;
-  final BackendApi api;
+  final BloggerVideoSocialApi api;
   final bool isActive;
 
   @override
@@ -320,7 +320,7 @@ class _BloggerVideoCard extends StatefulWidget {
     required this.client, required this.api, required this.active});
   final BloggerVideoPost post;
   final BloggerVideoFeedClient client;
-  final BackendApi api;
+  final BloggerVideoSocialApi api;
   final bool active;
 
   @override
@@ -859,10 +859,12 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
 class _BloggerVideoRailAction extends StatelessWidget {
   const _BloggerVideoRailAction({
     required this.icon, required this.label, required this.onTap,
+    this.color = Colors.white,
   });
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final Color color;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -872,7 +874,7 @@ class _BloggerVideoRailAction extends StatelessWidget {
         color: const Color(0x55000000),
         shape: const CircleBorder(),
         child: IconButton(
-          onPressed: onTap, color: Colors.white, iconSize: 25,
+          onPressed: onTap, color: color, iconSize: 25,
           tooltip: label, icon: Icon(icon),
         ),
       ),
