@@ -444,6 +444,36 @@ class _FeedScreenState extends State<FeedScreen> {
     }
   }
 
+  Future<Map<String, dynamic>?> _chooseQuoteBlog(
+    List<Map<String, dynamic>> blogs,
+  ) {
+    if (blogs.length == 1) return Future.value(blogs.single);
+    return showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+              child: Text('Choose your Blogger blog', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+            for (final blog in blogs)
+              ListTile(
+                leading: const Icon(Icons.article_outlined),
+                title: Text((blog['name'] ?? 'My Blogger blog').toString()),
+                subtitle: Text((blog['url'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                onTap: () => Navigator.of(sheetContext).pop(blog),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _quotePost(Map<String, dynamic> post) async {
     final id = (post['id'] ?? '').toString();
     final origin = (post['origin'] ?? '').toString().toLowerCase();
@@ -459,15 +489,44 @@ class _FeedScreenState extends State<FeedScreen> {
 
     setState(() => _busy.add(id));
     try {
-      await widget.api.repostPost(id, quote: quote.trim());
+      final blogs = await widget.api.getConnectedBloggerBlogs();
+      if (!mounted) return;
+      if (blogs.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Connect your own Blogger blog before publishing a quote. Your original post has not been changed.')),
+        );
+        return;
+      }
+      final selectedBlog = await _chooseQuoteBlog(blogs);
+      if (!mounted || selectedBlog == null) return;
+      final author = post['author'];
+      final originalTitle = (post['title'] ?? post['content'] ?? 'Testagram post').toString().trim();
+      final originalAuthor = author is Map
+          ? (author['display_name'] ?? author['username'] ?? 'Testagram member').toString()
+          : 'Testagram member';
+      final originalPostKey = (post['canonical_url'] ?? post['url'] ?? id).toString();
+      final blogId = (selectedBlog['blog_id'] ?? selectedBlog['blogId'] ?? '').toString();
+      final result = await widget.api.publishBloggerQuote(
+        blogId: blogId,
+        originalPostKey: originalPostKey,
+        originalTitle: originalTitle,
+        originalAuthor: originalAuthor,
+        content: quote.trim(),
+        idempotencyKey: _newIdempotencyKey(),
+      );
       final summary = _data(await widget.api.getPostInteractionSummary(id));
       if (!mounted) return;
       setState(() {
         post['is_reposted'] = summary['is_reposted'] == true;
         post['reposts_count'] = summary['reposts'] ?? post['reposts_count'];
+        post['quotes_count'] = summary['quotes'] ?? post['quotes_count'];
       });
+      final blogName = (selectedBlog['name'] ?? 'your Blogger blog').toString();
+      final status = (result['publishStatus'] ?? '').toString();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Your quote was published.')),
+        SnackBar(content: Text(status == 'unknown'
+            ? 'Blogger is checking the quote publication. Do not submit it again yet.'
+            : 'Your quote was published to $blogName.')),
       );
     } catch (error) {
       if (mounted) {
