@@ -99,6 +99,7 @@ class NativeAuthClient implements NativeAuthSession {
             headers: const {
               'Accept': 'application/json',
               'Content-Type': 'application/json',
+              'X-Testagram-Client': 'mobile',
             },
             body: jsonEncode(body ?? const <String, dynamic>{}),
           )
@@ -218,6 +219,9 @@ class NativeAuthClient implements NativeAuthSession {
   Future<void> signUp({
     required String email,
     required String username,
+    String displayName = '',
+    String termsVersion = '2026-11-28',
+    String privacyVersion = '2026-11-28',
     required String password,
     required bool termsAccepted,
     required bool privacyAccepted,
