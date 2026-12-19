@@ -15,6 +15,12 @@ void main() {
     expect(bloggerAuthorizationDiagnosticCopy('crypto_configuration_error'), contains('secure session configuration'));
   });
 
+  test('Blogger setup state does not tell members to recreate an existing blog', () {
+    expect(bloggerSetupRequiredTitle(), 'Check your existing Blogger blogs');
+    expect(bloggerSetupRequiredDescription(), contains('If you already own a blog'));
+    expect(bloggerSetupRequiredDescription(), contains('Only create a blog if you confirm'));
+  });
+
   test('unknown Blogger diagnostics remain safe and actionable', () {
     expect(
       bloggerAuthorizationDiagnosticCopy('unrecognized_provider_detail'),
