@@ -7,7 +7,7 @@ class AppConfig {
   );
   static const privacyVersion = String.fromEnvironment(
     'TESTAGRAM_PRIVACY_VERSION',
-    defaultValue: '2026-11-11',
+    defaultValue: '2026-11-28',
   );
   static const backendApiUrl = String.fromEnvironment(
     'TESTAGRAM_API_URL',
