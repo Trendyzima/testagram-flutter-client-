@@ -107,6 +107,10 @@ class MainBloggerApi {
         '/api/public/posts',
         authenticated: false,
         query: {'maxResults': '$maxResults', 'startIndex': '$startIndex'},
+        extraHeaders: const {
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        },
       );
 
   Future<Map<String, dynamic>> refreshConnectedBlogs() =>
