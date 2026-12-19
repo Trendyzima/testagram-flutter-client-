@@ -897,6 +897,7 @@ class _MainShellState extends State<MainShell> {
         ProfileScreen.currentUser(api: widget.api),
         BloggerVideoFeedScreen(
           mainWorkerBaseUri: AppConfig.mainWorkerOrigin,
+          api: widget.api,
           isActive: _index == 5,
         ),
         ShortsScreen(api: widget.api, isActive: _index == 6),
