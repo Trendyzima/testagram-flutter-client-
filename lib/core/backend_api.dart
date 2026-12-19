@@ -695,6 +695,7 @@ class BackendApi implements BloggerVideoSocialApi {
           .replace(queryParameters: {'limit': '$limit'}));
 
   /// Reads Testagram engagement for canonical Blogger post URLs as well as native posts.
+  @override
   Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) {
     final keys = postKeys.map((key) => key.trim()).where((key) => key.isNotEmpty && key.length <= 2048).toSet().take(100).toList();
     if (keys.isEmpty) return Future.value({'reactions': <String, dynamic>{}, 'comments': <String, dynamic>{}, 'reposts': <String, dynamic>{}});
@@ -704,6 +705,7 @@ class BackendApi implements BloggerVideoSocialApi {
   }
 
   /// Sets a like against the canonical post key used by the unified social feed.
+  @override
   Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) {
     final key = postKey.trim();
     if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
@@ -711,6 +713,7 @@ class BackendApi implements BloggerVideoSocialApi {
       body: {'postKey': key}, includeDeleteBody: true);
   }
 
+  @override
   Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) {
     final key = postKey.trim();
     if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
@@ -718,6 +721,7 @@ class BackendApi implements BloggerVideoSocialApi {
       body: {'postKey': key}, includeDeleteBody: true);
   }
 
+  @override
   Future<Map<String, dynamic>> listPostComments(String postKey) {
     final key = postKey.trim();
     if (key.isEmpty || key.length > 2048) throw ArgumentError.value(postKey, 'postKey', 'Invalid canonical post key');
@@ -726,6 +730,7 @@ class BackendApi implements BloggerVideoSocialApi {
     ));
   }
 
+  @override
   Future<Map<String, dynamic>> createPostComment(String postKey, String body) {
     final key = postKey.trim();
     final content = body.trim();
