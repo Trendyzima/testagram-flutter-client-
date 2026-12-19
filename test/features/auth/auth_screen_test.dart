@@ -31,6 +31,9 @@ class _FakeNativeAuthSession implements NativeAuthSession {
   String? verifiedEmail;
   String? signedUpEmail;
   String? signedUpUsername;
+  String? signedUpDisplayName;
+  String? signedUpTermsVersion;
+  String? signedUpPrivacyVersion;
   String? signedUpPassword;
   bool? signedUpTermsAccepted;
   bool? signedUpPrivacyAccepted;
@@ -51,6 +54,9 @@ class _FakeNativeAuthSession implements NativeAuthSession {
     signUpCalls++;
     signedUpEmail = email;
     signedUpUsername = username;
+    signedUpDisplayName = displayName;
+    signedUpTermsVersion = termsVersion;
+    signedUpPrivacyVersion = privacyVersion;
     signedUpPassword = password;
     signedUpTermsAccepted = termsAccepted;
     signedUpPrivacyAccepted = privacyAccepted;
@@ -193,6 +199,46 @@ void main() {
     expect(find.textContaining('You do not need an ID document'), findsWidgets);
   });
 
+
+  testWidgets('email signup requires name, username, password confirmation and 18+ legal consent', (tester) async {
+    final signupAuth = _FakeNativeAuthSession();
+    await tester.pumpWidget(MaterialApp(
+      home: AuthScreen(
+        authClient: signupAuth,
+        onSignedIn: () {},
+        enableIdentityRegistration: false,
+        identityApplicationStore: identityStore,
+      ),
+    ));
+
+    await tapVisible(tester, find.text('Create account'));
+    final fields = find.byType(TextFormField);
+    expect(fields, findsNWidgets(5));
+    await tester.enterText(fields.at(0), 'Member One');
+    await tester.enterText(fields.at(1), 'member_one');
+    await tester.enterText(fields.at(2), 'member@example.test');
+    await tester.enterText(fields.at(3), 'a-long-secure-password-123');
+    await tester.enterText(fields.at(4), 'a-long-secure-password-123');
+    final consents = find.byType(CheckboxListTile);
+    expect(consents, findsNWidgets(3));
+    for (var index = 0; index < 3; index++) {
+      await tester.ensureVisible(consents.at(index));
+      await tester.tap(consents.at(index));
+      await tester.pumpAndSettle();
+    }
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Create account'));
+
+    expect(signupAuth.signUpCalls, 1);
+    expect(signupAuth.signedUpEmail, 'member@example.test');
+    expect(signupAuth.signedUpUsername, 'member_one');
+    expect(signupAuth.signedUpDisplayName, 'Member One');
+    expect(signupAuth.signedUpTermsVersion, '2026-11-28');
+    expect(signupAuth.signedUpPrivacyVersion, '2026-11-28');
+    expect(signupAuth.signedUpTermsAccepted, isTrue);
+    expect(signupAuth.signedUpPrivacyAccepted, isTrue);
+    expect(signupAuth.signedUpAgeConfirmed, isTrue);
+    expect(find.textContaining('verification email has been queued'), findsOneWidget);
+  });
   testWidgets('native signup does not restore an old identity application',
       (tester) async {
     final draft = IdentityApplicationDraft(
