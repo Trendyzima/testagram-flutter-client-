@@ -65,4 +65,34 @@ void main() {
         throwsArgumentError);
     api.close();
   });
+
+  test('Reels engagement hydrates multiple Blogger videos in one batch request', () async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'native-testagram-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true, 'data': {
+          'reactions': {}, 'comments': {}, 'reposts': {},
+        }}), 200);
+      }),
+    );
+    const keys = [
+      'https://creator.blogspot.com/2026/12/video-one.html',
+      'https://creator.blogspot.com/2026/12/video-two.html',
+      'https://another.blogspot.com/2026/12/video-three.html',
+    ];
+
+    await api.getFeedEngagement(keys);
+
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'GET');
+    expect(requests.single.url.path, '/api/feed/engagement');
+    expect(requests.single.url.queryParameters['postKeys'], keys.join(','));
+    expect(requests.single.headers['authorization'],
+        'Bearer native-testagram-token');
+    api.close();
+  });
+
 }
