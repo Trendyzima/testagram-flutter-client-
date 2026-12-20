@@ -389,7 +389,7 @@ void main() {
     expect(find.text('Submit application'), findsNothing);
     expect(find.text('Full name'), findsNothing);
     expect(find.text('Username'), findsOneWidget);
-    expect(find.text('Optional: I confirm that I am at least 18 years old.'), findsOneWidget);
+    expect(find.text('I confirm that I meet the minimum age requirement to use Testagram and Google services.'), findsOneWidget);
     expect(find.textContaining('You do not need an ID document'), findsWidgets);
   });
 
@@ -406,8 +406,8 @@ void main() {
     await tapVisible(tester, find.text('Read Terms'));
     expect(find.textContaining('TESTAGRAM TERMS AND CONDITIONS'), findsOneWidget);
     await tapVisible(tester, find.text('Close'));
-    await tapVisible(tester, find.text('Read Privacy Notice'));
-    expect(find.textContaining('TESTAGRAM PRIVACY NOTICE'), findsOneWidget);
+    await tapVisible(tester, find.text('Read Privacy Policy'));
+    expect(find.textContaining('Privacy Policy'), findsOneWidget);
     expect(AuthLegalDocuments.termsText, contains('TESTAGRAM TERMS AND CONDITIONS'));
     expect(AuthLegalDocuments.privacyText, contains('TESTAGRAM PRIVACY NOTICE'));
     expect(AuthLegalDocuments.termsVersion, '2026-12-05');
