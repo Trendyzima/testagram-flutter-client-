@@ -85,7 +85,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         await _load();
         if (mounted && status == 'blogger_setup_required') ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Google access is connected. Create your Blogger blog, then return here to sync it automatically.')));
       } else if (mounted) {
-        final message = status == 'authorization_cancelled' ? 'Blogger authorization was cancelled. You can continue using Testagram.' : 'Blogger authorization failed' + (diagnostic == null || diagnostic.isEmpty ? '' : ' (' + diagnostic + ')') + '. Your existing blog connections have been preserved.';
+        final message = status == 'authorization_cancelled' ? 'Blogger authorization was cancelled. You can continue using Testagram.' : 'Blogger authorization failed${diagnostic == null || diagnostic.isEmpty ? '' : ' ($diagnostic)'}. Your existing blog connections have been preserved.';
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
         await _load();
       }
@@ -109,7 +109,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   Future<void> _connectBlogger({bool automatic = false}) async {
     if (_bloggerConnectBusy || kIsWeb) return;
     _bloggerConnectBusy = true;
-    final state = 'testagram_mobile_blogger_v1_' + _secureToken(32);
+    final state = 'testagram_mobile_blogger_v1_${_secureToken(32)}';
     final verifier = _secureToken(48);
     try {
       // Persist one-time state before browser launch so Android process death does not break callback verification.
