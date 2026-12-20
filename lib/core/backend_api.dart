@@ -817,8 +817,17 @@ class BackendApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> removePostReaction(String postId) =>
       _socialApi.setPostLiked(postId, liked: false);
 
-  Future<Map<String, dynamic>> repostPost(String postId, {String quote = ''}) =>
-      _socialApi.setPostReposted(postId, reposted: true);
+  Future<Map<String, dynamic>> repostPost(String postId, {String quote = ''}) {
+    // A quote body cannot be represented by the native repost contract.
+    // Never silently discard member-authored text and report a plain repost.
+    if (quote.trim().isNotEmpty) {
+      throw UnsupportedError(
+        'Quote reposts are not supported by the native repost endpoint. '
+        'Use the dedicated quote-publishing workflow instead.',
+      );
+    }
+    return _socialApi.setPostReposted(postId, reposted: true);
+  }
 
   Future<Map<String, dynamic>> removePostRepost(String postId) =>
       _socialApi.setPostReposted(postId, reposted: false);
