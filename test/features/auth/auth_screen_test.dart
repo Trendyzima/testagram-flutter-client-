@@ -289,8 +289,9 @@ void main() {
     for (var index = 0; index < 3; index++) {
       final consent = find.byType(CheckboxListTile).at(index);
       await tester.ensureVisible(consent);
-      await tester.tap(consent);
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: consent, matching: find.byType(Checkbox)));
+      await tester.pumpAndSettle();
     }
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Create account'));
     expect(nativeAuth.signUpCalls, 1);
