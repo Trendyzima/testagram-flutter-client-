@@ -413,7 +413,7 @@ void main() {
     expect(AuthLegalDocuments.termsVersion, '2026-12-05');
     expect(AuthLegalDocuments.privacyVersion, '2026-12-12');
     expect(AuthLegalDocuments.privacyText, contains('Effective date: 12 December 2026'));
-    expect(AuthLegalDocuments.privacyText, contains('does not require a government-issued identity document, ID number, selfie, or identity approval'));
+    expect(AuthLegalDocuments.privacyText, contains('We do not sell Google user data.'));
   });
 
   testWidgets('forgot-password page is reachable from sign in',
