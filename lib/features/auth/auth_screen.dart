@@ -1112,8 +1112,8 @@ class _AuthScreenState extends State<AuthScreen> {
                     child: const Text('Read Terms'),
                   ),
                   TextButton(
-                    onPressed: _busy ? null : () => _showLegalDocument('Testagram Privacy Notice', AuthLegalDocuments.privacyText, AuthLegalDocuments.privacyUrl),
-                    child: const Text('Read Privacy Notice'),
+                    onPressed: _busy ? null : () => _showLegalDocument('Testagram Privacy Policy', AuthLegalDocuments.privacyText, AuthLegalDocuments.privacyUrl),
+                    child: const Text('Read Privacy Policy'),
                   ),
                 ],
               ),
