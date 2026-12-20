@@ -52,6 +52,79 @@ class _MemoryStorage implements NativeAuthStorage {
     expect(AuthLegalDocuments.privacyText, contains('Effective date: 12 December 2026'));
   });
 
+  test('mobile sign-out revokes the session and clears its refresh credential', () async {
+    final storage = _MemoryStorage()
+      ..values['testagram.main.mobile.refresh.v1'] = refresh;
+    final paths = <String>[];
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/api/mobile/auth/refresh') {
+          return http.Response(jsonEncode(session()), 200);
+        }
+        if (request.url.path == '/api/mobile/auth/logout') {
+          expect(request.headers['Authorization'], 'Bearer $access');
+          return http.Response('', 204);
+        }
+        return http.Response('unexpected route', 404);
+      }),
+    );
+
+    await client.signOut();
+    expect(paths, ['/api/mobile/auth/refresh', '/api/mobile/auth/logout']);
+    expect(storage.values, isEmpty);
+    client.close();
+  });
+
+  test('mobile sign-out clears credentials when the server already rejects the session', () async {
+    final storage = _MemoryStorage()
+      ..values['testagram.main.mobile.refresh.v1'] = refresh;
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/api/mobile/auth/refresh') {
+          return http.Response(jsonEncode(session()), 200);
+        }
+        if (request.url.path == '/api/mobile/auth/logout') {
+          return http.Response(
+            jsonEncode({'ok': false, 'error': {'code': 'INVALID_ACCESS_TOKEN', 'message': 'invalid'}}),
+            401,
+          );
+        }
+        return http.Response('unexpected route', 404);
+      }),
+    );
+
+    await client.signOut();
+    expect(storage.values, isEmpty);
+    client.close();
+  });
+
+  test('mobile sign-out retains refresh credentials when revocation has a transient failure', () async {
+    final storage = _MemoryStorage()
+      ..values['testagram.main.mobile.refresh.v1'] = refresh;
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/api/mobile/auth/refresh') {
+          return http.Response(jsonEncode(session()), 200);
+        }
+        if (request.url.path == '/api/mobile/auth/logout') {
+          return http.Response('unavailable', 503);
+        }
+        return http.Response('unexpected route', 404);
+      }),
+    );
+
+    await expectLater(client.signOut(), throwsA(isA<NativeAuthException>()));
+    expect(storage.values['testagram.main.mobile.refresh.v1'], refresh);
+    client.close();
+  });
+
 }
 
 void main() {
