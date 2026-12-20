@@ -672,7 +672,14 @@ class MainMobileAuthClient implements NativeAuthSession {
   Future<void> signOut() async {
     final token = await accessToken();
     if (token != null) {
-      await _mobilePost('/api/mobile/auth/logout', const {}, bearer: token);
+      try {
+        await _mobilePost('/api/mobile/auth/logout', const {}, bearer: token);
+      } on NativeAuthException catch (error) {
+        // The Backend has already rejected this access token. Treat 401/403
+        // as an unusable session and clear local credentials; retain them for
+        // retry only when revocation failed for a transient/server reason.
+        if (error.statusCode != 401 && error.statusCode != 403) rethrow;
+      }
     }
     await clearSession();
   }
