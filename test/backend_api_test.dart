@@ -1683,6 +1683,25 @@ void main() {
     });
   });
 
+  test('rejects quote text rather than silently creating a plain repost', () async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true, 'data': {}}), 200);
+      }),
+    );
+
+    expect(
+      () => api.repostPost('00000000-0000-4000-8000-000000000001', quote: 'My comment'),
+      throwsA(isA<UnsupportedError>()),
+    );
+    expect(requests, isEmpty, reason: 'Unsupported quote text must never be sent as a plain repost.');
+    api.close();
+  });
+
   test('maps Audio Spaces and follow-request actions to Backend-owned capabilities', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
