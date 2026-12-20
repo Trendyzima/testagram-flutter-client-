@@ -5,6 +5,23 @@ import 'package:testagram/features/auth/auth_legal_documents.dart';
 import 'package:testagram/features/auth/auth_screen.dart';
 import 'package:testagram/features/auth/identity_application_store.dart';
 
+class _MemoryNativeAuthStorage implements NativeAuthStorage {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read({required String key}) async => values[key];
+
+  @override
+  Future<void> write({required String key, required String value}) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete({required String key}) async {
+    values.remove(key);
+  }
+}
+
 class _MemoryIdentityStorage implements IdentityApplicationSecureStorage {
   final Map<String, String> values = {};
 
@@ -443,6 +460,51 @@ void main() {
     expect(find.text('More than a feed.\nA world of voices.'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Sign in'), findsWidgets);
+  });
+
+  testWidgets('Google mobile auth explains password reset deep links instead of silently discarding them', (tester) async {
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse('https://testagram.site'),
+      storage: _MemoryNativeAuthStorage(),
+    );
+    addTearDown(client.close);
+    await tester.pumpWidget(MaterialApp(
+      home: AuthScreen(
+        authClient: client,
+        onSignedIn: () {},
+        initialDeepLink: '/reset-password?token=one-time-reset-token',
+        identityApplicationStore: identityStore,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.textContaining('mobile sign-in uses Google, not an app password'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('One secure sign-in'), findsOneWidget);
+    expect(find.textContaining('Blogger is connected separately'), findsOneWidget);
+  });
+
+  testWidgets('Google mobile signup deep link explains automatic Google-based registration', (tester) async {
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse('https://testagram.site'),
+      storage: _MemoryNativeAuthStorage(),
+    );
+    addTearDown(client.close);
+    await tester.pumpWidget(MaterialApp(
+      home: AuthScreen(
+        authClient: client,
+        onSignedIn: () {},
+        initialDeepLink: '/?mode=signup',
+        identityApplicationStore: identityStore,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('New members can create a Testagram profile securely by continuing with Google'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Create your Testagram account'), findsNothing);
   });
 
 }

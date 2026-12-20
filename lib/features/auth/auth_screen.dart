@@ -112,8 +112,20 @@ class _AuthScreenState extends State<AuthScreen> {
       _page = _Page.signUp;
     }
     if (widget.authClient is MainMobileAuthClient) {
+      // Main mobile authentication is Google OIDC only. Do not silently turn
+      // email/password deep links into an unexplained generic sign-in screen:
+      // explain which identity provider owns the requested recovery/action.
       _page = _Page.signIn;
-      _notice = 'Sign in with the Google account that owns your Blogger blog. Testagram uses that verified identity for publishing.';
+      _notice = switch (entry.mode) {
+        AuthEntryMode.resetPassword || AuthEntryMode.forgotPassword =>
+          'Testagram mobile sign-in uses Google, not an app password. Recover your Google account through Google Account Recovery, then return here to continue.',
+        AuthEntryMode.verifyEmail =>
+          'Google verifies your email during Testagram sign-in. This email/password verification link is not used by Google sign-in; continue with the Google account you use for Testagram.',
+        AuthEntryMode.signUp =>
+          'New members can create a Testagram profile securely by continuing with Google. Existing members can use the same sign-in.',
+        AuthEntryMode.signIn =>
+          'Sign in with the Google account you use for Testagram. Blogger access is connected separately after sign-in.',
+      };
     }
   }
 
@@ -890,6 +902,52 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
 
+    Widget googleAuthAction() => SizedBox(
+      height: 58,
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: _busy ? null : _signInWithGoogle,
+        icon: const Icon(Icons.account_circle_outlined, size: 21),
+        label: const Text('Continue with Google'),
+        style: FilledButton.styleFrom(
+          backgroundColor: blue,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: blue.withValues(alpha: 0.48),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+
+    Widget googleIdentityGuidance() => Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: pale.withValues(alpha: isDark ? 0.12 : 0.72),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: blue.withValues(alpha: 0.18)),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.verified_user_outlined, color: blue, size: 19),
+            SizedBox(width: 9),
+            Expanded(child: Text('One secure sign-in', style: TextStyle(fontWeight: FontWeight.w800))),
+          ]),
+          SizedBox(height: 8),
+          Text(
+            'Use the Google account linked to your Testagram profile. New members are registered automatically; existing members keep their profile and history.',
+            style: TextStyle(fontSize: 13, height: 1.5),
+          ),
+          SizedBox(height: 10),
+          Text(
+            'Blogger is connected separately. You can sign in without granting publishing access.',
+            style: TextStyle(fontSize: 12, height: 1.45, color: muted),
+          ),
+        ],
+      ),
+    );
+
     Widget formContent({required bool compact}) {
       return Form(
         key: _form,
@@ -1056,10 +1114,13 @@ class _AuthScreenState extends State<AuthScreen> {
             if (_error != null) ...[const SizedBox(height: 16), statusMessage(_error!, error: true)],
             if (_notice != null) ...[const SizedBox(height: 16), statusMessage(_notice!, error: false)],
             const SizedBox(height: 20),
-            if (_page == _Page.signIn) primaryAction(
-              widget.authClient is MainMobileAuthClient ? 'Continue with Google' : 'Sign in',
-              widget.authClient is MainMobileAuthClient ? _signInWithGoogle : _signIn,
-            ),
+            if (_page == _Page.signIn && widget.authClient is MainMobileAuthClient) ...[
+              googleIdentityGuidance(),
+              const SizedBox(height: 18),
+              googleAuthAction(),
+            ],
+            if (_page == _Page.signIn && widget.authClient is! MainMobileAuthClient)
+              primaryAction('Sign in', _signIn),
             if (_page == _Page.signUp)
               primaryAction('Create account', _signUp),
             if (_page == _Page.forgot) primaryAction('Send reset link', _forgot),

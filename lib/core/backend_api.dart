@@ -660,6 +660,76 @@ class BackendApi implements BloggerVideoSocialApi {
     return PostSubmissionResult(body: body, statusCode: statusCode);
   }
 
+  /// Returns only the current member's connected, writable Blogger blogs.
+  /// Main applies ownership and role filtering; no platform-owned blog is exposed.
+  Future<List<Map<String, dynamic>>> getConnectedBloggerBlogs() async {
+    final response = await _request('GET', baseUri.resolve('/api/me'));
+    final raw = response['blogs'];
+    if (raw is! List) return const [];
+    return raw.whereType<Map>().map((value) => Map<String, dynamic>.from(value))
+        .where((blog) {
+          final id = (blog['blog_id'] ?? blog['blogId'] ?? '').toString().trim();
+          final role = (blog['role'] ?? '').toString().toUpperCase();
+          return id.isNotEmpty && (role == 'ADMIN' || role == 'AUTHOR');
+        }).toList(growable: false);
+  }
+
+  /// Publishes a real quote post through the member's own Blogger blog.
+  /// Main validates the original post and derives attribution server-side.
+  Future<Map<String, dynamic>> publishBloggerQuote({
+    required String blogId,
+    required String originalPostKey,
+    required String originalTitle,
+    required String originalAuthor,
+    required String content,
+    required String idempotencyKey,
+  }) {
+    final normalizedBlogId = blogId.trim();
+    final normalizedPostKey = originalPostKey.trim();
+    final normalizedTitle = originalTitle.trim();
+    final normalizedAuthor = originalAuthor.trim();
+    final normalizedContent = content.trim();
+    if (!RegExp(r'^\d{5,30}$').hasMatch(normalizedBlogId)) {
+      throw ArgumentError.value(blogId, 'blogId', 'Invalid connected Blogger blog');
+    }
+    final originalUri = Uri.tryParse(normalizedPostKey);
+    if (normalizedPostKey.length > 2048 ||
+        originalUri == null ||
+        !const {'http', 'https'}.contains(originalUri.scheme) ||
+        originalUri.host.isEmpty ||
+        originalUri.userInfo.isNotEmpty) {
+      throw ArgumentError.value(originalPostKey, 'originalPostKey', 'Invalid canonical post URL');
+    }
+    if (normalizedTitle.isEmpty || normalizedTitle.length > 300 ||
+        normalizedAuthor.isEmpty || normalizedAuthor.length > 160) {
+      throw ArgumentError('The original post title and author are required for a quote.');
+    }
+    if (normalizedContent.isEmpty || normalizedContent.runes.length > 5000) {
+      throw ArgumentError.value(content, 'content', 'Quote must contain 1-5,000 characters');
+    }
+    if (!RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(idempotencyKey)) {
+      throw ArgumentError.value(idempotencyKey, 'idempotencyKey', 'Invalid idempotency key');
+    }
+    final title = normalizedTitle.startsWith('Quote: ')
+        ? normalizedTitle
+        : 'Quote: $normalizedTitle';
+    return _request(
+      'POST',
+      baseUri.resolve('/api/posts'),
+      body: {
+        'blogId': normalizedBlogId,
+        'title': title.length > 300 ? title.substring(0, 300) : title,
+        'content': normalizedContent,
+        'labels': const <String>[],
+        'draft': false,
+        'quoteOf': normalizedPostKey,
+        'quoteOfTitle': normalizedTitle,
+        'quoteOfAuthor': normalizedAuthor,
+      },
+      extraHeaders: {'Idempotency-Key': idempotencyKey},
+    );
+  }
+
   Future<Map<String, dynamic>> getPrepublicationReviewStatus(String reviewId) {
     final id = reviewId.trim().toLowerCase();
     if (!_isCanonicalAccountId(id)) {
@@ -710,11 +780,15 @@ class BackendApi implements BloggerVideoSocialApi {
         : payload;
     final rawReactions = data['reactions'];
     final rawReposts = data['reposts'];
+    final rawQuotes = data['quotes'];
     final reaction = rawReactions is Map && rawReactions[postId] is Map
         ? Map<String, dynamic>.from(rawReactions[postId] as Map)
         : <String, dynamic>{};
     final repost = rawReposts is Map && rawReposts[postId] is Map
         ? Map<String, dynamic>.from(rawReposts[postId] as Map)
+        : <String, dynamic>{};
+    final quote = rawQuotes is Map && rawQuotes[postId] is Map
+        ? Map<String, dynamic>.from(rawQuotes[postId] as Map)
         : <String, dynamic>{};
     var bookmarked = false;
     try {
@@ -731,6 +805,7 @@ class BackendApi implements BloggerVideoSocialApi {
         'is_liked': reaction['liked'] == true,
         'reposts': repost['count'] ?? 0,
         'is_reposted': repost['reposted'] == true,
+        'quotes': quote['count'] ?? 0,
         'is_bookmarked': bookmarked,
       },
     };

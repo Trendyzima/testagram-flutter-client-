@@ -912,7 +912,7 @@ void main() {
       await api.reactToPost('00000000-0000-4000-8000-000000000001');
       expect(captured.method, 'POST');
       expect(captured.url.path, '/api/reactions');
-      expect(jsonDecode(captured.body), {'emoji': '❤️'});
+      expect(jsonDecode(captured.body), {'postKey': '00000000-0000-4000-8000-000000000001'});
       expect(captured.headers['authorization'], 'Bearer jwt');
       api.close();
     });
@@ -930,7 +930,7 @@ void main() {
 
       await api.createPostReply('post-id', 'A reply');
       expect(captured.url.path, '/api/comments');
-      expect(jsonDecode(captured.body), {'content': 'A reply'});
+      expect(jsonDecode(captured.body), {'postKey': 'post-id', 'body': 'A reply'});
       api.close();
     });
 
