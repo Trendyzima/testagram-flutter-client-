@@ -7,6 +7,91 @@ import 'package:http/testing.dart';
 import 'package:testagram/core/backend_api.dart';
 
 void main() {
+  test('reads and creates recursively nested social conversation replies', () async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'native-thread-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.method == 'GET') {
+          return http.Response(jsonEncode({
+            'replies': [
+              {'id': 'reply-1', 'body': 'A nested reply', 'parent_reply_id': null},
+            ],
+            'hasMore': true,
+            'nextCursor': {'createdAt': '2026-12-20 10:00:00', 'id': 'reply-1'},
+          }), 200);
+        }
+        return http.Response(jsonEncode({
+          'reply': {
+            'id': 'reply-2',
+            'body': 'Reply to reply',
+            'parent_reply_id': 'reply-1',
+          },
+          'created': true,
+        }), 201);
+      }),
+    );
+
+    final page = await api.listCommentReplies(
+      parentReplyId: 'reply-parent',
+      limit: 25,
+      beforeCreatedAt: '2026-12-20 10:00:00',
+      beforeId: 'reply-before',
+    );
+    final data = page['data'] as Map;
+    expect((data['replies'] as List).first['body'], 'A nested reply');
+    expect(data['hasMore'], isTrue);
+    expect(requests.first.url.path, '/api/comment-replies');
+    expect(requests.first.url.queryParameters, {
+      'parentReplyId': 'reply-parent',
+      'limit': '25',
+      'beforeCreatedAt': '2026-12-20 10:00:00',
+      'beforeId': 'reply-before',
+    });
+
+    await api.createCommentReply(
+      parentReplyId: 'reply-1',
+      body: '  Reply to reply  ',
+      mediaAssetIds: const ['med_abcdefghijkl'],
+    );
+    expect(requests.last.method, 'POST');
+    expect(requests.last.url.path, '/api/comment-replies');
+    expect(jsonDecode(requests.last.body), {
+      'parentReplyId': 'reply-1',
+      'body': 'Reply to reply',
+      'mediaAssetIds': ['med_abcdefghijkl'],
+    });
+    expect(requests.last.headers['authorization'], 'Bearer native-thread-token');
+    api.close();
+  });
+
+  test('rejects invalid recursive reply parent and media combinations locally', () async {
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.testagram.site'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'native-thread-token',
+      client: MockClient((_) async => http.Response('{}', 200)),
+    );
+    await expectLater(
+      api.listCommentReplies(),
+      throwsArgumentError,
+    );
+    await expectLater(
+      api.createCommentReply(body: 'Missing parent'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      api.createCommentReply(parentCommentId: 'c1', parentReplyId: 'r1', body: 'Ambiguous'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      api.createCommentReply(parentCommentId: 'c1', body: 'Duplicate media', mediaAssetIds: const ['med_abcdefghijkl', 'med_abcdefghijkl']),
+      throwsArgumentError,
+    );
+    api.close();
+  });
+
   test('loads bookmarked posts from the authenticated saved timeline', () async {
     late http.Request captured;
     final api = BackendApi(
