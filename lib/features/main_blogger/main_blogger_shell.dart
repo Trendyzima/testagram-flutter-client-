@@ -56,9 +56,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   bool _bloggerConnectBusy = false;
   bool _refreshBloggerOnResume = false;
   static const _pendingBloggerStateKey = "testagram.blogger.oauth.pending_state.v1";
+  static const _pendingBloggerStateCreatedAtKey = "testagram.blogger.oauth.pending_state_created_at.v1";
+  static const _bloggerCallbackMaxAge = Duration(minutes: 10);
   final FlutterSecureStorage _bloggerOAuthStorage = const FlutterSecureStorage();
   StreamSubscription<Uri>? _bloggerLinkSubscription;
   bool _handlingBloggerCallback = false;
+  String? _lastHandledBloggerCallback;
 
   String _secureToken([int bytes = 32]) {
     final random = Random.secure();
@@ -69,16 +72,21 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       uri.scheme == 'testagram' && uri.host == 'oauth' && uri.path == '/blogger/callback';
 
   Future<void> _consumeBloggerCallback(Uri callback) async {
-    if (!_isBloggerCallback(callback) || _handlingBloggerCallback) return;
+    if (!_isBloggerCallback(callback) || _handlingBloggerCallback || _lastHandledBloggerCallback == callback.toString()) return;
     _handlingBloggerCallback = true;
     try {
       final expectedState = await _bloggerOAuthStorage.read(key: _pendingBloggerStateKey);
+      final createdAtRaw = await _bloggerOAuthStorage.read(key: _pendingBloggerStateCreatedAtKey);
+      final createdAt = int.tryParse(createdAtRaw ?? '');
       final returnedState = callback.queryParameters['state'];
-      if (expectedState == null || expectedState.isEmpty || returnedState != expectedState) {
+      final isExpired = createdAt == null || DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(createdAt)) > _bloggerCallbackMaxAge;
+      if (expectedState == null || expectedState.isEmpty || returnedState != expectedState || isExpired) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Blogger callback could not be verified. Start the connection again.")));
         return;
       }
       await _bloggerOAuthStorage.delete(key: _pendingBloggerStateKey);
+      await _bloggerOAuthStorage.delete(key: _pendingBloggerStateCreatedAtKey);
+      _lastHandledBloggerCallback = callback.toString();
       final status = callback.queryParameters['status'] ?? 'authorization_failed';
       final diagnostic = callback.queryParameters['diagnostic'];
       if (status == 'connected' || status == 'blogger_setup_required') {
@@ -114,12 +122,14 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     try {
       // Persist one-time state before browser launch so Android process death does not break callback verification.
       await _bloggerOAuthStorage.write(key: _pendingBloggerStateKey, value: state);
+      await _bloggerOAuthStorage.write(key: _pendingBloggerStateCreatedAtKey, value: DateTime.now().millisecondsSinceEpoch.toString());
       final response = await widget.api.startBloggerAuthorization(state: state, codeVerifier: verifier);
       final authorizationUrl = (response['authorizationUrl'] ?? '').toString();
       if (authorizationUrl.isEmpty) throw const MainBloggerApiException('Main did not return a Blogger authorization URL.');
       final opened = await launchUrl(Uri.parse(authorizationUrl), mode: LaunchMode.externalApplication);
       if (!opened) {
         await _bloggerOAuthStorage.delete(key: _pendingBloggerStateKey);
+        await _bloggerOAuthStorage.delete(key: _pendingBloggerStateCreatedAtKey);
         throw const MainBloggerApiException('Testagram could not open Google authorization. Check your browser and retry.');
       }
     } catch (error) {
