@@ -407,7 +407,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _signUp() async {
     if (!_form.currentState!.validate()) return;
     if (!_adultConfirmed || !_termsAccepted || !_privacyAccepted) {
-      setState(() => _error = 'Confirm that you are 18 or older and accept both the Terms and Privacy Policy.');
+      setState(() => _error = 'Confirm that you meet the minimum age requirement and accept both the Terms and Privacy Policy.');
       return;
     }
     await _run(() async {
@@ -1088,14 +1088,14 @@ class _AuthScreenState extends State<AuthScreen> {
                 value: _adultConfirmed,
                 onChanged: _busy ? null : (value) => setState(() => _adultConfirmed = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Optional: I confirm that I am at least 18 years old.'),
+                title: const Text('I confirm that I meet the minimum age requirement to use Testagram and Google services.'),
               )),
               Material(color: Colors.transparent, child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _termsAccepted,
                 onChanged: _busy ? null : (value) => setState(() => _termsAccepted = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Optional: I agree to the Testagram Terms of Service.'),
+                title: const Text('I agree to the Testagram Terms of Service.'),
               )),
               Material(color: Colors.transparent, child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
