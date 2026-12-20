@@ -408,8 +408,8 @@ void main() {
     await tapVisible(tester, find.text('Close'));
     await tapVisible(tester, find.text('Read Privacy Policy'));
     expect(find.textContaining('Privacy Policy'), findsOneWidget);
-    expect(AuthLegalDocuments.termsText, contains('TESTAGRAM TERMS AND CONDITIONS'));
-    expect(AuthLegalDocuments.privacyText, contains('TESTAGRAM PRIVACY NOTICE'));
+    expect(AuthLegalDocuments.termsText, contains('Terms of Service'));
+    expect(AuthLegalDocuments.privacyText, contains('Privacy Policy'));
     expect(AuthLegalDocuments.termsVersion, '2026-12-05');
     expect(AuthLegalDocuments.privacyVersion, '2026-12-12');
     expect(AuthLegalDocuments.privacyText, contains('Effective date: 12 December 2026'));
