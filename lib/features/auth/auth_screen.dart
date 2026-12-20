@@ -994,20 +994,20 @@ class _AuthScreenState extends State<AuthScreen> {
             // mobileHero() on narrow screens and brandPanel() on desktop.
             // Repeating the wordmark here caused duplicate branding at tablet
             // widths and in the desktop form column.
-            if (_page != _Page.verify && widget.authClient is! MainMobileAuthClient) modeSwitch(),
+            if (_page != _Page.verify && _emailAuthEnabled) modeSwitch(),
             SizedBox(height: _page == _Page.verify ? 12 : 28),
             Text(title, style: TextStyle(fontSize: compact ? 29 : 32, height: 1.12, letterSpacing: -1.0, fontWeight: FontWeight.w800, color: isDark ? Colors.white : ink)),
             const SizedBox(height: 8),
             Text(subtitle, style: const TextStyle(fontSize: 14, height: 1.5, color: muted)),
             const SizedBox(height: 24),
-            if (widget.authClient is! MainMobileAuthClient && _page == _Page.signUp) ...[
+            if (_emailAuthEnabled && _page == _Page.signUp) ...[
               field(controller: _username, label: 'Username', icon: Icons.alternate_email_rounded, prefix: '@', autocorrect: false, action: TextInputAction.next, validator: (value) {
                 final username = (value ?? '').trim().replaceFirst(RegExp(r'^@'), '');
                 return RegExp(r'^[a-zA-Z0-9_]{3,30}$').hasMatch(username) ? null : 'Use 3–30 letters, numbers or underscores.';
               }),
               const SizedBox(height: 14),
             ],
-            if (widget.authClient is! MainMobileAuthClient && {_Page.signIn, _Page.signUp, _Page.forgot, _Page.verify}.contains(_page)) ...[
+            if (_emailAuthEnabled && {_Page.signIn, _Page.signUp, _Page.forgot, _Page.verify}.contains(_page)) ...[
               field(controller: _email, label: 'Email address', icon: Icons.mail_outline_rounded, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email], autocorrect: false, action: TextInputAction.next, validator: _emailValid),
               const SizedBox(height: 14),
             ],
