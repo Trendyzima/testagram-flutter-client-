@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:testagram/core/auth/native_auth_client.dart';
+import 'package:testagram/features/auth/auth_legal_documents.dart';
 
 class _MemoryStorage implements NativeAuthStorage {
   final Map<String, String> values = {};
@@ -20,6 +21,37 @@ class _MemoryStorage implements NativeAuthStorage {
   Future<void> delete({required String key}) async {
     values.remove(key);
   }
+  test('preserves backend error codes for verification and account recovery states', () async {
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      httpClient: MockClient((request) async => http.Response(
+        jsonEncode({
+          'ok': false,
+          'error': {
+            'code': 'EMAIL_VERIFICATION_REQUIRED',
+            'message': 'Verify your email before signing in.',
+          },
+        }),
+        403,
+      )),
+    );
+
+    await expectLater(
+      client.signIn(email: 'member@example.test', password: 'StrongPassword-123!'),
+      throwsA(isA<NativeAuthException>()
+          .having((error) => error.code, 'code', 'EMAIL_VERIFICATION_REQUIRED')
+          .having((error) => error.statusCode, 'statusCode', 403)),
+    );
+    client.close();
+  });
+
+  test('native consent displays the exact current published Terms and Privacy versions', () {
+    expect(AuthLegalDocuments.termsVersion, '2026-12-05');
+    expect(AuthLegalDocuments.privacyVersion, '2026-12-12');
+    expect(AuthLegalDocuments.termsText, contains('Effective date: 5 December 2026'));
+    expect(AuthLegalDocuments.privacyText, contains('Effective date: 12 December 2026'));
+  });
+
 }
 
 void main() {
