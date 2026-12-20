@@ -411,7 +411,7 @@ void main() {
     expect(find.text('Read Terms'), findsOneWidget);
     expect(find.text('Read Privacy Policy'), findsOneWidget);
     await tapVisible(tester, find.text('Read Terms'));
-    expect(find.textContaining('TESTAGRAM TERMS AND CONDITIONS'), findsOneWidget);
+    expect(find.textContaining('Terms of Service'), findsOneWidget);
     await tapVisible(tester, find.text('Close'));
     await tapVisible(tester, find.text('Read Privacy Policy'));
     expect(find.textContaining('Privacy Policy'), findsOneWidget);
