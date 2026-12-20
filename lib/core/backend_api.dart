@@ -794,6 +794,69 @@ class BackendApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> createPostReply(String postId, String content) =>
       _socialApi.createPostComment(postId, content);
 
+  /// Reads one bounded level of a recursive conversation. Exactly one parent
+  /// identifier is required; pagination remains chronological and server-owned.
+  Future<Map<String, dynamic>> listCommentReplies({
+    String? parentCommentId,
+    String? parentReplyId,
+    int limit = 30,
+    String? beforeCreatedAt,
+    String? beforeId,
+  }) async {
+    final hasRoot = parentCommentId != null && parentCommentId.trim().isNotEmpty;
+    final hasParent = parentReplyId != null && parentReplyId.trim().isNotEmpty;
+    if (hasRoot == hasParent) {
+      throw ArgumentError('Provide exactly one of parentCommentId or parentReplyId');
+    }
+    if (limit < 1 || limit > 50) {
+      throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 50');
+    }
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/comment-replies').replace(queryParameters: {
+        if (hasRoot) 'parentCommentId': parentCommentId!.trim(),
+        if (hasParent) 'parentReplyId': parentReplyId!.trim(),
+        'limit': '$limit',
+        if (beforeCreatedAt != null && beforeCreatedAt.isNotEmpty)
+          'beforeCreatedAt': beforeCreatedAt,
+        if (beforeId != null && beforeId.isNotEmpty) 'beforeId': beforeId,
+      }),
+    );
+    return {'data': response};
+  }
+
+  /// Creates a reply under a root comment or an immediate parent reply.
+  Future<Map<String, dynamic>> createCommentReply({
+    String? parentCommentId,
+    String? parentReplyId,
+    required String body,
+    List<String> mediaAssetIds = const [],
+  }) {
+    final hasRoot = parentCommentId != null && parentCommentId.trim().isNotEmpty;
+    final hasParent = parentReplyId != null && parentReplyId.trim().isNotEmpty;
+    final text = body.trim();
+    if (hasRoot == hasParent) {
+      throw ArgumentError('Provide exactly one of parentCommentId or parentReplyId');
+    }
+    if (text.isEmpty || text.length > 2000) {
+      throw ArgumentError.value(body, 'body', 'Reply must contain 1 to 2,000 characters');
+    }
+    if (mediaAssetIds.length > 4 ||
+        mediaAssetIds.toSet().length != mediaAssetIds.length) {
+      throw ArgumentError.value(mediaAssetIds, 'mediaAssetIds', 'Choose up to four unique media assets');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/comment-replies'),
+      body: {
+        if (hasRoot) 'parentCommentId': parentCommentId!.trim(),
+        if (hasParent) 'parentReplyId': parentReplyId!.trim(),
+        'body': text,
+        if (mediaAssetIds.isNotEmpty) 'mediaAssetIds': mediaAssetIds,
+      },
+    );
+  }
+
   @override
   Future<Map<String, dynamic>> getPublicVideos({
     int maxResults = 30,
