@@ -286,10 +286,12 @@ void main() {
     await tester.enterText(fields.at(1), 'basic@example.test');
     await tester.enterText(fields.at(2), 'a-strong-password-123');
     await tester.enterText(fields.at(3), 'a-strong-password-123');
-    await tester.tap(find.text('I confirm that I meet the minimum age requirement to use Testagram and Google services.'));
-    await tester.tap(find.text('I agree to the Testagram Terms of Service.'));
-    await tester.tap(find.text('I agree to the Testagram Privacy Policy.'));
-    await tester.pump();
+    for (var index = 0; index < 3; index++) {
+      final consent = find.byType(CheckboxListTile).at(index);
+      await tester.ensureVisible(consent);
+      await tester.tap(consent);
+      await tester.pump();
+    }
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Create account'));
     expect(nativeAuth.signUpCalls, 1);
     expect(nativeAuth.signedUpEmail, 'basic@example.test');
