@@ -1,0 +1,184 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:testagram/core/auth/native_auth_client.dart';
+
+class _MemoryStorage implements NativeAuthStorage {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read({required String key}) async => values[key];
+
+  @override
+  Future<void> write({required String key, required String value}) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete({required String key}) async {
+    values.remove(key);
+  }
+}
+
+void main() {
+  const origin = 'https://api.testagram.site';
+  final access = List<String>.filled(64, 'a').join();
+  final refresh = List<String>.filled(64, 'r').join();
+
+  Map<String, dynamic> session() => {
+        'ok': true,
+        'data': {
+          'access_token': access,
+          'refresh_token': refresh,
+          'expires_in': 900,
+          'refresh_expires_in': 2592000,
+          'token_type': 'Bearer',
+        },
+      };
+
+  test('fails closed when Main reports email/password capability disabled', () async {
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      httpClient: MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/auth/capabilities');
+        return http.Response(
+          jsonEncode({'ok': true, 'data': {'emailPasswordEnabled': false}}),
+          200,
+        );
+      }),
+    );
+
+    expect(await client.emailPasswordEnabled(), isFalse);
+    client.close();
+  });
+
+  test('uses Main capability endpoint and enables email/password only when explicitly true', () async {
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      httpClient: MockClient((request) async => http.Response(
+            jsonEncode({'ok': true, 'data': {'emailPasswordEnabled': true}}),
+            200,
+          )),
+    );
+
+    expect(await client.emailPasswordEnabled(), isTrue);
+    client.close();
+  });
+
+  test('signup sends current consent versions and mobile client context', () async {
+    final requests = <http.Request>[];
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true, 'data': {'verification_queued': true}}), 200);
+      }),
+    );
+
+    await client.signUp(
+      email: ' New.Member@Example.Test ',
+      username: '@New_Member',
+      password: 'StrongPassword-123!',
+      termsAccepted: true,
+      privacyAccepted: true,
+      ageConfirmed: true,
+    );
+
+    final request = requests.single;
+    expect(request.url.path, '/api/auth/signup');
+    expect(request.headers['X-Testagram-Client'], 'mobile');
+    expect(jsonDecode(request.body), {
+      'email': 'new.member@example.test',
+      'username': 'new_member',
+      'password': 'StrongPassword-123!',
+      'terms_accepted': true,
+      'privacy_accepted': true,
+      'age_confirmed': true,
+      'terms_version': '2026-12-05',
+      'privacy_version': '2026-12-12',
+    });
+    client.close();
+  });
+
+  test('resends verification and verifies one-time email token', () async {
+    final requests = <http.Request>[];
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true, 'data': {}}), 200);
+      }),
+    );
+
+    await client.resendVerification(' Member@Example.Test ');
+    await client.verifyEmail('a'.padRight(48, 'b'), email: 'Member@Example.Test');
+
+    expect(requests.map((r) => r.url.path), [
+      '/api/auth/resend-verification',
+      '/api/auth/verify-email',
+    ]);
+    expect(jsonDecode(requests[0].body), {'email': 'member@example.test'});
+    expect(jsonDecode(requests[1].body), {
+      'token': 'a'.padRight(48, 'b'),
+      'email': 'member@example.test',
+    });
+    expect(requests.every((r) => r.headers['X-Testagram-Client'] == 'mobile'), isTrue);
+    client.close();
+  });
+
+  test('mobile password login persists only the rotating refresh token', () async {
+    final storage = _MemoryStorage();
+    late http.Request login;
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        login = request;
+        return http.Response(jsonEncode(session()), 200);
+      }),
+    );
+
+    await client.signIn(email: ' Member@Example.Test ', password: 'StrongPassword-123!');
+    expect(login.url.path, '/api/auth/login');
+    expect(login.headers['X-Testagram-Client'], 'mobile');
+    expect(jsonDecode(login.body), {
+      'email': 'member@example.test',
+      'password': 'StrongPassword-123!',
+    });
+    expect(storage.values, {'testagram.main.mobile.refresh.v1': refresh});
+    expect(await client.accessToken(), access);
+    client.close();
+  });
+
+  test('password recovery and reset use Main endpoints and clear local session', () async {
+    final storage = _MemoryStorage()
+      ..values['testagram.main.mobile.refresh.v1'] = refresh;
+    final requests = <http.Request>[];
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true, 'data': {'sign_in_required': true}}), 200);
+      }),
+    );
+
+    await client.requestPasswordReset(' Member@Example.Test ');
+    await client.resetPassword(token: 'one-time-reset-token', password: 'NewStrongPassword-456!');
+
+    expect(requests.map((r) => r.url.path), [
+      '/api/auth/forgot-password',
+      '/api/auth/reset-password',
+    ]);
+    expect(jsonDecode(requests[0].body), {'email': 'member@example.test'});
+    expect(jsonDecode(requests[1].body), {
+      'token': 'one-time-reset-token',
+      'password': 'NewStrongPassword-456!',
+    });
+    expect(storage.values, isEmpty);
+    client.close();
+  });
+}
