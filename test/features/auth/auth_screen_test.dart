@@ -466,28 +466,22 @@ void main() {
     expect(find.text('Sign in'), findsWidgets);
   });
 
-  testWidgets('Google mobile auth explains password reset deep links instead of silently discarding them', (tester) async {
+  testWidgets('Google mobile auth explains password reset deep links when email auth is disabled', (tester) async {
     final client = MainMobileAuthClient(
       baseUri: Uri.parse('https://testagram.site'),
       storage: _MemoryNativeAuthStorage(),
+      httpClient: MockClient((request) async => http.Response(
+        '{"ok":true,"data":{"emailPasswordEnabled":false}}',
+        200,
+      )),
     );
     addTearDown(client.close);
     await tester.pumpWidget(MaterialApp(
       home: AuthScreen(
-        authClient: MainMobileAuthClient(
-          baseUri: Uri.parse('https://testagram.site'),
-          storage: _MemoryNativeAuthStorage(),
-          httpClient: MockClient((request) async => http.Response(
-            '{"ok":true,"data":{"emailPasswordEnabled":false}}',
-            200,
-          )),
-        ),
+        authClient: client,
         onSignedIn: () {},
         initialDeepLink: '/reset-password?token=one-time-reset-token',
         identityApplicationStore: identityStore,
-      ),
-    ));
-    await tester.pumpAndSettle();
       ),
     ));
     await tester.pumpAndSettle();
@@ -500,28 +494,31 @@ void main() {
     expect(find.textContaining('Blogger is connected separately'), findsOneWidget);
   });
 
-  testWidgets('Google mobile signup deep link explains automatic Google-based registration', (tester) async {
+  testWidgets('Google mobile signup deep link explains Google registration when email auth is disabled', (tester) async {
     final client = MainMobileAuthClient(
       baseUri: Uri.parse('https://testagram.site'),
       storage: _MemoryNativeAuthStorage(),
+      httpClient: MockClient((request) async => http.Response(
+        '{"ok":true,"data":{"emailPasswordEnabled":false}}',
+        200,
+      )),
     );
     addTearDown(client.close);
     await tester.pumpWidget(MaterialApp(
       home: AuthScreen(
-        authClient: MainMobileAuthClient(
-          baseUri: Uri.parse('https://testagram.site'),
-          storage: _MemoryNativeAuthStorage(),
-          httpClient: MockClient((request) async => http.Response(
-            '{"ok":true,"data":{"emailPasswordEnabled":false}}',
-            200,
-          )),
-        ),
+        authClient: client,
         onSignedIn: () {},
         initialDeepLink: '/?mode=signup',
         identityApplicationStore: identityStore,
       ),
     ));
-    await te
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('New members can create a Testagram profile securely by continuing with Google'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Create your Testagram account'), findsNothing);
+  });
+
   testWidgets('Main mobile exposes email/password only when Main capability is enabled', (tester) async {
     final client = MainMobileAuthClient(
       baseUri: Uri.parse('https://testagram.site'),
@@ -546,11 +543,4 @@ void main() {
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Forgot password?'), findsOneWidget);
   });
-ster.pumpAndSettle();
-
-    expect(find.textContaining('New members can create a Testagram profile securely by continuing with Google'), findsOneWidget);
-    expect(find.text('Continue with Google'), findsOneWidget);
-    expect(find.text('Create your Testagram account'), findsNothing);
-  });
-
 }
