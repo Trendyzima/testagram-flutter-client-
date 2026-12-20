@@ -284,7 +284,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             : '');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Post')),
+      appBar: AppBar(title: const Text('Conversation')),
       body: _loading && post == null
           ? const Center(child: CircularProgressIndicator())
           : _error != null && post == null
@@ -384,7 +384,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         const Divider(height: 24),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Text('Replies', style: Theme.of(context).textTheme.titleMedium),
+                          child: Text('Replies & discussion', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                         ),
                         if (_replyError != null)
                           Padding(
@@ -407,15 +407,68 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                             child: Text('No replies yet. Start the conversation.'),
                           ),
                         for (final reply in _replies)
-                          ListTile(
-                            leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                            title: SocialPostText(
-                              text: (reply['content'] ?? '').toString(),
-                              style: Theme.of(context).textTheme.bodyMedium,
-                              onHashtagTap: _openHashtag,
-                              onMentionTap: _openMention,
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 5, 12, 7),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                CircleAvatar(
+                                  radius: 19,
+                                  backgroundImage: (reply['avatar_url'] ?? '').toString().startsWith('https://')
+                                      ? NetworkImage((reply['avatar_url'] ?? '').toString())
+                                      : null,
+                                  child: (reply['avatar_url'] ?? '').toString().startsWith('https://')
+                                      ? null
+                                      : Text(((reply['display_name'] ?? reply['author'] ?? 'T').toString().trim().isEmpty
+                                          ? 'T'
+                                          : (reply['display_name'] ?? reply['author']).toString().trim()[0]).toUpperCase()),
+                                ),
+                                const SizedBox(width: 11),
+                                Expanded(
+                                  child: Container(
+                                    padding: const EdgeInsets.fromLTRB(13, 11, 13, 12),
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.surfaceContainerLow,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .45)),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                (reply['display_name'] ?? reply['author'] ?? 'Testagram member').toString(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Text(
+                                                (reply['created_at'] ?? 'Recently').toString(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context).textTheme.labelSmall,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        SocialPostText(
+                                          text: (reply['content'] ?? '').toString(),
+                                          style: Theme.of(context).textTheme.bodyMedium,
+                                          onHashtagTap: _openHashtag,
+                                          onMentionTap: _openMention,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            subtitle: Text((reply['created_at'] ?? '').toString()),
                           ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
