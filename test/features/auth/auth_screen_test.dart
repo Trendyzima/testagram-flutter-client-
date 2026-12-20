@@ -273,7 +273,7 @@ void main() {
     expect(find.textContaining('You do not need an ID document'), findsOneWidget);
   });
 
-  testWidgets('basic signup reaches email verification without legal declaration checkboxes', (tester) async {
+  testWidgets('basic signup requires legal consent but never requires identity evidence', (tester) async {
     final nativeAuth = _FakeNativeAuthSession();
     await tester.pumpWidget(MaterialApp(
       home: AuthScreen(authClient: nativeAuth, onSignedIn: () {}, identityApplicationStore: identityStore),
@@ -281,18 +281,23 @@ void main() {
     await tapVisible(tester, find.text('Sign up'));
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(4));
+    expect(find.byType(CheckboxListTile), findsNWidgets(3));
     await tester.enterText(fields.at(0), 'basic_member');
     await tester.enterText(fields.at(1), 'basic@example.test');
     await tester.enterText(fields.at(2), 'a-strong-password-123');
     await tester.enterText(fields.at(3), 'a-strong-password-123');
+    await tester.tap(find.text('I confirm that I meet the minimum age requirement to use Testagram and Google services.'));
+    await tester.tap(find.text('I agree to the Testagram Terms of Service.'));
+    await tester.tap(find.text('I agree to the Testagram Privacy Policy.'));
+    await tester.pump();
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Create account'));
     expect(nativeAuth.signUpCalls, 1);
     expect(nativeAuth.signedUpEmail, 'basic@example.test');
     expect(nativeAuth.signedUpUsername, 'basic_member');
     expect(nativeAuth.signedUpPassword, 'a-strong-password-123');
-    expect(nativeAuth.signedUpTermsAccepted, isFalse);
-    expect(nativeAuth.signedUpPrivacyAccepted, isFalse);
-    expect(nativeAuth.signedUpAgeConfirmed, isFalse);
+    expect(nativeAuth.signedUpTermsAccepted, isTrue);
+    expect(nativeAuth.signedUpPrivacyAccepted, isTrue);
+    expect(nativeAuth.signedUpAgeConfirmed, isTrue);
     expect(find.text('Verify your email'), findsOneWidget);
     expect(find.textContaining('verification email has been queued'), findsOneWidget);
     expect(find.textContaining('delivery to your mailbox is not confirmed yet'), findsOneWidget);
