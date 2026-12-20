@@ -559,6 +559,7 @@ class MainMobileAuthClient implements NativeAuthSession {
         headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
+          'X-Testagram-Client': 'mobile',
           if (bearer != null) 'Authorization': 'Bearer $bearer',
         },
         body: jsonEncode(body),
@@ -676,6 +677,26 @@ class MainMobileAuthClient implements NativeAuthSession {
     _accessExpiresAt = null;
   }
 
+  Future<bool> emailPasswordEnabled() async {
+    if (_closed) return false;
+    try {
+      final response = await _http.get(
+        baseUri.resolve('/api/auth/capabilities'),
+        headers: const {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return false;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map || decoded['ok'] != true || decoded['data'] is! Map) {
+        return false;
+      }
+      return (decoded['data'] as Map)['emailPasswordEnabled'] == true;
+    } catch (_) {
+      // Fail closed: Google OIDC remains available when capability discovery
+      // is unavailable, but email/password controls stay hidden.
+      return false;
+    }
+  }
+
   @override
   Future<void> signUp({
     required String email,
@@ -684,31 +705,63 @@ class MainMobileAuthClient implements NativeAuthSession {
     required bool termsAccepted,
     required bool privacyAccepted,
     required bool ageConfirmed,
-  }) => _unsupported();
+  }) async {
+    await _mobilePost('/api/auth/signup', {
+      'email': email.trim().toLowerCase(),
+      'username': username.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase(),
+      'password': password,
+      'terms_accepted': termsAccepted,
+      'privacy_accepted': privacyAccepted,
+      'age_confirmed': ageConfirmed,
+      'terms_version': '2026-12-05',
+      'privacy_version': '2026-12-12',
+    });
+  }
 
   @override
-  Future<void> resendVerification(String email) => _unsupported();
+  Future<void> resendVerification(String email) async {
+    await _mobilePost('/api/auth/resend-verification', {
+      'email': email.trim().toLowerCase(),
+    });
+  }
 
   @override
-  Future<void> verifyEmail(String token, {String? email}) => _unsupported();
+  Future<void> verifyEmail(String token, {String? email}) async {
+    await _mobilePost('/api/auth/verify-email', {
+      'token': token,
+      if (email != null && email.trim().isNotEmpty) 'email': email.trim().toLowerCase(),
+    });
+  }
 
   @override
   Future<Map<String, dynamic>> signIn({
     required String email,
     required String password,
-  }) => _unsupported();
+  }) async {
+    final response = await _mobilePost('/api/auth/login', {
+      'email': email.trim().toLowerCase(),
+      'password': password,
+    });
+    final data = _tokenData(response);
+    await _persistSession(data);
+    return data;
+  }
 
   @override
-  Future<void> requestPasswordReset(String email) => _unsupported();
+  Future<void> requestPasswordReset(String email) async {
+    await _mobilePost('/api/auth/forgot-password', {
+      'email': email.trim().toLowerCase(),
+    });
+  }
 
   @override
-  Future<void> resetPassword({required String token, required String password}) =>
-      _unsupported();
-
-  Never _unsupported() => throw const NativeAuthException(
-    'Use Google sign-in for the Main Testagram account.',
-    code: 'GOOGLE_SIGN_IN_REQUIRED',
-  );
+  Future<void> resetPassword({required String token, required String password}) async {
+    await _mobilePost('/api/auth/reset-password', {
+      'token': token,
+      'password': password,
+    });
+    await clearSession();
+  }
 
   void close() {
     _closed = true;
