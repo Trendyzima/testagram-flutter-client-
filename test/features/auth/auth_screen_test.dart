@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:testagram/core/auth/native_auth_client.dart';
 import 'package:testagram/features/auth/auth_legal_documents.dart';
 import 'package:testagram/features/auth/auth_screen.dart';
@@ -271,7 +273,7 @@ void main() {
     expect(find.textContaining('You do not need an ID document'), findsOneWidget);
   });
 
-  testWidgets('basic signup reaches email verification without legal declaration checkboxes', (tester) async {
+  testWidgets('basic signup requires legal consent but never requires identity evidence', (tester) async {
     final nativeAuth = _FakeNativeAuthSession();
     await tester.pumpWidget(MaterialApp(
       home: AuthScreen(authClient: nativeAuth, onSignedIn: () {}, identityApplicationStore: identityStore),
@@ -279,18 +281,26 @@ void main() {
     await tapVisible(tester, find.text('Sign up'));
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(4));
+    expect(find.byType(CheckboxListTile), findsNWidgets(3));
     await tester.enterText(fields.at(0), 'basic_member');
     await tester.enterText(fields.at(1), 'basic@example.test');
     await tester.enterText(fields.at(2), 'a-strong-password-123');
     await tester.enterText(fields.at(3), 'a-strong-password-123');
+    for (var index = 0; index < 3; index++) {
+      final consent = find.byType(CheckboxListTile).at(index);
+      await tester.ensureVisible(consent);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: consent, matching: find.byType(Checkbox)));
+      await tester.pumpAndSettle();
+    }
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Create account'));
     expect(nativeAuth.signUpCalls, 1);
     expect(nativeAuth.signedUpEmail, 'basic@example.test');
     expect(nativeAuth.signedUpUsername, 'basic_member');
     expect(nativeAuth.signedUpPassword, 'a-strong-password-123');
-    expect(nativeAuth.signedUpTermsAccepted, isFalse);
-    expect(nativeAuth.signedUpPrivacyAccepted, isFalse);
-    expect(nativeAuth.signedUpAgeConfirmed, isFalse);
+    expect(nativeAuth.signedUpTermsAccepted, isTrue);
+    expect(nativeAuth.signedUpPrivacyAccepted, isTrue);
+    expect(nativeAuth.signedUpAgeConfirmed, isTrue);
     expect(find.text('Verify your email'), findsOneWidget);
     expect(find.textContaining('verification email has been queued'), findsOneWidget);
     expect(find.textContaining('delivery to your mailbox is not confirmed yet'), findsOneWidget);
@@ -387,7 +397,7 @@ void main() {
     expect(find.text('Submit application'), findsNothing);
     expect(find.text('Full name'), findsNothing);
     expect(find.text('Username'), findsOneWidget);
-    expect(find.text('Optional: I confirm that I am at least 18 years old.'), findsOneWidget);
+    expect(find.text('I confirm that I meet the minimum age requirement to use Testagram and Google services.'), findsOneWidget);
     expect(find.textContaining('You do not need an ID document'), findsWidgets);
   });
 
@@ -400,16 +410,18 @@ void main() {
 
     expect(find.byType(CheckboxListTile), findsNWidgets(3));
     expect(find.text('Read Terms'), findsOneWidget);
-    expect(find.text('Read Privacy Notice'), findsOneWidget);
+    expect(find.text('Read Privacy Policy'), findsOneWidget);
     await tapVisible(tester, find.text('Read Terms'));
-    expect(find.textContaining('TESTAGRAM TERMS AND CONDITIONS'), findsOneWidget);
+    expect(find.text('Testagram Terms of Service'), findsOneWidget);
     await tapVisible(tester, find.text('Close'));
-    await tapVisible(tester, find.text('Read Privacy Notice'));
-    expect(find.textContaining('TESTAGRAM PRIVACY NOTICE'), findsOneWidget);
-    expect(AuthLegalDocuments.termsText, contains('TESTAGRAM TERMS AND CONDITIONS'));
-    expect(AuthLegalDocuments.privacyText, contains('TESTAGRAM PRIVACY NOTICE'));
-    expect(AuthLegalDocuments.privacyText, contains('Effective version: 2026-11-28'));
-    expect(AuthLegalDocuments.privacyText, contains('does not require a government-issued identity document, ID number, selfie, or identity approval'));
+    await tapVisible(tester, find.text('Read Privacy Policy'));
+    expect(find.text('Testagram Privacy Policy'), findsOneWidget);
+    expect(AuthLegalDocuments.termsText, contains('Terms of Service'));
+    expect(AuthLegalDocuments.privacyText, contains('Privacy Policy'));
+    expect(AuthLegalDocuments.termsVersion, '2026-12-05');
+    expect(AuthLegalDocuments.privacyVersion, '2026-12-12');
+    expect(AuthLegalDocuments.privacyText, contains('Effective date: 12 December 2026'));
+    expect(AuthLegalDocuments.privacyText, contains('We do not sell Google user data.'));
   });
 
   testWidgets('forgot-password page is reachable from sign in',
@@ -462,10 +474,14 @@ void main() {
     expect(find.text('Sign in'), findsWidgets);
   });
 
-  testWidgets('Google mobile auth explains password reset deep links instead of silently discarding them', (tester) async {
+  testWidgets('Google mobile auth explains password reset deep links when email auth is disabled', (tester) async {
     final client = MainMobileAuthClient(
       baseUri: Uri.parse('https://testagram.site'),
       storage: _MemoryNativeAuthStorage(),
+      httpClient: MockClient((request) async => http.Response(
+        '{"ok":true,"data":{"emailPasswordEnabled":false}}',
+        200,
+      )),
     );
     addTearDown(client.close);
     await tester.pumpWidget(MaterialApp(
@@ -479,17 +495,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.textContaining('mobile sign-in uses Google, not an app password'), findsOneWidget);
+    expect(find.textContaining('Email/password recovery is not enabled on this app yet'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('One secure sign-in'), findsOneWidget);
     expect(find.textContaining('Blogger is connected separately'), findsOneWidget);
   });
 
-  testWidgets('Google mobile signup deep link explains automatic Google-based registration', (tester) async {
+  testWidgets('Google mobile signup deep link explains Google registration when email auth is disabled', (tester) async {
     final client = MainMobileAuthClient(
       baseUri: Uri.parse('https://testagram.site'),
       storage: _MemoryNativeAuthStorage(),
+      httpClient: MockClient((request) async => http.Response(
+        '{"ok":true,"data":{"emailPasswordEnabled":false}}',
+        200,
+      )),
     );
     addTearDown(client.close);
     await tester.pumpWidget(MaterialApp(
@@ -507,4 +527,28 @@ void main() {
     expect(find.text('Create your Testagram account'), findsNothing);
   });
 
+  testWidgets('Main mobile exposes email/password only when Main capability is enabled', (tester) async {
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse('https://testagram.site'),
+      storage: _MemoryNativeAuthStorage(),
+      httpClient: MockClient((request) async => http.Response(
+        '{"ok":true,"data":{"emailPasswordEnabled":true}}',
+        200,
+      )),
+    );
+    addTearDown(client.close);
+    await tester.pumpWidget(MaterialApp(
+      home: AuthScreen(
+        authClient: client,
+        onSignedIn: () {},
+        identityApplicationStore: identityStore,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextFormField), findsNWidgets(2));
+    expect(find.text('Sign in'), findsWidgets);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Forgot password?'), findsOneWidget);
+  });
 }

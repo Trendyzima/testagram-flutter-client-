@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/app_config.dart';
 import '../../core/backend_api.dart';
@@ -48,6 +49,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _otp = TextEditingController();
   _Page _page = _Page.signIn;
   bool _busy = false, _obscure = true;
+  bool _emailAuthEnabled = false, _capabilityLoading = false;
   int _resendCooldownSeconds = 0;
   Timer? _resendCooldownTimer;
   bool _adultConfirmed = false, _termsAccepted = false, _privacyAccepted = false;
@@ -68,6 +70,8 @@ class _AuthScreenState extends State<AuthScreen> {
         ? Uri.parse(route)
         : Uri.base;
     final entry = AuthEntry.fromUri(callbackUri);
+    _emailAuthEnabled = widget.authClient is! MainMobileAuthClient;
+    _capabilityLoading = widget.authClient is MainMobileAuthClient;
     switch (entry.mode) {
       case AuthEntryMode.resetPassword:
         _recoveryToken = entry.token;
@@ -77,15 +81,13 @@ class _AuthScreenState extends State<AuthScreen> {
         }
         break;
       case AuthEntryMode.verifyEmail:
-        if (widget.authClient is MainMobileAuthClient) {
-          _page = _Page.signIn;
-          break;
-        }
         _page = _Page.verify;
         if (entry.hasCompleteCallback) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _verifyNative(entry.token!, applicationId: entry.applicationId);
-          });
+          if (widget.authClient is! MainMobileAuthClient) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _verifyNative(entry.token!, applicationId: entry.applicationId);
+            });
+          }
         } else {
           _notice = 'Open the complete Testagram verification link from your email, or request another one.';
         }
@@ -112,20 +114,36 @@ class _AuthScreenState extends State<AuthScreen> {
       _page = _Page.signUp;
     }
     if (widget.authClient is MainMobileAuthClient) {
-      // Main mobile authentication is Google OIDC only. Do not silently turn
-      // email/password deep links into an unexplained generic sign-in screen:
-      // explain which identity provider owns the requested recovery/action.
-      _page = _Page.signIn;
-      _notice = switch (entry.mode) {
-        AuthEntryMode.resetPassword || AuthEntryMode.forgotPassword =>
-          'Testagram mobile sign-in uses Google, not an app password. Recover your Google account through Google Account Recovery, then return here to continue.',
-        AuthEntryMode.verifyEmail =>
-          'Google verifies your email during Testagram sign-in. This email/password verification link is not used by Google sign-in; continue with the Google account you use for Testagram.',
-        AuthEntryMode.signUp =>
-          'New members can create a Testagram profile securely by continuing with Google. Existing members can use the same sign-in.',
-        AuthEntryMode.signIn =>
-          'Sign in with the Google account you use for Testagram. Blogger access is connected separately after sign-in.',
-      };
+      _loadEmailAuthCapabilities(entry);
+    }
+  }
+
+  Future<void> _loadEmailAuthCapabilities(AuthEntry entry) async {
+    final client = widget.authClient;
+    if (client is! MainMobileAuthClient) return;
+    final enabled = await client.emailPasswordEnabled();
+    if (!mounted) return;
+    setState(() {
+      _capabilityLoading = false;
+      _emailAuthEnabled = enabled;
+      if (!enabled) {
+        _page = _Page.signIn;
+        _notice = switch (entry.mode) {
+          AuthEntryMode.resetPassword || AuthEntryMode.forgotPassword =>
+            'Email/password recovery is not enabled on this app yet. Continue with the Google account you use for Testagram.',
+          AuthEntryMode.verifyEmail =>
+            'Email verification is not enabled for this sign-in method yet. Continue with the Google account you use for Testagram.',
+          AuthEntryMode.signUp =>
+            'New members can create a Testagram profile securely by continuing with Google. Existing members can use the same sign-in.',
+          AuthEntryMode.signIn =>
+            'Sign in with Google. Blogger access is connected separately after Testagram sign-in.',
+        };
+      }
+    });
+    if (enabled && entry.mode == AuthEntryMode.verifyEmail && entry.hasCompleteCallback) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _verifyNative(entry.token!, applicationId: entry.applicationId);
+      });
     }
   }
 
@@ -299,6 +317,12 @@ class _AuthScreenState extends State<AuthScreen> {
         }
         rethrow;
       }
+      if (widget.authClient is MainMobileAuthClient) {
+        // Main mobile sessions are validated by AuthGate through MainBloggerApi.
+        // Do not probe the legacy API with a Main mobile bearer token.
+        widget.onSignedIn();
+        return;
+      }
       final backend = BackendApi(
         baseUri: AppConfig.backendOrigin,
         getAccessToken: widget.authClient.accessToken,
@@ -357,7 +381,7 @@ class _AuthScreenState extends State<AuthScreen> {
     return null;
   }
 
-  Future<void> _showLegalDocument(String title, String content) async {
+  Future<void> _showLegalDocument(String title, String content, String url) async {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -367,6 +391,10 @@ class _AuthScreenState extends State<AuthScreen> {
           child: SingleChildScrollView(child: SelectableText(content)),
         ),
         actions: [
+          TextButton(
+            onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+            child: const Text('Open full policy'),
+          ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Close'),
@@ -378,6 +406,10 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _signUp() async {
     if (!_form.currentState!.validate()) return;
+    if (!_adultConfirmed || !_termsAccepted || !_privacyAccepted) {
+      setState(() => _error = 'Confirm that you meet the minimum age requirement and accept both the Terms and Privacy Policy.');
+      return;
+    }
     await _run(() async {
       await widget.authClient.signUp(
         email: _email.text.trim().toLowerCase(),
@@ -720,6 +752,9 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_capabilityLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     final title = switch (_page) {
       _Page.signIn => 'Welcome back',
       _Page.signUp => 'Create your Testagram account',
@@ -729,9 +764,9 @@ class _AuthScreenState extends State<AuthScreen> {
       _Page.identity => 'Identity verification',
     };
     final subtitle = switch (_page) {
-      _Page.signIn => widget.authClient is MainMobileAuthClient
-          ? 'Continue securely with your Google account.'
-          : 'Sign in to catch up with your people.',
+      _Page.signIn => _emailAuthEnabled
+          ? 'Sign in with your email and password, or continue with Google.'
+          : 'Continue securely with your Google account.',
       _Page.signUp => 'Join Testagram with your email address. Verify your email to activate your account. You do not need an ID document, ID number, selfie or identity approval to create an account.',
       _Page.forgot => 'We’ll send a secure link if an account matches that email.',
       _Page.verify => 'One quick step to secure your Testagram account.',
@@ -959,20 +994,20 @@ class _AuthScreenState extends State<AuthScreen> {
             // mobileHero() on narrow screens and brandPanel() on desktop.
             // Repeating the wordmark here caused duplicate branding at tablet
             // widths and in the desktop form column.
-            if (_page != _Page.verify && widget.authClient is! MainMobileAuthClient) modeSwitch(),
+            if (_page != _Page.verify && _emailAuthEnabled) modeSwitch(),
             SizedBox(height: _page == _Page.verify ? 12 : 28),
             Text(title, style: TextStyle(fontSize: compact ? 29 : 32, height: 1.12, letterSpacing: -1.0, fontWeight: FontWeight.w800, color: isDark ? Colors.white : ink)),
             const SizedBox(height: 8),
             Text(subtitle, style: const TextStyle(fontSize: 14, height: 1.5, color: muted)),
             const SizedBox(height: 24),
-            if (widget.authClient is! MainMobileAuthClient && _page == _Page.signUp) ...[
+            if (_emailAuthEnabled && _page == _Page.signUp) ...[
               field(controller: _username, label: 'Username', icon: Icons.alternate_email_rounded, prefix: '@', autocorrect: false, action: TextInputAction.next, validator: (value) {
                 final username = (value ?? '').trim().replaceFirst(RegExp(r'^@'), '');
                 return RegExp(r'^[a-zA-Z0-9_]{3,30}$').hasMatch(username) ? null : 'Use 3–30 letters, numbers or underscores.';
               }),
               const SizedBox(height: 14),
             ],
-            if (widget.authClient is! MainMobileAuthClient && {_Page.signIn, _Page.signUp, _Page.forgot, _Page.verify}.contains(_page)) ...[
+            if (_emailAuthEnabled && {_Page.signIn, _Page.signUp, _Page.forgot, _Page.verify}.contains(_page)) ...[
               field(controller: _email, label: 'Email address', icon: Icons.mail_outline_rounded, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email], autocorrect: false, action: TextInputAction.next, validator: _emailValid),
               const SizedBox(height: 14),
             ],
@@ -992,7 +1027,7 @@ class _AuthScreenState extends State<AuthScreen> {
               }),
               const SizedBox(height: 14),
             ],
-            if (widget.authClient is! MainMobileAuthClient && {_Page.signIn, _Page.reset}.contains(_page)) ...[
+            if (_emailAuthEnabled && {_Page.signIn, _Page.reset}.contains(_page)) ...[
               field(
                 controller: _password,
                 label: _page == _Page.reset ? 'New password' : 'Password',
@@ -1053,32 +1088,32 @@ class _AuthScreenState extends State<AuthScreen> {
                 value: _adultConfirmed,
                 onChanged: _busy ? null : (value) => setState(() => _adultConfirmed = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Optional: I confirm that I am at least 18 years old.'),
+                title: const Text('I confirm that I meet the minimum age requirement to use Testagram and Google services.'),
               )),
               Material(color: Colors.transparent, child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _termsAccepted,
                 onChanged: _busy ? null : (value) => setState(() => _termsAccepted = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Optional: I agree to the Testagram Terms of Service.'),
+                title: const Text('I agree to the Testagram Terms of Service.'),
               )),
               Material(color: Colors.transparent, child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _privacyAccepted,
                 onChanged: _busy ? null : (value) => setState(() => _privacyAccepted = value == true),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Optional: I acknowledge the Testagram Privacy Notice.'),
+                title: const Text('I agree to the Testagram Privacy Policy.'),
               )),
               Wrap(
                 spacing: 8,
                 children: [
                   TextButton(
-                    onPressed: _busy ? null : () => _showLegalDocument('Testagram Terms of Service', AuthLegalDocuments.termsText),
+                    onPressed: _busy ? null : () => _showLegalDocument('Testagram Terms of Service', AuthLegalDocuments.termsText, AuthLegalDocuments.termsUrl),
                     child: const Text('Read Terms'),
                   ),
                   TextButton(
-                    onPressed: _busy ? null : () => _showLegalDocument('Testagram Privacy Notice', AuthLegalDocuments.privacyText),
-                    child: const Text('Read Privacy Notice'),
+                    onPressed: _busy ? null : () => _showLegalDocument('Testagram Privacy Policy', AuthLegalDocuments.privacyText, AuthLegalDocuments.privacyUrl),
+                    child: const Text('Read Privacy Policy'),
                   ),
                 ],
               ),
@@ -1119,7 +1154,7 @@ class _AuthScreenState extends State<AuthScreen> {
               const SizedBox(height: 18),
               googleAuthAction(),
             ],
-            if (_page == _Page.signIn && widget.authClient is! MainMobileAuthClient)
+            if (_page == _Page.signIn && _emailAuthEnabled)
               primaryAction('Sign in', _signIn),
             if (_page == _Page.signUp)
               primaryAction('Create account', _signUp),
@@ -1140,7 +1175,7 @@ class _AuthScreenState extends State<AuthScreen> {
               )),
             ],
             const SizedBox(height: 12),
-            if (_page == _Page.signIn && widget.authClient is! MainMobileAuthClient) ...[
+            if (_page == _Page.signIn && _emailAuthEnabled) ...[
               Align(alignment: Alignment.center, child: TextButton(onPressed: _busy ? null : () => _go(_Page.forgot), child: const Text('Forgot password?'))),
               ...[
                 const SizedBox(height: 8),
