@@ -571,15 +571,21 @@ class MainMobileAuthClient implements NativeAuthSession {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String message = 'Testagram could not complete secure sign-in.';
+      String? code;
       try {
         final decoded = jsonDecode(response.body);
         if (decoded is Map && decoded['error'] is String) {
           message = decoded['error'] as String;
         } else if (decoded is Map && decoded['error'] is Map) {
+          code = decoded['error']['code']?.toString();
           message = (decoded['error']['message'] ?? message).toString();
         }
       } catch (_) {}
-      throw NativeAuthException(message, statusCode: response.statusCode);
+      throw NativeAuthException(
+        message,
+        statusCode: response.statusCode,
+        code: code,
+      );
     }
     if (response.statusCode == 204 || response.body.isEmpty) {
       return <String, dynamic>{'ok': true, 'data': <String, dynamic>{}};
