@@ -55,6 +55,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   bool _autoBloggerConnectAttempted = false;
   bool _bloggerConnectBusy = false;
   bool _refreshBloggerOnResume = false;
+  static const _pendingBloggerStateKey = "testagram.blogger.oauth.pending_state.v1";
+  final FlutterSecureStorage _bloggerOAuthStorage = const FlutterSecureStorage();
+  StreamSubscription<Uri>? _bloggerLinkSubscription;
+  bool _handlingBloggerCallback = false;
 
   String _secureToken([int bytes = 32]) {
     final random = Random.secure();
@@ -64,40 +68,66 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   bool _isBloggerCallback(Uri uri) =>
       uri.scheme == 'testagram' && uri.host == 'oauth' && uri.path == '/blogger/callback';
 
+  Future<void> _consumeBloggerCallback(Uri callback) async {
+    if (!_isBloggerCallback(callback) || _handlingBloggerCallback) return;
+    _handlingBloggerCallback = true;
+    try {
+      final expectedState = await _bloggerOAuthStorage.read(key: _pendingBloggerStateKey);
+      final returnedState = callback.queryParameters['state'];
+      if (expectedState == null || expectedState.isEmpty || returnedState != expectedState) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Blogger callback could not be verified. Start the connection again.")));
+        return;
+      }
+      await _bloggerOAuthStorage.delete(key: _pendingBloggerStateKey);
+      final status = callback.queryParameters['status'] ?? 'authorization_failed';
+      final diagnostic = callback.queryParameters['diagnostic'];
+      if (status == 'connected' || status == 'blogger_setup_required') {
+        await _load();
+        if (mounted && status == 'blogger_setup_required') ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Google access is connected. Create your Blogger blog, then return here to sync it automatically.')));
+      } else if (mounted) {
+        final message = status == 'authorization_cancelled' ? 'Blogger authorization was cancelled. You can continue using Testagram.' : 'Blogger authorization failed' + (diagnostic == null || diagnostic.isEmpty ? '' : ' (' + diagnostic + ')') + '. Your existing blog connections have been preserved.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        await _load();
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Could not finish Blogger connection: $error")));
+    } finally {
+      _handlingBloggerCallback = false;
+    }
+  }
+
+  Future<void> _consumeInitialBloggerLink() async {
+    if (kIsWeb) return;
+    try {
+      final initial = await AppLinks().getInitialLink();
+      if (initial != null) await _consumeBloggerCallback(initial);
+    } catch (_) {
+      // A missing initial intent is normal on warm launches; the live stream handles those callbacks.
+    }
+  }
+
   Future<void> _connectBlogger({bool automatic = false}) async {
     if (_bloggerConnectBusy || kIsWeb) return;
     _bloggerConnectBusy = true;
-    final state = 'testagram_mobile_blogger_v1_${_secureToken(32)}', verifier = _secureToken(48);
-    final links = AppLinks();
-    final callbackFuture = links.uriLinkStream.firstWhere(_isBloggerCallback).timeout(const Duration(minutes: 5));
+    final state = 'testagram_mobile_blogger_v1_' + _secureToken(32);
+    final verifier = _secureToken(48);
     try {
+      // Persist one-time state before browser launch so Android process death does not break callback verification.
+      await _bloggerOAuthStorage.write(key: _pendingBloggerStateKey, value: state);
       final response = await widget.api.startBloggerAuthorization(state: state, codeVerifier: verifier);
       final authorizationUrl = (response['authorizationUrl'] ?? '').toString();
       if (authorizationUrl.isEmpty) throw const MainBloggerApiException('Main did not return a Blogger authorization URL.');
       final opened = await launchUrl(Uri.parse(authorizationUrl), mode: LaunchMode.externalApplication);
-      if (!opened) throw const MainBloggerApiException('Testagram could not open Google authorization. Check your browser and retry.');
-      final callback = await callbackFuture;
-      if (callback.queryParameters['state'] != state) throw const MainBloggerApiException('Blogger authorization could not be verified. Start again.');
-      final status = callback.queryParameters['status'] ?? 'authorization_failed';
-      if (status == 'connected' || status == 'blogger_setup_required') {
-        await _load();
-        if (mounted && status == 'blogger_setup_required') {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Google access is connected. Create your Blogger blog, then return here to sync it automatically.')));
-        }
-      } else if (!automatic) {
-        throw MainBloggerApiException(status == 'authorization_cancelled'
-            ? 'Blogger authorization was cancelled. You can continue using Testagram.'
-            : 'Blogger authorization could not be completed. Please try again.');
+      if (!opened) {
+        await _bloggerOAuthStorage.delete(key: _pendingBloggerStateKey);
+        throw const MainBloggerApiException('Testagram could not open Google authorization. Check your browser and retry.');
       }
-    } on TimeoutException {
-      if (!automatic && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Blogger authorization was not completed. You can retry from your account.')));
     } catch (error) {
       if (mounted && !automatic) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
       _bloggerConnectBusy = false;
     }
   }
-
   Future<void> _openBloggerSetup() async {
     _refreshBloggerOnResume = true;
     final opened = await launchUrl(Uri.parse('https://www.blogger.com/'), mode: LaunchMode.externalApplication);
@@ -120,6 +150,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (!kIsWeb) {
+      _bloggerLinkSubscription = AppLinks().uriLinkStream.listen((uri) => unawaited(_consumeBloggerCallback(uri)), onError: (_) {});
+      unawaited(_consumeInitialBloggerLink());
+    }
     _load();
     _loadExplore();
     _loadNotifications();
@@ -134,6 +168,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _blogRefreshTimer?.cancel();
+    _bloggerLinkSubscription?.cancel();
     _searchController.dispose();
     super.dispose();
   }
