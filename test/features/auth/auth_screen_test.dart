@@ -412,10 +412,10 @@ void main() {
     expect(find.text('Read Terms'), findsOneWidget);
     expect(find.text('Read Privacy Policy'), findsOneWidget);
     await tapVisible(tester, find.text('Read Terms'));
-    expect(find.textContaining('Terms of Service'), findsOneWidget);
+    expect(find.text('Testagram Terms of Service'), findsOneWidget);
     await tapVisible(tester, find.text('Close'));
     await tapVisible(tester, find.text('Read Privacy Policy'));
-    expect(find.textContaining('Privacy Policy'), findsOneWidget);
+    expect(find.text('Testagram Privacy Policy'), findsOneWidget);
     expect(AuthLegalDocuments.termsText, contains('Terms of Service'));
     expect(AuthLegalDocuments.privacyText, contains('Privacy Policy'));
     expect(AuthLegalDocuments.termsVersion, '2026-12-05');
