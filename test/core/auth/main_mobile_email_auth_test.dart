@@ -21,110 +21,6 @@ class _MemoryStorage implements NativeAuthStorage {
   Future<void> delete({required String key}) async {
     values.remove(key);
   }
-  test('preserves backend error codes for verification and account recovery states', () async {
-    final client = MainMobileAuthClient(
-      baseUri: Uri.parse(origin),
-      httpClient: MockClient((request) async => http.Response(
-        jsonEncode({
-          'ok': false,
-          'error': {
-            'code': 'EMAIL_VERIFICATION_REQUIRED',
-            'message': 'Verify your email before signing in.',
-          },
-        }),
-        403,
-      )),
-    );
-
-    await expectLater(
-      client.signIn(email: 'member@example.test', password: 'StrongPassword-123!'),
-      throwsA(isA<NativeAuthException>()
-          .having((error) => error.code, 'code', 'EMAIL_VERIFICATION_REQUIRED')
-          .having((error) => error.statusCode, 'statusCode', 403)),
-    );
-    client.close();
-  });
-
-  test('native consent displays the exact current published Terms and Privacy versions', () {
-    expect(AuthLegalDocuments.termsVersion, '2026-12-05');
-    expect(AuthLegalDocuments.privacyVersion, '2026-12-12');
-    expect(AuthLegalDocuments.termsText, contains('Effective date: 5 December 2026'));
-    expect(AuthLegalDocuments.privacyText, contains('Effective date: 12 December 2026'));
-  });
-
-  test('mobile sign-out revokes the session and clears its refresh credential', () async {
-    final storage = _MemoryStorage()
-      ..values['testagram.main.mobile.refresh.v1'] = refresh;
-    final paths = <String>[];
-    final client = MainMobileAuthClient(
-      baseUri: Uri.parse(origin),
-      storage: storage,
-      httpClient: MockClient((request) async {
-        paths.add(request.url.path);
-        if (request.url.path == '/api/mobile/auth/refresh') {
-          return http.Response(jsonEncode(session()), 200);
-        }
-        if (request.url.path == '/api/mobile/auth/logout') {
-          expect(request.headers['Authorization'], 'Bearer $access');
-          return http.Response('', 204);
-        }
-        return http.Response('unexpected route', 404);
-      }),
-    );
-
-    await client.signOut();
-    expect(paths, ['/api/mobile/auth/refresh', '/api/mobile/auth/logout']);
-    expect(storage.values, isEmpty);
-    client.close();
-  });
-
-  test('mobile sign-out clears credentials when the server already rejects the session', () async {
-    final storage = _MemoryStorage()
-      ..values['testagram.main.mobile.refresh.v1'] = refresh;
-    final client = MainMobileAuthClient(
-      baseUri: Uri.parse(origin),
-      storage: storage,
-      httpClient: MockClient((request) async {
-        if (request.url.path == '/api/mobile/auth/refresh') {
-          return http.Response(jsonEncode(session()), 200);
-        }
-        if (request.url.path == '/api/mobile/auth/logout') {
-          return http.Response(
-            jsonEncode({'ok': false, 'error': {'code': 'INVALID_ACCESS_TOKEN', 'message': 'invalid'}}),
-            401,
-          );
-        }
-        return http.Response('unexpected route', 404);
-      }),
-    );
-
-    await client.signOut();
-    expect(storage.values, isEmpty);
-    client.close();
-  });
-
-  test('mobile sign-out retains refresh credentials when revocation has a transient failure', () async {
-    final storage = _MemoryStorage()
-      ..values['testagram.main.mobile.refresh.v1'] = refresh;
-    final client = MainMobileAuthClient(
-      baseUri: Uri.parse(origin),
-      storage: storage,
-      httpClient: MockClient((request) async {
-        if (request.url.path == '/api/mobile/auth/refresh') {
-          return http.Response(jsonEncode(session()), 200);
-        }
-        if (request.url.path == '/api/mobile/auth/logout') {
-          return http.Response('unavailable', 503);
-        }
-        return http.Response('unexpected route', 404);
-      }),
-    );
-
-    await expectLater(client.signOut(), throwsA(isA<NativeAuthException>()));
-    expect(storage.values['testagram.main.mobile.refresh.v1'], refresh);
-    client.close();
-  });
-
 }
 
 void main() {
@@ -146,6 +42,7 @@ void main() {
   test('fails closed when Main reports email/password capability disabled', () async {
     final client = MainMobileAuthClient(
       baseUri: Uri.parse(origin),
+      storage: _MemoryStorage(),
       httpClient: MockClient((request) async {
         expect(request.method, 'GET');
         expect(request.url.path, '/api/auth/capabilities');
@@ -160,9 +57,10 @@ void main() {
     client.close();
   });
 
-  test('uses Main capability endpoint and enables email/password only when explicitly true', () async {
+  test('enables email/password only when Main capability is explicitly true', () async {
     final client = MainMobileAuthClient(
       baseUri: Uri.parse(origin),
+      storage: _MemoryStorage(),
       httpClient: MockClient((request) async => http.Response(
             jsonEncode({'ok': true, 'data': {'emailPasswordEnabled': true}}),
             200,
@@ -173,13 +71,14 @@ void main() {
     client.close();
   });
 
-  test('signup sends current consent versions and mobile client context', () async {
+  test('signup sends normalized identity and current legal consent versions', () async {
     final requests = <http.Request>[];
     final client = MainMobileAuthClient(
       baseUri: Uri.parse(origin),
+      storage: _MemoryStorage(),
       httpClient: MockClient((request) async {
         requests.add(request);
-        return http.Response(jsonEncode({'ok': true, 'data': {'verification_queued': true}}), 200);
+        return http.Response(jsonEncode({'ok': true, 'data': {'verification_required': true}}), 202);
       }),
     );
 
@@ -208,10 +107,11 @@ void main() {
     client.close();
   });
 
-  test('resends verification and verifies one-time email token', () async {
+  test('resends verification and verifies a one-time token', () async {
     final requests = <http.Request>[];
     final client = MainMobileAuthClient(
       baseUri: Uri.parse(origin),
+      storage: _MemoryStorage(),
       httpClient: MockClient((request) async {
         requests.add(request);
         return http.Response(jsonEncode({'ok': true, 'data': {}}), 200);
@@ -234,7 +134,7 @@ void main() {
     client.close();
   });
 
-  test('mobile password login persists only the rotating refresh token', () async {
+  test('mobile password login persists only the refresh token', () async {
     final storage = _MemoryStorage();
     late http.Request login;
     final client = MainMobileAuthClient(
@@ -255,6 +155,31 @@ void main() {
     });
     expect(storage.values, {'testagram.main.mobile.refresh.v1': refresh});
     expect(await client.accessToken(), access);
+    client.close();
+  });
+
+  test('preserves backend error codes for verification-required states', () async {
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: _MemoryStorage(),
+      httpClient: MockClient((request) async => http.Response(
+            jsonEncode({
+              'ok': false,
+              'error': {
+                'code': 'EMAIL_VERIFICATION_REQUIRED',
+                'message': 'Verify your email before signing in.',
+              },
+            }),
+            403,
+          )),
+    );
+
+    await expectLater(
+      client.signIn(email: 'member@example.test', password: 'StrongPassword-123!'),
+      throwsA(isA<NativeAuthException>()
+          .having((error) => error.code, 'code', 'EMAIL_VERIFICATION_REQUIRED')
+          .having((error) => error.statusCode, 'statusCode', 403)),
+    );
     client.close();
   });
 
@@ -285,5 +210,85 @@ void main() {
     });
     expect(storage.values, isEmpty);
     client.close();
+  });
+
+  test('mobile sign-out revokes and clears refresh credentials on success', () async {
+    final storage = _MemoryStorage()
+      ..values['testagram.main.mobile.refresh.v1'] = refresh;
+    final paths = <String>[];
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/api/mobile/auth/refresh') {
+          return http.Response(jsonEncode(session()), 200);
+        }
+        if (request.url.path == '/api/mobile/auth/logout') {
+          expect(request.headers['Authorization'], 'Bearer $access');
+          return http.Response('', 204);
+        }
+        return http.Response('unexpected route', 404);
+      }),
+    );
+
+    await client.signOut();
+    expect(paths, ['/api/mobile/auth/refresh', '/api/mobile/auth/logout']);
+    expect(storage.values, isEmpty);
+    client.close();
+  });
+
+  test('mobile sign-out clears credentials when the server says the session is invalid', () async {
+    final storage = _MemoryStorage()
+      ..values['testagram.main.mobile.refresh.v1'] = refresh;
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/api/mobile/auth/refresh') {
+          return http.Response(jsonEncode(session()), 200);
+        }
+        if (request.url.path == '/api/mobile/auth/logout') {
+          return http.Response(
+            jsonEncode({'ok': false, 'error': {'code': 'INVALID_ACCESS_TOKEN', 'message': 'invalid'}}),
+            401,
+          );
+        }
+        return http.Response('unexpected route', 404);
+      }),
+    );
+
+    await client.signOut();
+    expect(storage.values, isEmpty);
+    client.close();
+  });
+
+  test('mobile sign-out retains credentials for transient revocation failures', () async {
+    final storage = _MemoryStorage()
+      ..values['testagram.main.mobile.refresh.v1'] = refresh;
+    final client = MainMobileAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/api/mobile/auth/refresh') {
+          return http.Response(jsonEncode(session()), 200);
+        }
+        if (request.url.path == '/api/mobile/auth/logout') {
+          return http.Response('unavailable', 503);
+        }
+        return http.Response('unexpected route', 404);
+      }),
+    );
+
+    await expectLater(client.signOut(), throwsA(isA<NativeAuthException>()));
+    expect(storage.values['testagram.main.mobile.refresh.v1'], refresh);
+    client.close();
+  });
+
+  test('native consent uses the current published Terms and Privacy versions', () {
+    expect(AuthLegalDocuments.termsVersion, '2026-12-05');
+    expect(AuthLegalDocuments.privacyVersion, '2026-12-12');
+    expect(AuthLegalDocuments.termsText, contains('Effective date: 5 December 2026'));
+    expect(AuthLegalDocuments.privacyText, contains('Effective date: 12 December 2026'));
   });
 }
