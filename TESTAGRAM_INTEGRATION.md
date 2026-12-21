@@ -49,6 +49,21 @@ Every data-backed screen needs loading, empty, error and retry states; stale-req
 - Do not use a VPS, retired backend, data-centre runtime, YouTube/Vimeo fallback or alternate public media bucket as a substitute for the approved data path.
 - Keep all production API defaults on `https://api.blueski.top` and site links on `https://blueski.top`.
 
+## Current Main API compatibility audit — hard release gate
+
+The approved Main Worker does **not** expose a generic `POST /api/capability` dispatcher. The API route inventory treats that dispatcher as registered-only, and Main's current Worker route table does not implement it. Flutter must not send capability calls to a retired Go backend, the Instabox VPS, or any alternate service.
+
+The following existing client wrappers therefore must not be represented as production-integrated merely because a screen exists:
+
+- Wallet balances, transactions, M-Pesa deposits/withdrawals, tips and transfers.
+- Calls and audio-space signaling.
+- Capability-based conversation discovery, message mutations, and encrypted-send operations.
+- Any commerce/monetization action that still routes through the generic capability dispatcher.
+
+Main's current direct-message read route can return legacy server-decrypted message bodies, while new message POSTs fail closed with `E2EE_NOT_READY` until the reviewed end-to-end encryption/device lifecycle is implemented. Flutter must continue to suppress legacy plaintext bodies and keep plaintext composition disabled. Do not replace this boundary with a plaintext fallback or a generic RPC route.
+
+Before any of these capabilities is marked complete, implement a dedicated Main Worker endpoint and D1/authorization model, publish its request/response schema in `testagram-api`, add Main-side abuse/privacy tests, then migrate Flutter to that typed endpoint. Financial and payment flows additionally require idempotent ledger semantics, reconciliation and real provider acceptance; calls/audio spaces require reviewed signaling and authorization. Until then, their UI must show an explicit unavailable state rather than simulated success.
+
 ## Evidence required before calling a screen complete
 
 - Flutter analyze and unit/widget tests pass on the exact commit.
