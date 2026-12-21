@@ -1630,7 +1630,7 @@ void main() {
     api.close();
   });
 
-  test('maps Audio Spaces and follow-request actions to Backend-owned capabilities', () async {
+  test('keeps Audio Spaces unavailable while preserving Main follow-request routes', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
       baseUri: Uri.parse('https://api.blueski.top'),
@@ -1641,74 +1641,31 @@ void main() {
       }),
     );
 
-    await api.listLiveAudioSpaces();
-    await api.getAudioSpace('space-uuid');
-    await api.getMyAudioSpaceStatus('space-uuid');
-    await api.createAudioSpace(title: 'Kenya builders', description: 'Live discussion', maxAudience: 250);
-    await api.joinAudioSpace('space-uuid');
-    await api.requestAudioSpaceSpeaker('space-uuid');
-    await api.listAudioSpaceSpeakerRequests('space-uuid');
-    await api.decideAudioSpaceSpeaker(spaceId: 'space-uuid', userId: 'speaker-uuid', approve: true);
-    await api.leaveAudioSpace('space-uuid');
-    await api.updateAudioSpace(spaceId: 'space-uuid', title: 'Updated title', description: 'Updated description');
-    await api.sendAudioSpaceSuperchat(spaceId: 'space-uuid', message: 'Great session', amount: '100', idempotencyKey: 'stable-superchat-key');
-    await api.endAudioSpace('space-uuid');
+    Future<void> expectUnavailable(Future<dynamic> operation) async {
+      await expectLater(
+        operation,
+        throwsA(isA<BackendApiException>()
+            .having((error) => error.statusCode, 'statusCode', 501)
+            .having((error) => error.code, 'code', 'MAIN_API_CAPABILITY_NOT_EXPOSED')),
+      );
+    }
+    await expectUnavailable(api.listLiveAudioSpaces());
+    await expectUnavailable(api.createAudioSpace(
+      title: 'Kenya builders', description: 'Live discussion', maxAudience: 250,
+    ));
+    await expectUnavailable(api.sendAudioSpaceSuperchat(
+      spaceId: 'space-uuid', message: 'Great session', amount: '100',
+      idempotencyKey: 'stable-superchat-key',
+    ));
+
     await api.listFollowRequests();
     await api.acceptFollowRequest('follower-uuid');
     await api.rejectFollowRequest('follower-uuid');
-
-    final payloads = requests
-        .where((request) => request.body.isNotEmpty)
-        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
-        .toList();
-    expect(requests, hasLength(15));
-    expect(requests.take(12).every((request) =>
-        request.url.path == '/api/capability' && request.method == 'POST'), isTrue);
-    expect(requests[12].url.path, '/api/follow-requests');
-    expect(requests[12].method, 'GET');
-    expect(requests[13].url.path, '/api/follow-requests');
-    expect(requests[14].url.path, '/api/follow-requests');
-    expect(requests[13].method, 'POST');
-    expect(requests[14].method, 'POST');
+    expect(requests, hasLength(3));
+    expect(requests.map((request) => request.url.path), everyElement('/api/follow-requests'));
+    expect(requests.map((request) => request.method), ['GET', 'POST', 'POST']);
     expect(requests.every((request) =>
         request.headers['authorization'] == 'Bearer native-route-contract-token'), isTrue);
-    expect(payloads.take(12).map((item) => item['capability']).toList(), [
-      'testagram.audio_spaces.list_live',
-      'testagram.audio_spaces.get',
-      'testagram.audio_spaces.my_status',
-      'testagram.audio_spaces.create',
-      'testagram.audio_spaces.join',
-      'testagram.audio_spaces.request_speaker',
-      'testagram.audio_spaces.pending_speaker_requests',
-      'testagram.audio_spaces.decide_speaker',
-      'testagram.audio_spaces.leave',
-      'testagram.audio_spaces.update',
-      'testagram.audio_spaces.superchat',
-      'testagram.audio_spaces.end',
-    ]);
-    expect(payloads[3]['input'], {
-      'title': 'Kenya builders',
-      'description': 'Live discussion',
-      'max_audience': 250,
-    });
-    expect(payloads[7]['input'], {
-      'space_id': 'space-uuid',
-      'user_id': 'speaker-uuid',
-      'decision': 'approved',
-    });
-    expect(payloads[9]['input'], {
-      'space_id': 'space-uuid',
-      'title': 'Updated title',
-      'description': 'Updated description',
-    });
-    expect(payloads[10]['input'], {
-      'space_id': 'space-uuid',
-      'message': 'Great session',
-      'amount': '100',
-      'idempotency_key': 'stable-superchat-key',
-    });
-    expect(payloads[12], {'requesterId': 'follower-uuid', 'action': 'accept'});
-    expect(payloads[13], {'requesterId': 'follower-uuid', 'action': 'reject'});
     api.close();
   });
 
