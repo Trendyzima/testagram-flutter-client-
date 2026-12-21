@@ -10,7 +10,7 @@ void main() {
   test('loads bookmarked posts from the authenticated saved timeline', () async {
     late http.Request captured;
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-bookmark-token',
       client: MockClient((request) async {
         captured = request;
@@ -36,7 +36,7 @@ void main() {
   test('search sends advanced filters through the native authenticated API', () async {
     late http.Request captured;
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-search-token',
       client: MockClient((request) async {
         captured = request;
@@ -82,7 +82,7 @@ void main() {
     test('loads a List-backed custom feed with an authenticated, scoped cursor', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'native-testagram-token',
         client: MockClient((request) async {
           captured = request;
@@ -121,7 +121,7 @@ void main() {
 
     test('rejects malformed custom feed List IDs before network access', () async {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -132,7 +132,7 @@ void main() {
     test('creates, lists and removes remote author subscriptions through native Backend auth', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'native-testagram-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -180,7 +180,7 @@ void main() {
 
     test('rejects malformed remote identities and subscription IDs before network access', () {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -203,7 +203,7 @@ void main() {
     test('loads trending hashtags and a cursor-paginated hashtag timeline', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -234,7 +234,7 @@ void main() {
 
     test('rejects invalid hashtag values and limits before sending', () {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -248,7 +248,7 @@ void main() {
     test('follows and unfollows normalized hashtags with authenticated requests', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -275,7 +275,7 @@ void main() {
 
     test('rejects malformed hashtags before follow requests are sent', () {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -288,7 +288,7 @@ void main() {
     test('publishes a canonical post with visibility and idempotency', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -319,7 +319,7 @@ void main() {
 
     test('preserves HTTP 202 for a post awaiting native moderation review', () async {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           expect(request.url.path, '/api/social/posts');
@@ -349,7 +349,7 @@ void main() {
     test('reads only the caller-scoped pre-publication review status route', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -371,7 +371,7 @@ void main() {
 
     test('rejects invalid post content, visibility and idempotency locally', () {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -387,7 +387,7 @@ void main() {
     test('waits for Data Centre replication before returning a ready upload', () async {
       var completionAttempts = 0;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           if (request.method == 'POST' && request.url.path == '/api/media/upload-intent') {
@@ -444,7 +444,7 @@ void main() {
     test('uploads followers-only post media into private storage', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           requests.add(request);
@@ -489,7 +489,7 @@ void main() {
     test('attaches a verified media asset to an owned main-feed post', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -514,7 +514,7 @@ void main() {
       const key = 'users/alice/0123456789abcdef0123456789abcdef';
       const assertion = 'Bearer v1.payload.signature';
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -546,7 +546,7 @@ void main() {
     test('accepts legacy external owner IDs with underscores and periods', () async {
       const key = 'users/user_123.test/0123456789abcdef0123456789abcdef';
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async => http.Response(jsonEncode({
           'ok': true,
@@ -567,7 +567,7 @@ void main() {
     test('rejects malformed private media keys and unsafe CDN responses', () async {
       var calls = 0;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async {
           calls++;
@@ -594,7 +594,7 @@ void main() {
     test('wallet methods use the authenticated native capability contract', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -635,7 +635,7 @@ void main() {
 
     test('wallet API validates limits, recipient and idempotency locally', () async {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -650,7 +650,7 @@ void main() {
     test('loads the canonical post feed using a Testagram native access token', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -678,7 +678,7 @@ void main() {
     test('lists post interactions through the authenticated Backend route', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -703,7 +703,7 @@ void main() {
 
     test('rejects unsupported interaction kinds and page limits locally', () async {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -721,7 +721,7 @@ void main() {
     test('loads privacy-filtered profile posts through Main member timeline', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -751,7 +751,7 @@ void main() {
     test('lists profile followers from Main privacy-filtered connections', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -788,7 +788,7 @@ void main() {
     test('resolves the current native session through Main member APIs', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'verified-native-access-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -835,7 +835,7 @@ void main() {
     test('loads a profile through Main member lookup', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -872,7 +872,7 @@ void main() {
     test('loads a privacy-filtered post detail using a native access token', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -901,7 +901,7 @@ void main() {
     test('sends reactions only through the authenticated social API', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -920,7 +920,7 @@ void main() {
     test('creates replies through the canonical social API', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -937,7 +937,7 @@ void main() {
     test('searches people and posts through the Backend search route', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -954,7 +954,7 @@ void main() {
     test('creates threads through the dedicated threads endpoint', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -970,7 +970,7 @@ void main() {
     test('lists public polls using bounded offset pagination', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -992,7 +992,7 @@ void main() {
     test('creates polls using the validated Backend payload', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -1018,7 +1018,7 @@ void main() {
     test('votes on a poll using the selected option UUID', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -1042,7 +1042,7 @@ void main() {
     test('paginates notifications using the Backend cursor', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -1059,7 +1059,7 @@ void main() {
     test('loads saved threads using the canonical thread tab and cursor', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -1078,7 +1078,7 @@ void main() {
     test('uploads an image through the bounded gateway and verifies its checksum', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           requests.add(request);
@@ -1130,7 +1130,7 @@ void main() {
     test('uploads followers-only post media into the private namespace', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           requests.add(request);
@@ -1168,7 +1168,7 @@ void main() {
     test('attaches only a ready media key through the thread media endpoint', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           captured = request;
@@ -1185,7 +1185,7 @@ void main() {
 
     test('rejects unsupported image types before creating an upload intent', () async {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -1199,7 +1199,7 @@ void main() {
 
     test('normalizes backend request timeouts into a readable API error', () async {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async {
           throw TimeoutException('test timeout');
@@ -1321,7 +1321,7 @@ void main() {
     test('loads public creator channel details through the canonical Backend route', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => null,
         client: MockClient((request) async {
           requests.add(request);
@@ -1352,7 +1352,7 @@ void main() {
     test('loads channel subscriptions from the authenticated Backend route', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'native-access-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -1377,7 +1377,7 @@ void main() {
     test('subscribes to creator channels only through the authenticated Backend route', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'native-access-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -1400,7 +1400,7 @@ void main() {
     test('unsubscribes from creator channels through the authenticated Backend route', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'native-access-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -1423,7 +1423,7 @@ void main() {
     test('rejects malformed creator channel IDs before issuing a request', () async {
       var requestCount = 0;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'native-access-token',
         client: MockClient((request) async {
           requestCount++;
@@ -1525,7 +1525,7 @@ void main() {
 
     test('surfaces structured Backend errors', () async {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response(
           jsonEncode({'error': {'code': 'IDENTITY_APPROVAL_REQUIRED', 'message': 'Identity review is required'}}),
@@ -1544,7 +1544,7 @@ void main() {
     test('calls native Backend capabilities with the Testagram session', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -1574,7 +1574,7 @@ void main() {
     test('loads a single poll through the authenticated Backend route', () async {
       late http.Request captured;
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           captured = request;
@@ -1601,7 +1601,7 @@ void main() {
     test('toggles thread likes, reposts and bookmarks through authenticated routes', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -1635,7 +1635,7 @@ void main() {
   test('rejects quote text rather than silently creating a plain repost', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
       client: MockClient((request) async {
         requests.add(request);
@@ -1654,7 +1654,7 @@ void main() {
   test('maps Audio Spaces and follow-request actions to Backend-owned capabilities', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-route-contract-token',
       client: MockClient((request) async {
         requests.add(request);
@@ -1735,7 +1735,7 @@ void main() {
 
   test('rejects invalid Audio Space values before making a request', () {
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
       client: MockClient((_) async => http.Response('{}', 200)),
     );
@@ -1750,7 +1750,7 @@ void main() {
   test('maps supported message reactions and deletion to authenticated capabilities', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'message-action-token',
       client: MockClient((request) async {
         requests.add(request);
@@ -1775,7 +1775,7 @@ void main() {
   test('maps browsing history list, record and clear to the canonical social route', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'history-contract-token',
       client: MockClient((request) async {
         requests.add(request);
@@ -1798,7 +1798,7 @@ void main() {
   test('maps post poll and interaction state reads to registered social routes', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-post-token',
       client: MockClient((request) async {
         requests.add(request);
@@ -1822,7 +1822,7 @@ void main() {
     const threadId = '11111111-1111-4111-8111-111111111111';
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'route-map-token',
       client: MockClient((request) async {
         requests.add(request);
@@ -1885,7 +1885,7 @@ void main() {
 
   test('rejects invalid thread IDs and history entities before requests', () {
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
       client: MockClient((_) async => http.Response('{}', 200)),
     );
@@ -1901,7 +1901,7 @@ void main() {
   test('registers, lists and revokes push devices through native Backend auth', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-push-token',
       client: MockClient((request) async {
         requests.add(request);
@@ -1940,7 +1940,7 @@ void main() {
 
   test('rejects malformed push registration and device IDs before network access', () {
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
       client: MockClient((_) async => http.Response('{}', 200)),
     );
@@ -1968,7 +1968,7 @@ void main() {
     test('uses native Backend authentication for private draft and story lifecycle', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'native-social-token',
         client: MockClient((request) async {
           requests.add(request);
@@ -2046,7 +2046,7 @@ void main() {
 
     test('rejects malformed draft story and appeal IDs before network access', () {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -2065,7 +2065,7 @@ void main() {
     test('routes social-list lifecycle through authenticated Backend APIs', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'social-list-jwt',
         client: MockClient((request) async {
           requests.add(request);
@@ -2117,7 +2117,7 @@ void main() {
 
     test('rejects malformed private story media keys and unsupported audiences', () {
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
@@ -2150,7 +2150,7 @@ void main() {
     test('keeps private story image upload private at intent and completion', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'private-story-jwt',
         client: MockClient((request) async {
           requests.add(request);
@@ -2197,7 +2197,7 @@ void main() {
     test('keeps private story video upload private at intent and completion', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'private-story-video-jwt',
         client: MockClient((request) async {
           requests.add(request);
@@ -2245,7 +2245,7 @@ void main() {
     test('uses the canonical public default audience for private drafts', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'draft-default-jwt',
         client: MockClient((request) async {
           requests.add(request);
@@ -2274,7 +2274,7 @@ void main() {
     const postKey = 'https://creator.blogspot.com/2026/12/native-post.html';
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-post-jwt',
       client: MockClient((request) async {
         requests.add(request);
