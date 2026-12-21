@@ -98,9 +98,9 @@ class _RecoveryReadyNativeAuthSession extends _FakeNativeAuthSession {
     lastPassword = password;
     if (attempts == 1) {
       throw const NativeAuthException(
-        'Testagram is awake and its application database is ready. Retry sign-in to continue.',
+        'Testagram authentication is temporarily unavailable. Your sign-in details are still here; retry when ready.',
         statusCode: 503,
-        code: 'API_ORIGIN_RETRY_READY',
+        code: 'MAIN_API_TEMPORARILY_UNAVAILABLE',
       );
     }
     throw const NativeAuthException(
@@ -145,7 +145,7 @@ void main() {
     expect(find.text('Your email is verified. Sign in to start using Testagram.'), findsOneWidget);
   });
 
-  testWidgets('keeps login form intent after verified VPS recovery and allows explicit retry',
+  testWidgets('keeps login form intent after a temporary Main API outage and allows explicit retry',
       (tester) async {
     final recoveryAuth = _RecoveryReadyNativeAuthSession();
     await tester.pumpWidget(MaterialApp(
