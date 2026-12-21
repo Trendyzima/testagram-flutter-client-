@@ -2,7 +2,7 @@
 
 The native Android/mobile client for Testagram. This repository owns device UX, navigation, local media selection, native playback and client-side state. It is not a second backend and does not own identity, Blogger publishing, social records, ranking, federation or media bytes.
 
-## Six-repository architecture
+## Eight-repository architecture
 
 - **`Trendyzima/blogger-and-GitHub-` — TESTAGRAM-MAIN:** sole production application/runtime, Worker/D1, member identity, authorization, Blogger publishing, media ownership/index, feeds and release authority.
 - **This repository — TESTAGRAM-FLUTTER:** native client, device permissions and playback. It consumes Main's public API and the shared media contract.
@@ -10,6 +10,10 @@ The native Android/mobile client for Testagram. This repository owns device UX, 
 - **`Trendyzima/actions-rank` — TESTAGRAM-ACTIONS-RANK:** immutable source pins and cross-repository CI assertions. It is not a product runtime.
 - **`Trendyzima/federation` — TESTAGRAM-FEDERATION:** reusable ActivityPub protocol primitives. Main owns production identity, persistence and delivery.
 - **`Trendyzima/cdn-` — TESTAGRAM-CDN-COMPAT:** Blogger-origin delivery fixtures and range/cache/authorization compatibility tests. It is not a permanent media origin or required byte proxy.
+- **`Trendyzima/the-algorithm` — TESTAGRAM-ALGORITHM:** ranking research and deterministic offline components; no standalone Docker/VPS production service.
+- **`Trendyzima/communitynotes` — TESTAGRAM-COMMUNITY-NOTES:** contextual notes/rating/scoring research; Main owns runtime records and authorization.
+
+`Trendyzima/Testagram-backend-` and `Trendyzima/Testagram-data-centre-` are excluded from the eight-repository product architecture.
 
 ## Canonical media and playback
 
