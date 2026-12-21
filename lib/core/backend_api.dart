@@ -2286,12 +2286,12 @@ class BackendApi implements BloggerVideoSocialApi {
   }
 
   Future<List<Map<String, dynamic>>> getVideoFeed() async {
-    // The TV feed is public. Do not make anonymous viewing depend on a
-    // native account token; the Backend enforces visibility on the feed.
-    final response = await _retrySafeReadDuringWake(() => _client.get(
+    // The public feed is served by Main. Anonymous viewing does not require
+    // a native account token and never wakes a VPS backend.
+    final response = await _client.get(
       baseUri.resolve('/api/video/feed'),
       headers: const {'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 120)));
+    ).timeout(const Duration(seconds: 30));
     return _decodeList(response);
   }
 
