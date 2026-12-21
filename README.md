@@ -50,7 +50,7 @@ Prove duplicate-safe discovery; Main-side ownership and visibility enforcement; 
 
 The native Android/mobile client for Testagram. This repository owns device UX, navigation, local media selection, native playback and client-side state. It is not a second backend and does not own identity, Blogger publishing, social records, ranking, federation or media bytes.
 
-## Six-repository architecture
+## Historical six-repository baseline (superseded by the nine-repository architecture)
 
 - **`Trendyzima/blogger-and-GitHub-` — TESTAGRAM-MAIN:** sole production application/runtime, Worker/D1, member identity, authorization, Blogger publishing, media ownership/index, feeds and release authority.
 - **This repository — TESTAGRAM-FLUTTER:** native client, device permissions and playback. It consumes Main's public API and the shared media contract.
