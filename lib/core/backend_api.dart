@@ -2299,7 +2299,7 @@ class BackendApi implements BloggerVideoSocialApi {
       baseUri.resolve('/api/video/uploads/$videoId/manifest');
 
   // Manifest and HLS segment access is authorized by the short-lived,
-  // video-scoped playback token in the Backend redirect, not account identity.
+  // video-scoped playback token issued by Main, not account identity.
   Future<Map<String, String>> videoPlaybackHeaders() async => const {};
 
   Future<void> recordVideoView(String videoId, String session) async {
@@ -2314,7 +2314,7 @@ class BackendApi implements BloggerVideoSocialApi {
         'Accept': 'application/json',
         'X-Playback-Session': session,
       },
-    ).timeout(const Duration(seconds: 120));
+    ).timeout(const Duration(seconds: 30));
     _decodeObject(response);
   }
   Future<bool> likeVideo(String videoId) async {
@@ -2337,42 +2337,12 @@ class BackendApi implements BloggerVideoSocialApi {
   Future<List<Map<String, dynamic>>> _requestList(Uri uri) async {
     Future<http.Response> send({bool forceRefresh = false}) async =>
         _client.get(uri, headers: await _headers(forceRefresh: forceRefresh))
-            .timeout(const Duration(seconds: 120));
-    var forceRefresh = false;
+            .timeout(const Duration(seconds: 30));
     var response = await send();
     if (response.statusCode == 401) {
-      forceRefresh = true;
       response = await send(forceRefresh: true);
     }
-    response = await _retrySafeReadDuringWake(
-      () => send(forceRefresh: forceRefresh),
-      initialResponse: response,
-    );
     return _decodeList(response);
-  }
-
-  // All read-only API surfaces share the same bounded recovery behavior.
-  // The edge has already attempted the provider wake; these retries allow a
-  // slow application/database cold start to finish without replaying writes.
-  Future<http.Response> _retrySafeReadDuringWake(
-    Future<http.Response> Function() send, {
-    http.Response? initialResponse,
-  }) async {
-    var response = initialResponse ?? await send();
-    for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
-      if (response.statusCode != 503 ||
-          response.headers['x-testagram-recovery'] != 'attempted') {
-        break;
-      }
-      final retryAfterSeconds =
-          _retryAfterSeconds(response) ?? (2 << retryIndex);
-      if (retryAfterSeconds > 30) break;
-      if (retryAfterSeconds > 0) {
-        await Future<void>.delayed(Duration(seconds: retryAfterSeconds));
-      }
-      response = await send();
-    }
-    return response;
   }
 
   List<Map<String, dynamic>> _decodeList(http.Response response) {
