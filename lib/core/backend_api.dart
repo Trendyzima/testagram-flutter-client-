@@ -2369,16 +2369,16 @@ class BackendApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> callCapability(
     String capability, {
     Map<String, dynamic> input = const {},
-  }) async {
+  }) {
     if (capability.trim().isEmpty || capability.length > 128) {
       throw ArgumentError.value(capability, 'capability', 'Invalid capability name');
     }
-    // Main does not expose the generic capability dispatcher. Do not send
-    // uncontracted RPC requests or fall back to a retired backend/VPS service.
-    throw const BackendApiException(
-      'This operation is not available through the Main API yet. It will be enabled after a dedicated endpoint and reviewed API contract are deployed.',
-      statusCode: 501,
-      code: 'MAIN_API_CAPABILITY_NOT_EXPOSED',
+    // Capability calls stay on the canonical Main API origin. No legacy
+    // backend, direct VPS connection or wake-on-use fallback is permitted.
+    return _request(
+      'POST',
+      baseUri.resolve('/api/capability'),
+      body: {'capability': capability, 'input': input},
     );
   }
 
