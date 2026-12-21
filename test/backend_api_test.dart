@@ -1438,34 +1438,36 @@ void main() {
       api.close();
     });
 
-    test('applies bounded wake retries to the anonymous video feed', () async {
+    test('does not retry the anonymous video feed after a Main API 503', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => null,
         client: MockClient((request) async {
           requests.add(request);
-          if (requests.length <= 2) {
-            return http.Response('waking', 503, headers: {
-              'x-testagram-recovery': 'attempted',
-              'retry-after': '0',
-            });
-          }
-          return http.Response(jsonEncode([]), 200);
+          return http.Response(
+            jsonEncode({'error': 'temporarily_unavailable', 'message': 'Feed is unavailable.'}),
+            503,
+            headers: {'x-testagram-recovery': 'attempted', 'retry-after': '0'},
+          );
         }),
       );
-
-      final result = await api.getVideoFeed();
-      expect(result, isEmpty);
-      expect(requests, hasLength(3));
-      expect(requests.every((request) => request.method == 'GET'), isTrue);
+      await expectLater(
+        api.getVideoFeed(),
+        throwsA(isA<BackendApiException>()
+            .having((error) => error.statusCode, 'statusCode', 503)
+            .having((error) => error.code, 'code', 'temporarily_unavailable')
+            .having((error) => error.message, 'message', 'Feed is unavailable.')),
+      );
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'GET');
       api.close();
     });
 
-    test('reports awake-ready for an unsafe write without replaying it', () async {
+    test('surfaces 503 errors without machine wake semantics or write replay', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           requests.add(request);
@@ -1473,57 +1475,49 @@ void main() {
             jsonEncode({
               'ok': false,
               'error': 'application_ready_retry_required',
-              'message': 'Testagram is awake and ready.',
+              'message': 'The API is temporarily unavailable.',
             }),
             503,
-            headers: {
-              'x-testagram-recovery': 'ready',
-              'retry-after': '1',
-            },
+            headers: {'x-testagram-recovery': 'ready', 'retry-after': '1'},
           );
         }),
       );
-
       await expectLater(
         api.callCapability(
           'testagram.wallet.transfer',
           input: {'recipient': 'user-123', 'amount_kes': 100},
         ),
         throwsA(isA<BackendApiException>()
-            .having((error) => error.code, 'code', 'API_ORIGIN_RETRY_READY')
-            .having((error) => error.statusCode, 'statusCode', 503)),
+            .having((error) => error.code, 'code', 'application_ready_retry_required')
+            .having((error) => error.statusCode, 'statusCode', 503)
+            .having((error) => error.message, 'message', 'The API is temporarily unavailable.')),
       );
       expect(requests, hasLength(1));
       expect(requests.single.method, 'POST');
       api.close();
     });
 
-    test('does not wait through a long machine cooldown and exposes Retry-After', () async {
+    test('exposes Retry-After without waiting or retrying the Main API request', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           requests.add(request);
           return http.Response(
             jsonEncode({'ok': false, 'error': 'machine_wake_failed'}),
             503,
-            headers: {
-              'x-testagram-recovery': 'attempted',
-              'retry-after': '120',
-            },
+            headers: {'x-testagram-recovery': 'attempted', 'retry-after': '120'},
           );
         }),
       );
-
       await expectLater(
         api.getHomeFeed(),
         throwsA(isA<BackendApiException>()
             .having((error) => error.statusCode, 'statusCode', 503)
             .having((error) => error.code, 'code', 'machine_wake_failed')
             .having((error) => error.retryAfter, 'retryAfter', const Duration(seconds: 120))
-            .having((error) => error.message, 'message',
-                'Testagram is temporarily unavailable. Please try again in 120 seconds.')),
+            .having((error) => error.message, 'message', 'machine_wake_failed')),
       );
       expect(requests, hasLength(1));
       api.close();
