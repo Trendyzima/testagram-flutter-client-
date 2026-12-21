@@ -1127,9 +1127,10 @@ class BackendApi implements BloggerVideoSocialApi {
             if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
           }));
 
-  /// Opens the authenticated Backend notification stream. The Backend
-  /// reads the canonical notification inbox from its own PostgreSQL database;
-  /// the client never calls internal services directly. Reconnect with the returned stream_cursor.
+  /// Opens the authenticated Main Worker notification stream. Main reads
+  /// the member's owner-scoped notification inbox from D1 and enforces session
+  /// authorization. Reconnect with the returned stream_cursor; never wake or
+  /// retry a client-facing VPS backend.
   Stream<Map<String, dynamic>> streamNotifications({String? lastEventId}) async* {
     Future<http.StreamedResponse> sendStream() async {
       final request = http.Request(
@@ -1141,23 +1142,9 @@ class BackendApi implements BloggerVideoSocialApi {
       if (lastEventId != null && lastEventId.isNotEmpty) {
         request.headers['Last-Event-ID'] = lastEventId;
       }
-      return _client.send(request).timeout(const Duration(seconds: 120));
+      return _client.send(request).timeout(const Duration(seconds: 30));
     }
-    var response = await sendStream();
-    for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
-      if (response.statusCode != 503 ||
-          response.headers['x-testagram-recovery'] != 'attempted') {
-        break;
-      }
-      final retryAfter = int.tryParse(response.headers['retry-after'] ?? '') ??
-          (2 << retryIndex);
-      if (retryAfter > 30) break;
-      await response.stream.drain<void>();
-      if (retryAfter > 0) {
-        await Future<void>.delayed(Duration(seconds: retryAfter));
-      }
-      response = await sendStream();
-    }
+    final response = await sendStream();
     if (response.statusCode != 200 ||
         !(response.headers['content-type'] ?? '').toLowerCase().startsWith('text/event-stream')) {
       _decodeObject(await http.Response.fromStream(response));
@@ -2412,14 +2399,16 @@ class BackendApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> callCapability(
     String capability, {
     Map<String, dynamic> input = const {},
-  }) {
+  }) async {
     if (capability.trim().isEmpty || capability.length > 128) {
       throw ArgumentError.value(capability, 'capability', 'Invalid capability name');
     }
-    return _request(
-      'POST',
-      baseUri.resolve('/api/capability'),
-      body: {'capability': capability, 'input': input},
+    // Main does not expose the generic capability dispatcher. Do not send
+    // uncontracted RPC requests or fall back to a retired backend/VPS service.
+    throw const BackendApiException(
+      'This operation is not available through the Main API yet. It will be enabled after a dedicated endpoint and reviewed API contract are deployed.',
+      statusCode: 501,
+      code: 'MAIN_API_CAPABILITY_NOT_EXPOSED',
     );
   }
 
@@ -2434,12 +2423,11 @@ class BackendApi implements BloggerVideoSocialApi {
   }) async {
     Future<http.Response> send(
       Map<String, String> headers, {
-      Duration timeout = const Duration(seconds: 120),
+      Duration timeout = const Duration(seconds: 30),
     }) async {
       try {
-        // InstaBox can hold the first public-port request while an idle-paused
-        // machine resumes and the app listener becomes ready. Its documented
-        // cold-start window can exceed the old 20-second client timeout.
+        // Main Cloudflare Worker is the only client-facing API. The VPS is
+        // not an API origin and must never be woken or retried by this client.
         switch (method) {
           case 'GET':
             return await _client.get(uri, headers: headers).timeout(timeout);
@@ -2466,97 +2454,27 @@ class BackendApi implements BloggerVideoSocialApi {
       }
     }
 
-    Map<String, String> headers = {
+    var headers = <String, String>{
       if (authenticated) ...await _headers() else 'Accept': 'application/json',
       ...extraHeaders,
-      if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody) 'Content-Type': 'application/json',
+      if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody)
+        'Content-Type': 'application/json',
     };
     var response = await send(headers);
 
-    // Native access tokens are short-lived. Retry exactly once after the
-    // shared session manager rotates the refresh token. Backend auth rejects
-    // before executing protected handlers, so this retry cannot duplicate a
-    // successfully applied product mutation.
+    // Refresh a short-lived native session once. Main rejects expired
+    // credentials before executing protected handlers, so this cannot replay
+    // a successfully applied product mutation.
     if (authenticated && response.statusCode == 401) {
       headers = {
         ...await _headers(forceRefresh: true),
         ...extraHeaders,
-        if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody) 'Content-Type': 'application/json',
+        if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody)
+          'Content-Type': 'application/json',
       };
       response = await send(headers);
     }
-
-    // An idle InstaBox machine is woken by the real request through the
-    // Cloudflare gateway. The gateway marks recovery responses explicitly and
-    // supplies Retry-After. Retry once only for safe reads or requests carrying
-    // an endpoint-supported Idempotency-Key; never duplicate an arbitrary POST.
-    final hasIdempotencyKey = headers.entries.any((entry) =>
-        entry.key.toLowerCase() == 'idempotency-key' && entry.value.trim().isNotEmpty);
-    // Keep mutation replay narrowly scoped. A generic Idempotency-Key never
-    // makes an arbitrary write safe to replay at the client or edge.
-    final idempotentPostCreate = method == 'POST' &&
-        uri.path == '/api/social/posts' &&
-        hasIdempotencyKey;
-    // These POST capabilities are read-only lookups. The capability endpoint
-    // uses POST for transport, but these exact names perform no product writes;
-    // replaying the identical body after the edge confirms readiness is safe.
-    final safeReadCapability = method == 'POST' &&
-        uri.path == '/api/capability' &&
-        const {
-          'testagram.wallet.transactions.list',
-          'testagram.wallet.transfer.status',
-          'testagram.wallet.mpesa.status',
-          'testagram.wallet.recipient.resolve',
-        }.contains(body?['capability']);
-    final replaySafe =
-        const {'GET', 'HEAD', 'OPTIONS'}.contains(method) ||
-        idempotentPostCreate ||
-        safeReadCapability;
-    if (response.statusCode == 503 &&
-        response.headers['x-testagram-recovery'] == 'attempted' &&
-        replaySafe) {
-      // A genuine request is the InstaBox native wake-on-use trigger. Allow a
-      // short, bounded cold-start window for safe reads and the one endpoint
-      // whose POST contract guarantees idempotent replay. Never loop forever
-      // or wait through a provider max-run cooldown.
-      for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
-        final retryAfterSeconds =
-            _retryAfterSeconds(response) ?? (2 << retryIndex);
-        if (retryAfterSeconds > 30) break;
-        if (retryAfterSeconds > 0) {
-          await Future<void>.delayed(Duration(seconds: retryAfterSeconds));
-        }
-        response = await send(headers);
-        if (response.statusCode != 503 ||
-            response.headers['x-testagram-recovery'] != 'attempted') {
-          break;
-        }
-      }
-    }
-    // The edge deliberately does not replay POST capabilities. Once it marks
-    // the machine/application ready, retry only the exact read-only capability
-    // allowlist above. Never replay STK Push, transfers, or arbitrary writes.
-    if (response.statusCode == 503 &&
-        response.headers['x-testagram-recovery'] == 'ready' &&
-        safeReadCapability) {
-      final retryAfterSeconds = _retryAfterSeconds(response) ?? 1;
-      if (retryAfterSeconds <= 30) {
-        if (retryAfterSeconds > 0) {
-          await Future<void>.delayed(Duration(seconds: retryAfterSeconds));
-        }
-        response = await send(headers);
-      }
-    }
     onResponseStatus?.call(response.statusCode);
-    if (response.statusCode == 503 &&
-        response.headers['x-testagram-recovery'] == 'ready') {
-      throw const BackendApiException(
-        'Testagram is awake and ready. Check whether the action completed before submitting it again.',
-        statusCode: 503,
-        code: 'API_ORIGIN_RETRY_READY',
-        retryAfter: Duration(seconds: 1),
-      );
-    }
     return _decodeObject(response);
   }
 
@@ -2596,18 +2514,13 @@ class BackendApi implements BloggerVideoSocialApi {
           ? (decoded['message'] ?? (error is Map ? error['message'] : error))?.toString()
           : null;
       final retryAfterSeconds = _retryAfterSeconds(response);
-      final isMachineRecovery = response.statusCode == 503 &&
-          response.headers['x-testagram-recovery'] == 'attempted';
       final errorCode = error is Map
           ? error['code']?.toString()
-          : isMachineRecovery && error is String
+          : error is String
               ? error
               : null;
-      final readableMessage = isMachineRecovery
-          ? (retryAfterSeconds != null && retryAfterSeconds > 30
-              ? 'Testagram is temporarily unavailable. Please try again in $retryAfterSeconds seconds.'
-              : 'Testagram is waking up. Please try again shortly.')
-          : (message?.isNotEmpty == true ? message! : 'Request failed. Please try again.');
+      final readableMessage =
+          message?.isNotEmpty == true ? message! : 'Request failed. Please try again.';
       throw BackendApiException(
         readableMessage,
         statusCode: response.statusCode,
