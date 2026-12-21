@@ -125,8 +125,16 @@ class NativeAuthClient implements NativeAuthSession {
     if (response.statusCode < 200 || response.statusCode >= 300 ||
         decoded['ok'] != true) {
       final error = decoded['error'];
-      final code = error is Map ? error['code']?.toString() : null;
-      final message = error is Map ? error['message']?.toString() : null;
+      final code = error is Map
+          ? error['code']?.toString()
+          : error is String
+              ? error
+              : null;
+      final message = error is Map
+          ? error['message']?.toString()
+          : error is String
+              ? error
+              : null;
       throw NativeAuthException(
         message?.isNotEmpty == true
             ? message!
