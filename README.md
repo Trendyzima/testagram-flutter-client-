@@ -1,5 +1,12 @@
 # TESTAGRAM-FLUTTER — native client
 
+## Purpose in the Testagram ecosystem
+
+The Android/mobile application: native navigation, device media selection, secure session handoff, profile and social UX, video playback, notifications and API client behavior. It consumes the Main API and presents the same unified Testagram product on mobile.
+
+**Boundary:** It is a client, not a backend. It must not own production identity, Blogger OAuth grants, canonical feeds or a separate data store.
+
+
 ## Testagram's current nine-repository architecture (owner-approved)
 
 This current contract supersedes older README references to six, seven or eight repositories and any conflicting historical deployment topology.
