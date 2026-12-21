@@ -591,45 +591,36 @@ void main() {
       api.close();
     });
 
-    test('wallet methods use the authenticated native capability contract', () async {
+    test('wallet actions fail closed until Main publishes typed financial endpoints', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
           requests.add(request);
-          return http.Response(jsonEncode({'ok': true, 'data': {'status': 'ok'}}), 200);
+          return http.Response('{}', 200);
         }),
       );
 
-      await api.getWalletBalance(currency: 'KES');
-      await api.listWalletTransactions(limit: 25);
-      await api.resolveWalletRecipient('@recipient_1');
-      await api.transferWalletFunds(
+      Future<void> expectUnavailable(Future<dynamic> operation) async {
+        await expectLater(
+          operation,
+          throwsA(isA<BackendApiException>()
+              .having((error) => error.statusCode, 'statusCode', 501)
+              .having((error) => error.code, 'code', 'MAIN_API_CAPABILITY_NOT_EXPOSED')),
+        );
+      }
+      await expectUnavailable(api.getWalletBalance(currency: 'KES'));
+      await expectUnavailable(api.listWalletTransactions(limit: 25));
+      await expectUnavailable(api.resolveWalletRecipient('@recipient_1'));
+      await expectUnavailable(api.transferWalletFunds(
         recipientId: '00000000-0000-4000-8000-000000000002',
         amount: '125.50',
         note: 'Thanks',
         idempotencyKey: 'wallet-transfer-key-001',
-      );
+      ));
 
-      expect(requests, hasLength(4));
-      expect(requests.every((request) => request.method == 'POST'), isTrue);
-      expect(requests.every((request) => request.url.path == '/api/capability'), isTrue);
-      expect(requests.every((request) =>
-          request.headers['authorization'] == 'Bearer testagram-native-access-token'), isTrue);
-      final payloads = requests.map((request) => jsonDecode(request.body) as Map).toList();
-      expect(payloads[0], {'capability': 'testagram.wallet.balance', 'input': {'currency': 'KES'}});
-      expect(payloads[1], {'capability': 'testagram.wallet.transactions.list', 'input': {'limit': 25}});
-      expect(payloads[2], {'capability': 'testagram.wallet.recipient.resolve', 'input': {'username': 'recipient_1'}});
-      expect(payloads[3], {
-        'capability': 'testagram.wallet.transfer',
-        'input': {
-          'recipient_id': '00000000-0000-4000-8000-000000000002',
-          'amount': '125.50',
-          'note': 'Thanks',
-          'idempotency_key': 'wallet-transfer-key-001',
-        },
-      });
+      expect(requests, isEmpty, reason: 'No uncontracted wallet RPC may reach Main or a legacy backend.');
       api.close();
     });
 
@@ -1483,17 +1474,14 @@ void main() {
         }),
       );
       await expectLater(
-        api.callCapability(
-          'testagram.wallet.transfer',
-          input: {'recipient': 'user-123', 'amount_kes': 100},
-        ),
+        api.getHomeFeed(),
         throwsA(isA<BackendApiException>()
             .having((error) => error.code, 'code', 'application_ready_retry_required')
             .having((error) => error.statusCode, 'statusCode', 503)
             .having((error) => error.message, 'message', 'The API is temporarily unavailable.')),
       );
       expect(requests, hasLength(1));
-      expect(requests.single.method, 'POST');
+      expect(requests.single.method, 'GET');
       api.close();
     });
 
@@ -1541,33 +1529,24 @@ void main() {
       );
       api.close();
     });
-    test('calls native Backend capabilities with the Testagram session', () async {
-      late http.Request captured;
+    test('generic capability RPC is blocked locally until Main exposes a reviewed endpoint', () async {
+      final requests = <http.Request>[];
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
-          captured = request;
-          return http.Response(
-            jsonEncode({'user_id': 'account-1', 'username': 'recipient'}),
-            200,
-          );
+          requests.add(request);
+          return http.Response('{}', 200);
         }),
       );
 
-      final response = await api.callCapability(
-        'testagram.wallet.recipient.resolve',
-        input: {'username': 'recipient'},
+      await expectLater(
+        api.callCapability('testagram.wallet.recipient.resolve', input: {'username': 'recipient'}),
+        throwsA(isA<BackendApiException>()
+            .having((error) => error.statusCode, 'statusCode', 501)
+            .having((error) => error.code, 'code', 'MAIN_API_CAPABILITY_NOT_EXPOSED')),
       );
-
-      expect(captured.method, 'POST');
-      expect(captured.url.path, '/api/capability');
-      expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
-      expect(jsonDecode(captured.body), {
-        'capability': 'testagram.wallet.recipient.resolve',
-        'input': {'username': 'recipient'},
-      });
-      expect(response['user_id'], 'account-1');
+      expect(requests, isEmpty);
       api.close();
     });
 
