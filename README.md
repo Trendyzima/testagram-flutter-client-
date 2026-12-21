@@ -2,7 +2,7 @@
 
 The native Android/mobile client for Testagram. This repository owns device UX, navigation, local media selection, native playback and client-side state. It is not a second backend and does not own identity, Blogger publishing, social records, ranking, federation or media bytes.
 
-## Eight-repository architecture
+## Nine-repository architecture
 
 - **`Trendyzima/blogger-and-GitHub-` — TESTAGRAM-MAIN:** sole production application/runtime, Worker/D1, member identity, authorization, Blogger publishing, media ownership/index, feeds and release authority.
 - **This repository — TESTAGRAM-FLUTTER:** native client, device permissions and playback. It consumes Main's public API and the shared media contract.
@@ -13,9 +13,9 @@ The native Android/mobile client for Testagram. This repository owns device UX, 
 - **`Trendyzima/the-algorithm` — TESTAGRAM-ALGORITHM:** ranking research and deterministic offline components; no standalone Docker/VPS production service.
 - **`Trendyzima/communitynotes` — TESTAGRAM-COMMUNITY-NOTES:** contextual notes/rating/scoring research; Main owns runtime records and authorization.
 
-`Trendyzima/Testagram-backend-` and `Trendyzima/Testagram-data-centre-` are excluded from the eight-repository product architecture.
+`Trendyzima/Testagram-backend-` is repository nine and the owner-reported existing Instabox backend migration source; migrate required responsibilities before retiring the VPS. It is not a target runtime. `Trendyzima/Testagram-data-centre-` remains supporting/legacy pending reconciliation.
 
-## Canonical media and playback
+9. **`Trendyzima/Testagram-backend-` — `TESTAGRAM-BACKEND-MIGRATION-SOURCE`:** existing Go/PostgreSQL source and owner-reported Instabox workload to inventory and migrate; not a target runtime.\n\n## Canonical media and playback
 
 Blogger is the canonical binary host for Testagram-authored public images and videos. Each member uses their own connected, writable Blogger blog. D1 stores verified ownership and media-reference metadata only.
 
