@@ -10,7 +10,7 @@ void main() {
   test('M-Pesa top-up uses the Backend capability with KES and idempotency', () async {
     http.Request? captured;
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
       client: MockClient((request) async {
         captured = request;
@@ -48,7 +48,7 @@ void main() {
   test('M-Pesa top-up rejects out-of-range amounts before network access', () async {
     var requests = 0;
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
       client: MockClient((_) async {
         requests++;
@@ -71,7 +71,7 @@ void main() {
   test('wallet transfer status uses the authenticated sender-scoped capability', () async {
     http.Request? captured;
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
       client: MockClient((request) async {
         captured = request;
@@ -93,41 +93,32 @@ void main() {
     api.close();
   });
 
-  test('wallet transfer status retries the exact read-only capability after wake readiness', () async {
+  test('wallet transfer status does not retry a Main API 503 response', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
       client: MockClient((request) async {
         requests.add(request);
-        if (requests.length == 1) {
-          return http.Response(
-            jsonEncode({'error': 'application_ready_retry_required'}),
-            503,
-            headers: {
-              'x-testagram-recovery': 'ready',
-              'retry-after': '0',
-            },
-          );
-        }
-        return http.Response(jsonEncode({
-          'status': 'completed',
-          'transfer_id': 'transfer-1',
-          'recipient_id': 'recipient-1',
-        }), 200);
+        return http.Response(
+          jsonEncode({'error': 'application_temporarily_unavailable'}),
+          503,
+          headers: {'x-testagram-recovery': 'ready', 'retry-after': '0'},
+        );
       }),
     );
 
-    final result = await api.getWalletTransferStatus('wallet-transfer-123');
-
-    expect(result['status'], 'completed');
-    expect(requests, hasLength(2));
-    expect(requests[0].method, 'POST');
-    expect(requests[0].url.path, '/api/capability');
-    expect(requests[1].body, requests[0].body);
-    expect(requests[1].headers['Authorization'], 'Bearer session-jwt');
+    await expectLater(
+      api.getWalletTransferStatus('wallet-transfer-123'),
+      throwsA(isA<BackendApiException>()
+          .having((error) => error.statusCode, 'statusCode', 503)
+          .having((error) => error.code, 'code', 'application_temporarily_unavailable')),
+    );
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'POST');
+    expect(requests.single.url.path, '/api/capability');
     expect(
-      (jsonDecode(requests[1].body) as Map<String, dynamic>)['capability'],
+      (jsonDecode(requests.single.body) as Map<String, dynamic>)['capability'],
       'testagram.wallet.transfer.status',
     );
     api.close();
@@ -136,7 +127,7 @@ void main() {
   test('M-Pesa STK Push is never replayed on a wake-ready response', () async {
     var requests = 0;
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
       client: MockClient((request) async {
         requests++;
