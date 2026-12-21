@@ -1217,149 +1217,104 @@ void main() {
       api.close();
     });
 
-    test('retries a safe GET once after the gateway wakes an idle machine', () async {
+    test('does not retry Main API reads on 503 recovery headers', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
-        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
-        client: MockClient((request) async {
-          requests.add(request);
-          if (requests.length == 1) {
-            return http.Response(
-              jsonEncode({'ok': false, 'error': 'machine_waking_or_unavailable'}),
-              503,
-              headers: {
-                'x-testagram-recovery': 'attempted',
-                'retry-after': '0',
-              },
-            );
-          }
-          return http.Response(jsonEncode({'ok': true, 'data': {'items': []}}), 200);
-        }),
-      );
-
-      final result = await api.getHomeFeed();
-
-      expect(result['ok'], isTrue);
-      expect(requests, hasLength(2));
-      expect(requests.every((request) => request.method == 'GET'), isTrue);
-      api.close();
-    });
-
-    test('does not replay a non-idempotent POST after machine recovery', () async {
-      final requests = <http.Request>[];
-      final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           requests.add(request);
           return http.Response(
-            jsonEncode({'ok': false, 'error': 'machine_awake_retry_required'}),
+            jsonEncode({'ok': false, 'error': 'temporary_unavailable'}),
             503,
-            headers: {
-              'x-testagram-recovery': 'attempted',
-              'retry-after': '0',
-            },
+            headers: {'x-testagram-recovery': 'attempted', 'retry-after': '0'},
           );
         }),
       );
+      await expectLater(
+        api.getHomeFeed(),
+        throwsA(isA<BackendApiException>()
+            .having((error) => error.statusCode, 'statusCode', 503)
+            .having((error) => error.code, 'code', 'temporary_unavailable')
+            .having((error) => error.retryAfter, 'retryAfter', Duration.zero)),
+      );
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'GET');
+      api.close();
+    });
 
+    test('does not replay a non-idempotent POST after a Main API 503', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.blueski.top'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            jsonEncode({'ok': false, 'error': 'temporary_unavailable'}),
+            503,
+            headers: {'retry-after': '0'},
+          );
+        }),
+      );
       await expectLater(
         api.createThread('do not duplicate'),
         throwsA(isA<BackendApiException>()
             .having((error) => error.statusCode, 'statusCode', 503)
-            .having((error) => error.code, 'code', 'machine_awake_retry_required')),
+            .having((error) => error.code, 'code', 'temporary_unavailable')),
       );
       expect(requests, hasLength(1));
       api.close();
     });
 
-    test('replays a POST only when its endpoint supplies an idempotency key', () async {
+    test('does not replay an idempotent post at the client after a Main API 503', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           requests.add(request);
-          if (requests.length == 1) {
-            return http.Response(
-              jsonEncode({'ok': false, 'error': 'machine_waking_or_unavailable'}),
-              503,
-              headers: {
-                'x-testagram-recovery': 'attempted',
-                'retry-after': '0',
-              },
-            );
-          }
-          return http.Response(jsonEncode({'ok': true, 'data': {'id': 'post-1'}}), 201);
+          return http.Response(
+            jsonEncode({'ok': false, 'error': 'temporary_unavailable'}),
+            503,
+            headers: {'retry-after': '0'},
+          );
         }),
       );
-
-      final result = await api.createPost(
-        content: 'wake-safe post',
-        idempotencyKey: 'wake-safe-post-001',
+      await expectLater(
+        api.createPost(
+          content: 'idempotent request remains server-owned',
+          idempotencyKey: 'wake-safe-post-001',
+        ),
+        throwsA(isA<BackendApiException>()
+            .having((error) => error.statusCode, 'statusCode', 503)),
       );
-
-      expect(result['ok'], isTrue);
-      expect(requests, hasLength(2));
-      expect(requests[0].headers['idempotency-key'], 'wake-safe-post-001');
-      expect(requests[1].headers['idempotency-key'], 'wake-safe-post-001');
+      expect(requests, hasLength(1));
+      expect(requests.single.headers['idempotency-key'], 'wake-safe-post-001');
       api.close();
     });
 
-    test('retries safe reads through a bounded InstaBox cold-start window', () async {
+    test('does not retry list endpoints outside the main request helper', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
+        baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((request) async {
           requests.add(request);
-          if (requests.length <= 3) {
-            return http.Response(
-              jsonEncode({'ok': false, 'error': 'machine_waking_or_unavailable'}),
-              503,
-              headers: {
-                'x-testagram-recovery': 'attempted',
-                'retry-after': '0',
-              },
-            );
-          }
-          return http.Response(jsonEncode({'ok': true, 'data': {'items': []}}), 200);
+          return http.Response(
+            jsonEncode({'ok': false, 'error': 'temporary_unavailable'}),
+            503,
+            headers: {'retry-after': '0'},
+          );
         }),
       );
-
-      final result = await api.getHomeFeed();
-      expect(result['ok'], isTrue);
-      expect(requests, hasLength(4));
-      expect(requests.every((request) => request.method == 'GET'), isTrue);
-      api.close();
-    });
-
-    test('applies bounded wake retries to list endpoints outside the main request helper', () async {
-      final requests = <http.Request>[];
-      final api = BackendApi(
-        baseUri: Uri.parse('https://api.testagram.site'),
-        getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
-        client: MockClient((request) async {
-          requests.add(request);
-          if (requests.length <= 3) {
-            return http.Response(
-              jsonEncode({'ok': false, 'error': 'machine_waking_or_unavailable'}),
-              503,
-              headers: {
-                'x-testagram-recovery': 'attempted',
-                'retry-after': '0',
-              },
-            );
-          }
-          return http.Response(jsonEncode([]), 200);
-        }),
+      await expectLater(
+        api.getVideoComments('00000000-0000-4000-8000-000000000001'),
+        throwsA(isA<BackendApiException>()
+            .having((error) => error.statusCode, 'statusCode', 503)),
       );
-
-      final result = await api.getVideoComments('00000000-0000-4000-8000-000000000001');
-      expect(result, isEmpty);
-      expect(requests, hasLength(4));
-      expect(requests.every((request) => request.method == 'GET'), isTrue);
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'GET');
       api.close();
     });
 
