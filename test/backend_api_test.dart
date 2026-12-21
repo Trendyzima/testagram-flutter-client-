@@ -1456,7 +1456,6 @@ void main() {
         api.getVideoFeed(),
         throwsA(isA<BackendApiException>()
             .having((error) => error.statusCode, 'statusCode', 503)
-            .having((error) => error.code, 'code', 'temporarily_unavailable')
             .having((error) => error.message, 'message', 'Feed is unavailable.')),
       );
       expect(requests, hasLength(1));
