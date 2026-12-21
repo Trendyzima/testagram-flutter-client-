@@ -1127,9 +1127,10 @@ class BackendApi implements BloggerVideoSocialApi {
             if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
           }));
 
-  /// Opens the authenticated Backend notification stream. The Backend
-  /// reads the canonical notification inbox from its own PostgreSQL database;
-  /// the client never calls internal services directly. Reconnect with the returned stream_cursor.
+  /// Opens the authenticated Main Worker notification stream. Main reads the
+  /// member's owner-scoped notification inbox from D1 and enforces session
+  /// authorization. Reconnect with the returned stream_cursor; never wake or
+  /// retry a client-facing VPS backend.
   Stream<Map<String, dynamic>> streamNotifications({String? lastEventId}) async* {
     Future<http.StreamedResponse> sendStream() async {
       final request = http.Request(
@@ -1141,23 +1142,9 @@ class BackendApi implements BloggerVideoSocialApi {
       if (lastEventId != null && lastEventId.isNotEmpty) {
         request.headers['Last-Event-ID'] = lastEventId;
       }
-      return _client.send(request).timeout(const Duration(seconds: 120));
+      return _client.send(request).timeout(const Duration(seconds: 30));
     }
-    var response = await sendStream();
-    for (var retryIndex = 0; retryIndex < 3; retryIndex++) {
-      if (response.statusCode != 503 ||
-          response.headers['x-testagram-recovery'] != 'attempted') {
-        break;
-      }
-      final retryAfter = int.tryParse(response.headers['retry-after'] ?? '') ??
-          (2 << retryIndex);
-      if (retryAfter > 30) break;
-      await response.stream.drain<void>();
-      if (retryAfter > 0) {
-        await Future<void>.delayed(Duration(seconds: retryAfter));
-      }
-      response = await sendStream();
-    }
+    final response = await sendStream();
     if (response.statusCode != 200 ||
         !(response.headers['content-type'] ?? '').toLowerCase().startsWith('text/event-stream')) {
       _decodeObject(await http.Response.fromStream(response));
