@@ -1,14 +1,6 @@
 class AppConfig {
   const AppConfig._();
 
-  static const termsVersion = String.fromEnvironment(
-    'TESTAGRAM_TERMS_VERSION',
-    defaultValue: '2026-11-11',
-  );
-  static const privacyVersion = String.fromEnvironment(
-    'TESTAGRAM_PRIVACY_VERSION',
-    defaultValue: '2026-11-11',
-  );
   static const backendApiUrl = String.fromEnvironment(
     'TESTAGRAM_API_URL',
     defaultValue: 'https://api.blueski.top',
