@@ -272,11 +272,13 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         'id': item['id'], 'sender_id': item['sender_id'], 'recipient_id': item['recipient_id'],
         'created_at': item['created_at'], 'read_at': item['read_at'],
       }).toList() : <Map<String, dynamic>>[];
-      if (mounted) setState(() {
-        _threadMessageMetadata = safe;
-        _messageConversations = _messageConversations.map((item) => item['user_id'] == userId
-          ? {...item, 'unread_count': 0} : item).toList();
-      });
+      if (mounted) {
+        setState(() {
+          _threadMessageMetadata = safe;
+          _messageConversations = _messageConversations.map((item) => item['user_id'] == userId
+            ? {...item, 'unread_count': 0} : item).toList();
+        });
+      }
       unawaited(_loadNotifications());
     } catch (error) {
       if (mounted) setState(() => _threadError = error.toString());
