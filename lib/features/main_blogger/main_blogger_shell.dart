@@ -234,6 +234,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     _load();
     _loadExplore();
     _loadNotifications();
+    _loadMessages();
     _blogRefreshTimer = Timer.periodic(const Duration(minutes: 15), (_) {
       if (mounted && _blogs.isNotEmpty && !_blogDiscoveryLoading) {
         unawaited(_refreshBlogs().catchError((Object _) {}));
