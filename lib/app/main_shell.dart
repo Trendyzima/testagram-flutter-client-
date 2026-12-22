@@ -57,6 +57,7 @@ class _MainShellState extends State<MainShell> {
   int _index = 0;
   bool _bottomBarVisible = true;
   bool _loadingSidebarTrends = false;
+  String? _sidebarTrendsError;
   List<Map<String, dynamic>> _sidebarTrends = [];
   List<Map<String, dynamic>> _sidebarTrendingWords = [];
   List<Map<String, dynamic>> _sidebarKnowledgeTopics = [];
@@ -77,7 +78,12 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _loadSidebarTrends() async {
     if (_loadingSidebarTrends) return;
-    _loadingSidebarTrends = true;
+    if (mounted) {
+      setState(() {
+        _loadingSidebarTrends = true;
+        _sidebarTrendsError = null;
+      });
+    }
     try {
       final response = await widget.api.getTrendingHashtags(limit: 8);
       final raw = response['data'];
@@ -86,11 +92,20 @@ class _MainShellState extends State<MainShell> {
       final values = rows is List
           ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
           : <Map<String, dynamic>>[];
-      if (mounted) setState(() => _sidebarTrends = values);
-    } catch (_) {
-      // The navigation shell remains useful if trend discovery is unavailable.
+      if (mounted) {
+        setState(() {
+          _sidebarTrends = values;
+          _sidebarTrendsError = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _sidebarTrendsError = 'Trending hashtags could not be refreshed. $error';
+        });
+      }
     } finally {
-      _loadingSidebarTrends = false;
+      if (mounted) setState(() => _loadingSidebarTrends = false);
     }
   }
 
@@ -594,8 +609,24 @@ class _MainShellState extends State<MainShell> {
                       padding: EdgeInsets.all(12),
                       child: Center(child: CircularProgressIndicator()),
                     )
+                  else if (_sidebarTrendsError != null)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_sidebarTrendsError!,
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _loadingSidebarTrends ? null : _loadSidebarTrends,
+                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            label: const Text('Try again'),
+                          ),
+                        ),
+                      ],
+                    )
                   else if (_sidebarTrends.isEmpty)
-                    Text('Trending topics will appear here.',
+                    Text('No trending hashtags are available yet. Check back after new public activity.',
                       style: theme.textTheme.bodySmall)
                   else
                     for (final trend in _sidebarTrends.take(8))
