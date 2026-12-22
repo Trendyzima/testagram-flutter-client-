@@ -78,10 +78,12 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _loadSidebarTrends() async {
     if (_loadingSidebarTrends) return;
-    if (mounted) setState(() {
-      _loadingSidebarTrends = true;
-      _sidebarTrendsError = null;
-    });
+    if (mounted) {
+      setState(() {
+        _loadingSidebarTrends = true;
+        _sidebarTrendsError = null;
+      });
+    }
     try {
       final response = await widget.api.getTrendingHashtags(limit: 8);
       final raw = response['data'];
@@ -90,14 +92,18 @@ class _MainShellState extends State<MainShell> {
       final values = rows is List
           ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
           : <Map<String, dynamic>>[];
-      if (mounted) setState(() {
-        _sidebarTrends = values;
-        _sidebarTrendsError = null;
-      });
+      if (mounted) {
+        setState(() {
+          _sidebarTrends = values;
+          _sidebarTrendsError = null;
+        });
+      }
     } catch (error) {
-      if (mounted) setState(() {
-        _sidebarTrendsError = 'Trending hashtags could not be refreshed. $error';
-      });
+      if (mounted) {
+        setState(() {
+          _sidebarTrendsError = 'Trending hashtags could not be refreshed. $error';
+        });
+      }
     } finally {
       if (mounted) setState(() => _loadingSidebarTrends = false);
     }
