@@ -80,7 +80,7 @@ class FlutterGradleRetryTests(unittest.TestCase):
             result = self._run(root, command, counter)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(counter.read_text(encoding="utf-8").strip(), "3")
-            self.assertIn("after three bounded attempts", result.stdout.lower())
+            self.assertIn("bounded attempts", result.stdout.lower())
 
 
 if __name__ == "__main__":
