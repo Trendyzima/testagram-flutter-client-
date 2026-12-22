@@ -276,7 +276,6 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   }
 
   Future<void> _loadNotifications() async {
-    _loadMessages();
     if (mounted) setState(() { _notificationsLoading = true; _notificationsError = null; });
     try {
       final response = await widget.api.getNotifications();
@@ -311,36 +310,6 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   }
 
   Future<void> _markNotificationRead(Map<String, dynamic> item) async {
-  Widget _messagesPage() {
-    if (_activeMessageUserId.isNotEmpty) {
-      return Column(children: [
-        ListTile(leading: IconButton(onPressed: _closeMessageThread, icon: const Icon(Icons.arrow_back)), title: Text(_activeMessageName), subtitle: const Text('Protected conversation metadata')),
-        const Divider(height: 1),
-        Expanded(child: _threadLoading && _threadMessageMetadata.isEmpty
-          ? const Center(child: CircularProgressIndicator())
-          : _threadError != null && _threadMessageMetadata.isEmpty
-            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_threadError!, textAlign: TextAlign.center), const SizedBox(height: 12), FilledButton(onPressed: () => _openMessageThread({'user_id': _activeMessageUserId, 'display_name': _activeMessageName}), child: const Text('Retry'))]))
-            : RefreshIndicator(onRefresh: () async => _openMessageThread({'user_id': _activeMessageUserId, 'display_name': _activeMessageName}), child: _threadMessageMetadata.isEmpty
-              ? ListView(children: const [SizedBox(height: 120), Center(child: Text('No message history is available.'))])
-              : ListView.separated(padding: const EdgeInsets.all(12), itemCount: _threadMessageMetadata.length, separatorBuilder: (_, __) => const Divider(), itemBuilder: (context, index) {
-                  final item = _threadMessageMetadata[index];
-                  final own = item['sender_id'] == _me['id'];
-                  return ListTile(leading: Icon(own ? Icons.call_made : Icons.call_received), title: const Text('Message content hidden until secure messaging is verified'), subtitle: Text('${item['created_at'] ?? ''}${own && item['read_at'] != null ? ' · Read' : ''}'));
-                }))),
-        const SafeArea(top: false, child: Padding(padding: EdgeInsets.all(12), child: Text('Sending is disabled until end-to-end encryption and verified device keys are ready.', textAlign: TextAlign.center))),
-      ]);
-    }
-    if (_messagesLoading && _messageConversations.isEmpty) return const Center(child: CircularProgressIndicator());
-    if (_messageError != null && _messageConversations.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_messageError!, textAlign: TextAlign.center), const SizedBox(height: 12), FilledButton(onPressed: _loadMessages, child: const Text('Retry'))])));
-    if (_messageConversations.isEmpty) return RefreshIndicator(onRefresh: _loadMessages, child: ListView(children: const [SizedBox(height: 140), Center(child: Text('No conversations yet.'))]));
-    return RefreshIndicator(onRefresh: _loadMessages, child: ListView.separated(padding: const EdgeInsets.fromLTRB(12, 8, 12, 90), itemCount: _messageConversations.length, separatorBuilder: (_, __) => const Divider(height: 1), itemBuilder: (context, index) {
-      final item = _messageConversations[index];
-      final name = (item['display_name'] ?? 'Testagram member').toString();
-      final avatar = (item['avatar_url'] ?? '').toString();
-      final unread = (item['unread_count'] as num?)?.toInt() ?? 0;
-      return ListTile(leading: CircleAvatar(backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null, child: avatar.startsWith('https://') ? null : Text(name.isEmpty ? 'T' : name.characters.first.toUpperCase())), title: Text(name), subtitle: const Text('Message preview hidden until secure messaging is verified'), trailing: unread > 0 ? Badge(label: Text('$unread')) : const Icon(Icons.chevron_right), onTap: () => _openMessageThread(item));
-    }));
-  }
 
     final id = (item['id'] ?? '').toString();
     if (id.isEmpty || item['read_at'] != null) return;
@@ -362,7 +331,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
 
   void _openComposer() {
     _composeReturnTab = _tab < 7 ? _tab : 0;
-    setState(() => _tab = 6);
+    setState(() => _tab = 7);
   }
 
   Future<void> _onPublished() async {
@@ -674,6 +643,37 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     return raw is List
         ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
         : [];
+  }
+
+  Widget _messagesPage() {
+    if (_activeMessageUserId.isNotEmpty) {
+      return Column(children: [
+        ListTile(leading: IconButton(onPressed: _closeMessageThread, icon: const Icon(Icons.arrow_back)), title: Text(_activeMessageName), subtitle: const Text('Protected conversation metadata')),
+        const Divider(height: 1),
+        Expanded(child: _threadLoading && _threadMessageMetadata.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : _threadError != null && _threadMessageMetadata.isEmpty
+            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_threadError!, textAlign: TextAlign.center), const SizedBox(height: 12), FilledButton(onPressed: () => _openMessageThread({'user_id': _activeMessageUserId, 'display_name': _activeMessageName}), child: const Text('Retry'))]))
+            : RefreshIndicator(onRefresh: () async => _openMessageThread({'user_id': _activeMessageUserId, 'display_name': _activeMessageName}), child: _threadMessageMetadata.isEmpty
+              ? ListView(children: const [SizedBox(height: 120), Center(child: Text('No message history is available.'))])
+              : ListView.separated(padding: const EdgeInsets.all(12), itemCount: _threadMessageMetadata.length, separatorBuilder: (_, __) => const Divider(), itemBuilder: (context, index) {
+                  final item = _threadMessageMetadata[index];
+                  final own = item['sender_id'] == _me['id'];
+                  return ListTile(leading: Icon(own ? Icons.call_made : Icons.call_received), title: const Text('Message content hidden until secure messaging is verified'), subtitle: Text('${item['created_at'] ?? ''}${own && item['read_at'] != null ? ' · Read' : ''}'));
+                }))),
+        const SafeArea(top: false, child: Padding(padding: EdgeInsets.all(12), child: Text('Sending is disabled until end-to-end encryption and verified device keys are ready.', textAlign: TextAlign.center))),
+      ]);
+    }
+    if (_messagesLoading && _messageConversations.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (_messageError != null && _messageConversations.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_messageError!, textAlign: TextAlign.center), const SizedBox(height: 12), FilledButton(onPressed: _loadMessages, child: const Text('Retry'))])));
+    if (_messageConversations.isEmpty) return RefreshIndicator(onRefresh: _loadMessages, child: ListView(children: const [SizedBox(height: 140), Center(child: Text('No conversations yet.'))]));
+    return RefreshIndicator(onRefresh: _loadMessages, child: ListView.separated(padding: const EdgeInsets.fromLTRB(12, 8, 12, 90), itemCount: _messageConversations.length, separatorBuilder: (_, __) => const Divider(height: 1), itemBuilder: (context, index) {
+      final item = _messageConversations[index];
+      final name = (item['display_name'] ?? 'Testagram member').toString();
+      final avatar = (item['avatar_url'] ?? '').toString();
+      final unread = (item['unread_count'] as num?)?.toInt() ?? 0;
+      return ListTile(leading: CircleAvatar(backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null, child: avatar.startsWith('https://') ? null : Text(name.isEmpty ? 'T' : name.characters.first.toUpperCase())), title: Text(name), subtitle: const Text('Message preview hidden until secure messaging is verified'), trailing: unread > 0 ? Badge(label: Text('$unread')) : const Icon(Icons.chevron_right), onTap: () => _openMessageThread(item));
+    }));
   }
 
   Widget _notificationsPage() {
