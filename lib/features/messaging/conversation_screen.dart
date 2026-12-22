@@ -26,6 +26,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   String? _error;
   String _myUserId = '';
   final Set<String> _busyMessageActions = {};
+  int _loadGeneration = 0;
 
   String get _id => (widget.conversationId ?? widget.conversation?['id'] ?? '').toString();
   String get _title {
@@ -39,6 +40,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
       if (_id.isEmpty) throw const BackendApiException('This conversation has an invalid identifier.');
@@ -54,17 +56,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
       final rows = raw is List
           ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
-      if (mounted) setState(() { _myUserId = myId; _messages = rows.reversed.toList(); });
-      if (rows.isNotEmpty) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() { _myUserId = myId; _messages = rows.reversed.toList(); });
+      if (rows.isNotEmpty && generation == _loadGeneration) {
         final latestId = (rows.first['id'] ?? '').toString();
         if (latestId.isNotEmpty) {
           try { await widget.api.markMessageRead(latestId); } catch (_) { /* Read receipts are best-effort. */ }
         }
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted && generation == _loadGeneration) setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _loadGeneration) setState(() => _loading = false);
     }
   }
 
@@ -104,6 +107,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _loadGeneration++;
+    super.dispose();
   }
 
   @override
