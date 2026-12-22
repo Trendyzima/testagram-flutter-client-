@@ -434,6 +434,14 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     );
   }
 
+  void _searchCreator(String username) {
+    final query = username.trim().replaceFirst(RegExp(r'^@'), '');
+    if (query.isEmpty || _searchLoading) return;
+    _searchController.text = query;
+    setState(() => _tab = 2);
+    unawaited(_runSearch(query));
+  }
+
   Widget _explorePage() {
     if (_exploreLoading && _topics.isEmpty && _suggestions.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -488,6 +496,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
               ),
               title: Text(name),
               subtitle: Text([if (username.isNotEmpty) '@$username', if (bio.isNotEmpty) bio].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+              onTap: username.isEmpty ? null : () => _searchCreator(username),
               trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
             ),
           );
