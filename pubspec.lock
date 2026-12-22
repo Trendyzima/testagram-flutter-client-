@@ -797,8 +797,8 @@ packages:
     dependency: "direct main"
     description:
       path: packages/dart
-      ref: 127418b5eaad7a97f21ab8d18c14fc99dbe5482e
-      resolved-ref: 127418b5eaad7a97f21ab8d18c14fc99dbe5482e
+      ref: 4d65017934e3e84ffe7c3d970c4d3dbfbefbbdaf
+      resolved-ref: 4d65017934e3e84ffe7c3d970c4d3dbfbefbbdaf
       url: "https://github.com/Trendyzima/testagram-api.git"
     source: git
     version: "0.1.0"

@@ -127,7 +127,7 @@ void main() {
     client.close();
   });
 
-  test('shows the wake state and never automatically replays a login POST', () async {
+  test('surfaces a Main API 503 and never automatically replays a login POST', () async {
     final storage = _MemoryNativeAuthStorage();
     var loginRequests = 0;
     final client = NativeAuthClient(
@@ -158,8 +158,8 @@ void main() {
       throwsA(
         isA<NativeAuthException>()
             .having((error) => error.statusCode, 'statusCode', 503)
-            .having((error) => error.code, 'code', 'API_ORIGIN_WAKING')
-            .having((error) => error.message, 'message', contains('2 seconds')),
+            .having((error) => error.code, 'code', 'api_origin_unavailable')
+            .having((error) => error.message, 'message', 'Testagram API is waking or temporarily unavailable.'),
       ),
     );
     expect(loginRequests, 1);
@@ -167,7 +167,7 @@ void main() {
     client.close();
   });
 
-  test('preserves login intent after the edge confirms application readiness without replaying credentials', () async {
+  test('preserves login intent after a 503 without automatically replaying credentials', () async {
     final storage = _MemoryNativeAuthStorage();
     var loginRequests = 0;
     final seenBodies = <String>[];
@@ -196,8 +196,8 @@ void main() {
       client.signIn(email: 'User@example.test', password: 'correct-password-123'),
       throwsA(
         isA<NativeAuthException>()
-            .having((error) => error.code, 'code', 'API_ORIGIN_RETRY_READY')
-            .having((error) => error.message, 'message', contains('database is ready')),
+            .having((error) => error.code, 'code', 'machine_awake_retry_required')
+            .having((error) => error.message, 'message', 'machine_awake_retry_required'),
       ),
     );
     expect(loginRequests, 1);
@@ -240,7 +240,7 @@ void main() {
     client.close();
   });
 
-  test('keeps credentials and reports ready when sign-out wakes the machine', () async {
+  test('keeps credentials when Main sign-out returns a 503', () async {
     final storage = _MemoryNativeAuthStorage();
     final requests = <http.Request>[];
     final client = NativeAuthClient(
@@ -266,7 +266,7 @@ void main() {
     await expectLater(
       client.signOut(),
       throwsA(isA<NativeAuthException>()
-          .having((error) => error.code, 'code', 'API_ORIGIN_RETRY_READY')),
+          .having((error) => error.code, 'code', 'SESSION_REVOKE_FAILED')),
     );
     expect(requests.map((request) => request.url.path), [
       '/api/auth/login',

@@ -1,21 +1,76 @@
-# Testagram eight-repository integration
+# Testagram nine-repository integration
 
-This repository owns the native Android/mobile experience only.
+This repository owns the native Flutter Android experience. The web production website remains owned and hosted separately by the Main repository on GitHub Pages.
 
-## Contract
-Flutter consumes the reviewed, versioned API surface from `Trendyzima/testagram-api` and sends product requests to the sole Main runtime, `Trendyzima/blogger-and-GitHub-`. It does not own identity, OAuth provider tokens, social records, ranking authority, Blogger publishing authority, federation state, media bytes or a second backend.
+## Production origins and ownership
 
-## Eight repositories
-- Main: sole production UI/API/Worker/D1 and account authority.
-- Flutter: native UX, device permissions, secure client session storage and native media playback.
-- API: OpenAPI, DTOs, SDKs and compatibility.
-- Actions Rank: CI and offline evaluation.
-- Federation: protocol library/conformance.
-- CDN: Blogger-origin range/cache/authorization fixtures.
-- The Algorithm: ranking logic/evaluation inputs, never a separately hosted production service.
-- Community Notes: note/rating concepts and schemas; Main authorizes and serves product data.
+- Website: `https://blueski.top` and `https://www.blueski.top`, built from `Trendyzima/blogger-and-GitHub-` and deployed to GitHub Pages.
+- API: `https://api.blueski.top`, the sole Main Cloudflare Worker API.
+- Flutter native app: this repository; it is a client, not the production website host or a second backend.
+- Cloudflare manages DNS and the durable Worker/D1 platform. It does not replace GitHub Pages for the website.
+- Blogger remains each member's own publishing and durable media origin.
 
-## Protected invariants
-Do not alter working authentication/OIDC/session flows as part of social feature integration. Never store Google provider credentials in the app. Never call a retired backend or data-centre service. Preserve member-owned Blogger blog/post IDs and route Blogger publishing through Main. Keep direct Blogger video playback and Blogger's native token player behavior; no YouTube/Vimeo fallback or alternate public media bucket.
+## Nine integrated repositories
 
-New screens for discovery, communities, Q&A, notes, commerce, messaging and federation must be backed by contracted Main APIs; do not ship UI-only mock functionality as complete.
+1. Main — `Trendyzima/blogger-and-GitHub-`: production React webapp, GitHub Pages website, Cloudflare Worker/D1 API and account/product authority.
+2. Flutter — `Trendyzima/testagram-flutter-client-`: native Android experience, device permissions, secure client session storage and native media playback.
+3. API — `Trendyzima/testagram-api`: versioned OpenAPI contracts, DTOs and SDKs.
+4. Actions Rank — `Trendyzima/actions-rank`: CI integration contracts and offline ranking/quality evaluation.
+5. Federation — `Trendyzima/federation`: ActivityPub protocol and conformance components integrated through Main.
+6. CDN — `Trendyzima/cdn-`: media delivery compatibility, range/cache and authorization fixtures; not a replacement media origin.
+7. The Algorithm — `Trendyzima/the-algorithm`: ranking logic and evaluation inputs; not a separately hosted production service.
+8. Community Notes — `Trendyzima/communitynotes`: contextual notes/rating concepts and schemas; Main authorizes and serves product data.
+9. Temporary video ingestion — `Trendyzima/Testagram-backend-`: bounded Blogger video-feed metadata discovery/staging only; not a competing app backend.
+
+`Trendyzima/Testagram-data-centre-` remains a supporting/legacy repository, not a tenth production runtime.
+
+## Dynamic native-client contract
+
+All product screens must be backed by the Main API through the shared API contracts/client. Do not ship static mock data as if it were live Testagram content.
+
+- Feed, posts, replies, likes, reposts, bookmarks and saved content load from Main APIs with cursor pagination and server-authorized mutations.
+- Profiles, follow state, connections and suggestions load from Main APIs and reflect server state after mutations.
+- Explore, search, hashtags and trends load current discovery/search responses.
+- Notifications load from the Main notification API and use its event stream where supported, with bounded reconnect/backoff.
+- Messaging and calls use the approved Main communication APIs; private content remains behind authenticated requests.
+- Reels and video screens discover metadata through Main and play the original member-owned Blogger media/player. The temporary worker never becomes a binary media host.
+- Knowledge, communities, federation, marketplace, wallet and creator screens must show live API-backed state only where the corresponding contract is implemented. Unsupported operations must be explicitly unavailable, not simulated as successful.
+- Settings and account state must be read from and written to Main; preserve the existing authentication/session flow.
+
+Every data-backed screen needs loading, empty, error and retry states; stale-request protection; bounded pagination where applicable; and a refresh path. Mutations must reconcile from server responses. Device-only state (for example theme preference or local drafts) must be clearly distinguished from server-owned state.
+
+## Client security and ownership invariants
+
+- Main remains the sole account, authorization, D1 and product-state authority.
+- Flutter consumes the reviewed API surface from `Trendyzima/testagram-api`; it does not create a parallel backend or write directly to D1.
+- Never store Google provider credentials in the app. Keep access/session tokens in the existing secure client session boundary.
+- Never change working authentication/OIDC/session flows as a side effect of dynamic-screen work.
+- Preserve member-owned Blogger blog IDs and post IDs. Route Blogger publishing through Main; never publish through a central Testagram Blogger account.
+- Do not use a VPS, retired backend, data-centre runtime, YouTube/Vimeo fallback or alternate public media bucket as a substitute for the approved data path.
+- Keep all production API defaults on `https://api.blueski.top` and site links on `https://blueski.top`.
+
+## Current Main API compatibility audit — hard release gate
+
+The approved Main Worker does **not** expose a generic `POST /api/capability` dispatcher. The API route inventory treats that dispatcher as registered-only, and Main's current Worker route table does not implement it. Flutter must not send capability calls to a retired Go backend, the Instabox VPS, or any alternate service.
+
+The following existing client wrappers therefore must not be represented as production-integrated merely because a screen exists:
+
+- Wallet balances, transactions, M-Pesa deposits/withdrawals, tips and transfers.
+- Calls and audio-space signaling.
+- Capability-based conversation discovery, message mutations, and encrypted-send operations.
+- Any commerce/monetization action that still routes through the generic capability dispatcher.
+
+Main's current direct-message read route can return legacy server-decrypted message bodies, while new message POSTs fail closed with `E2EE_NOT_READY` until the reviewed end-to-end encryption/device lifecycle is implemented. Flutter must continue to suppress legacy plaintext bodies and keep plaintext composition disabled. Do not replace this boundary with a plaintext fallback or a generic RPC route.
+
+Before any of these capabilities is marked complete, implement a dedicated Main Worker endpoint and D1/authorization model, publish its request/response schema in `testagram-api`, add Main-side abuse/privacy tests, then migrate Flutter to that typed endpoint. Financial and payment flows additionally require idempotent ledger semantics, reconciliation and real provider acceptance; calls/audio spaces require reviewed signaling and authorization. Until then, their UI must show an explicit unavailable state rather than simulated success.
+
+## Evidence required before calling a screen complete
+
+- Flutter analyze and unit/widget tests pass on the exact commit.
+- API contract tests prove request/response compatibility with the pinned API SDK.
+- Screen tests cover loading, empty, failure/retry, pagination, refresh and successful mutation reconciliation.
+- Authenticated integration tests cover session restoration and authorization boundaries without exposing provider secrets.
+- Android staging tests verify real API behavior and Blogger video playback; a WebView shell or static screenshot is not native feature acceptance.
+- Production domain smoke tests confirm the website still comes from GitHub Pages and native deep links resolve to the correct app route.
+
+A successful Flutter build alone does not prove live API functionality or production acceptance.

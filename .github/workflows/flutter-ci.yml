@@ -47,7 +47,7 @@ jobs:
       - name: Test Android Gradle repository guard
         run: python3 -m unittest tool/test_android_gradle_repositories.py
       - name: Resolve dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Enforce public identity-enrollment build lock
         run: bash tool/identity-registration-build-guard.sh
       - name: Enforce backend-only dependency boundary
