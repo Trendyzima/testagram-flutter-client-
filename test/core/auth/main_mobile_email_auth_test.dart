@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:testagram/core/auth/native_auth_client.dart';
-import 'package:testagram/features/auth/auth_legal_documents.dart';
 
 class _MemoryStorage implements NativeAuthStorage {
   final Map<String, String> values = {};
@@ -89,6 +88,8 @@ void main() {
       termsAccepted: true,
       privacyAccepted: true,
       ageConfirmed: true,
+      termsVersion: '2026-12-22.1',
+      privacyVersion: '2026-12-22.1',
     );
 
     final request = requests.single;
@@ -101,8 +102,8 @@ void main() {
       'terms_accepted': true,
       'privacy_accepted': true,
       'age_confirmed': true,
-      'terms_version': '2026-12-05',
-      'privacy_version': '2026-12-12',
+      'terms_version': '2026-12-22.1',
+      'privacy_version': '2026-12-22.1',
     });
     client.close();
   });
@@ -285,10 +286,16 @@ void main() {
     client.close();
   });
 
-  test('native consent uses the current published Terms and Privacy versions', () {
-    expect(AuthLegalDocuments.termsVersion, '2026-12-05');
-    expect(AuthLegalDocuments.privacyVersion, '2026-12-12');
-    expect(AuthLegalDocuments.termsText, contains('Effective date: 5 December 2026'));
-    expect(AuthLegalDocuments.privacyText, contains('Effective date: 12 December 2026'));
+  test('native legal document model reads the current Main policy response', () {
+    final document = AuthLegalDocument.fromJson({
+      'slug': 'terms',
+      'title': 'Terms of Service',
+      'effectiveDate': '22 December 2026',
+      'version': '2026-12-22.1',
+      'contentHtml': '<h1>Terms</h1><p>Current &amp; published</p><li>Member-owned Blogger</li>',
+    });
+    expect(document.version, '2026-12-22.1');
+    expect(document.readableText, contains('Current & published'));
+    expect(document.readableText, contains('Member-owned Blogger'));
   });
 }
