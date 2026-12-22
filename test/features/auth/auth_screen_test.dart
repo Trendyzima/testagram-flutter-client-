@@ -53,6 +53,8 @@ class _FakeNativeAuthSession implements NativeAuthSession {
   bool? signedUpTermsAccepted;
   bool? signedUpPrivacyAccepted;
   bool? signedUpAgeConfirmed;
+  String? signedUpTermsVersion;
+  String? signedUpPrivacyVersion;
 
   @override
   Future<void> signUp({required String email, required String username, required String password, required bool termsAccepted, required bool privacyAccepted, required bool ageConfirmed, String? termsVersion, String? privacyVersion}) async {
@@ -63,6 +65,8 @@ class _FakeNativeAuthSession implements NativeAuthSession {
     signedUpTermsAccepted = termsAccepted;
     signedUpPrivacyAccepted = privacyAccepted;
     signedUpAgeConfirmed = ageConfirmed;
+    signedUpTermsVersion = termsVersion;
+    signedUpPrivacyVersion = privacyVersion;
   }
 
   @override
@@ -312,6 +316,8 @@ void main() {
     expect(nativeAuth.signedUpTermsAccepted, isTrue);
     expect(nativeAuth.signedUpPrivacyAccepted, isTrue);
     expect(nativeAuth.signedUpAgeConfirmed, isTrue);
+    expect(nativeAuth.signedUpTermsVersion, '2026-12-22.1');
+    expect(nativeAuth.signedUpPrivacyVersion, '2026-12-22.1');
     expect(find.text('Verify your email'), findsOneWidget);
     expect(find.textContaining('verification email has been queued'), findsOneWidget);
     expect(find.textContaining('delivery to your mailbox is not confirmed yet'), findsOneWidget);
