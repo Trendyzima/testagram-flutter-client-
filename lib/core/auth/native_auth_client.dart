@@ -680,6 +680,8 @@ class MainMobileAuthClient implements NativeAuthSession {
     required bool termsAccepted,
     required bool privacyAccepted,
     required bool ageConfirmed,
+    String? termsVersion,
+    String? privacyVersion,
   }) async {
     await _mobilePost('/api/auth/signup', {
       'email': email.trim().toLowerCase(),
