@@ -15,6 +15,7 @@ class _InboxScreenState extends State<InboxScreen> {
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
   String? _error;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -23,6 +24,7 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() { _loading = true; _error = null; });
     try {
       final response = await widget.api.callCapability(
@@ -33,11 +35,17 @@ class _InboxScreenState extends State<InboxScreen> {
       final items = raw is List
           ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() { _items = items; _loading = false; });
     } catch (error) {
-      if (mounted) setState(() { _error = error.toString(); _loading = false; });
+      if (mounted && generation == _loadGeneration) setState(() { _error = error.toString(); _loading = false; });
     }
+  }
+
+  @override
+  void dispose() {
+    _loadGeneration++;
+    super.dispose();
   }
 
   String _conversationName(Map<String, dynamic> item) {
