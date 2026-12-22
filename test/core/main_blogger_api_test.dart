@@ -492,6 +492,36 @@ void main() {
     api.close();
   });
 
+  test('reads metadata-only direct-message inbox and thread through Main', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.queryParameters.containsKey('with')) {
+          return http.Response(jsonEncode({'messages': [
+            {'id': 'm-1', 'sender_id': 'member-2', 'recipient_id': 'member-1', 'created_at': '2026-12-22T10:00:00Z', 'read_at': null},
+          ]}), 200);
+        }
+        return http.Response(jsonEncode({'conversations': [
+          {'id': 'm-1', 'sender_id': 'member-2', 'recipient_id': 'member-1', 'created_at': '2026-12-22T10:00:00Z', 'user_id': 'member-2', 'display_name': 'Creator', 'avatar_url': null, 'unread_count': 1},
+        ], 'unread': 1}), 200);
+      }),
+    );
+    final inbox = await api.getMessageInbox();
+    final thread = await api.getMessageThread('member-2');
+    expect(requests.map((r) => r.url.path), ['/api/messages', '/api/messages']);
+    expect(requests.first.url.queryParameters, isEmpty);
+    expect(requests.last.url.queryParameters, {'with': 'member-2'});
+    expect(requests.every((r) => r.method == 'GET'), isTrue);
+    expect(inbox['unread'], 1);
+    expect((inbox['conversations'] as List).first['user_id'], 'member-2');
+    expect((thread['messages'] as List).first.containsKey('body'), isFalse);
+    api.close();
+  });
+
   test('marks a notification read through the authenticated Main route', () async {
     late http.Request captured;
     final api = MainBloggerApi(

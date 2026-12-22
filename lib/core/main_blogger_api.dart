@@ -410,6 +410,15 @@ class MainBloggerApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> getSuggestedMembers() =>
       _request('GET', '/api/members/suggested');
 
+  /// Reads metadata-only direct-message inbox. Message bodies are never returned.
+  Future<Map<String, dynamic>> getMessageInbox() =>
+      _request('GET', '/api/messages');
+
+  /// Reads metadata-only history for one participant. Main marks incoming
+  /// messages and matching notifications read; body content is excluded.
+  Future<Map<String, dynamic>> getMessageThread(String userId) =>
+      _request('GET', '/api/messages', query: {'with': userId});
+
   /// Authenticated, privacy-filtered notification inbox.
   Future<Map<String, dynamic>> getNotifications() =>
       _request('GET', '/api/notifications');
