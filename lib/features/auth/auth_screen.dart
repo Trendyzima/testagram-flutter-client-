@@ -401,7 +401,7 @@ class _AuthScreenState extends State<AuthScreen> {
       headers: const {'Accept': 'application/json'},
     ).timeout(const Duration(seconds: 12));
     if (response.statusCode != 200) {
-      throw StateError('The current Testagram policy could not be loaded (\${response.statusCode}).');
+      throw StateError('The current Testagram policy could not be loaded (${response.statusCode}).');
     }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map) throw const FormatException('Invalid policy response.');
@@ -423,7 +423,7 @@ class _AuthScreenState extends State<AuthScreen> {
             width: 560,
             child: SingleChildScrollView(
               child: SelectableText(
-                'Version: \${document.version}\\nEffective date: \${document.effectiveDate}\\n\\n\${document.readableText}',
+                'Version: ${document.version}\nEffective date: ${document.effectiveDate}\n\n${document.readableText}',
               ),
             ),
           ),
@@ -440,7 +440,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
       );
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not load the current policy. Please try again. (\${error})');
+      if (mounted) setState(() => _error = 'Could not load the current policy. Please try again. (${error})');
     }
   }
 
