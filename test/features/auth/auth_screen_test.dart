@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:testagram/core/auth/native_auth_client.dart';
-import 'package:testagram/features/auth/auth_legal_documents.dart';
 import 'package:testagram/features/auth/auth_screen.dart';
 import 'package:testagram/features/auth/identity_application_store.dart';
 
@@ -54,9 +53,11 @@ class _FakeNativeAuthSession implements NativeAuthSession {
   bool? signedUpTermsAccepted;
   bool? signedUpPrivacyAccepted;
   bool? signedUpAgeConfirmed;
+  String? signedUpTermsVersion;
+  String? signedUpPrivacyVersion;
 
   @override
-  Future<void> signUp({required String email, required String username, required String password, required bool termsAccepted, required bool privacyAccepted, required bool ageConfirmed}) async {
+  Future<void> signUp({required String email, required String username, required String password, required bool termsAccepted, required bool privacyAccepted, required bool ageConfirmed, String? termsVersion, String? privacyVersion}) async {
     signUpCalls++;
     signedUpEmail = email;
     signedUpUsername = username;
@@ -64,6 +65,8 @@ class _FakeNativeAuthSession implements NativeAuthSession {
     signedUpTermsAccepted = termsAccepted;
     signedUpPrivacyAccepted = privacyAccepted;
     signedUpAgeConfirmed = ageConfirmed;
+    signedUpTermsVersion = termsVersion;
+    signedUpPrivacyVersion = privacyVersion;
   }
 
   @override
@@ -275,8 +278,20 @@ void main() {
 
   testWidgets('basic signup requires legal consent but never requires identity evidence', (tester) async {
     final nativeAuth = _FakeNativeAuthSession();
+    Future<Map<String, dynamic>> loadDocument(String slug) async => {
+      'slug': slug,
+      'title': slug == 'terms' ? 'Terms of Service' : 'Privacy Policy',
+      'effectiveDate': '22 December 2026',
+      'version': '2026-12-22.1',
+      'contentHtml': '<p>Current published policy.</p>',
+    };
     await tester.pumpWidget(MaterialApp(
-      home: AuthScreen(authClient: nativeAuth, onSignedIn: () {}, identityApplicationStore: identityStore),
+      home: AuthScreen(
+        authClient: nativeAuth,
+        onSignedIn: () {},
+        identityApplicationStore: identityStore,
+        legalDocumentLoader: loadDocument,
+      ),
     ));
     await tapVisible(tester, find.text('Sign up'));
     final fields = find.byType(TextFormField);
@@ -301,6 +316,8 @@ void main() {
     expect(nativeAuth.signedUpTermsAccepted, isTrue);
     expect(nativeAuth.signedUpPrivacyAccepted, isTrue);
     expect(nativeAuth.signedUpAgeConfirmed, isTrue);
+    expect(nativeAuth.signedUpTermsVersion, '2026-12-22.1');
+    expect(nativeAuth.signedUpPrivacyVersion, '2026-12-22.1');
     expect(find.text('Verify your email'), findsOneWidget);
     expect(find.textContaining('verification email has been queued'), findsOneWidget);
     expect(find.textContaining('delivery to your mailbox is not confirmed yet'), findsOneWidget);
@@ -401,9 +418,26 @@ void main() {
     expect(find.textContaining('You do not need an ID document'), findsWidgets);
   });
 
-  testWidgets('application links let applicants inspect Terms and Privacy', (tester) async {
+  testWidgets('application links load the current Terms and Privacy from Main', (tester) async {
+    final requested = <String>[];
+    Future<Map<String, dynamic>> loadDocument(String slug) async {
+      requested.add(slug);
+      return {
+        'slug': slug,
+        'title': slug == 'terms' ? 'Testagram Terms of Service' : 'Testagram Privacy Policy',
+        'effectiveDate': '22 December 2026',
+        'version': '2026-12-22.1',
+        'contentHtml': '<h1>Current policy</h1><p>Published dynamically by Main.</p>',
+      };
+    }
     await tester.pumpWidget(MaterialApp(
-      home: AuthScreen(authClient: authClient, onSignedIn: () {}, enableIdentityRegistration: true, identityApplicationStore: identityStore),
+      home: AuthScreen(
+        authClient: authClient,
+        onSignedIn: () {},
+        enableIdentityRegistration: true,
+        identityApplicationStore: identityStore,
+        legalDocumentLoader: loadDocument,
+      ),
     ));
     await tapVisible(tester, find.text('Create account'));
     await tester.pumpAndSettle();
@@ -413,15 +447,12 @@ void main() {
     expect(find.text('Read Privacy Policy'), findsOneWidget);
     await tapVisible(tester, find.text('Read Terms'));
     expect(find.text('Testagram Terms of Service'), findsOneWidget);
+    expect(find.textContaining('Version: 2026-12-22.1'), findsOneWidget);
+    expect(find.textContaining('Published dynamically by Main.'), findsOneWidget);
     await tapVisible(tester, find.text('Close'));
     await tapVisible(tester, find.text('Read Privacy Policy'));
     expect(find.text('Testagram Privacy Policy'), findsOneWidget);
-    expect(AuthLegalDocuments.termsText, contains('Terms of Service'));
-    expect(AuthLegalDocuments.privacyText, contains('Privacy Policy'));
-    expect(AuthLegalDocuments.termsVersion, '2026-12-05');
-    expect(AuthLegalDocuments.privacyVersion, '2026-12-12');
-    expect(AuthLegalDocuments.privacyText, contains('Effective date: 12 December 2026'));
-    expect(AuthLegalDocuments.privacyText, contains('We do not sell Google user data.'));
+    expect(requested, ['terms', 'privacy']);
   });
 
   testWidgets('forgot-password page is reachable from sign in',

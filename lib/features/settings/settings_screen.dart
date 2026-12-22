@@ -6,6 +6,7 @@ import '../../core/widgets/testagram_brand_mark.dart';
 import '../profile/profile_screen.dart';
 import '../federation/federation_settings_screen.dart';
 import 'email_notification_settings_screen.dart';
+import 'legal_document_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -123,6 +124,44 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 24),
+          Text('Policies & transparency', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: const Text('Terms of Service'),
+                  subtitle: const Text('Read the currently published Testagram terms.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const LegalDocumentScreen(slug: 'terms'),
+                  )),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Privacy Policy'),
+                  subtitle: const Text('Read the current privacy and data-handling policy.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const LegalDocumentScreen(slug: 'privacy'),
+                  )),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.perm_media_outlined),
+                  title: const Text('Blogger Media Policy'),
+                  subtitle: const Text('Read the rules for Blogger-connected content and media.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const LegalDocumentScreen(slug: 'blogger-media-policy'),
+                  )),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 8),
           Card(
             child: ListTile(
@@ -151,11 +190,7 @@ class SettingsScreen extends StatelessWidget {
               },
             ),
           ),
-          const SizedBox(height: 16),
-          Text(
-            'Your preferences are saved by Testagram. More controls will appear here as their account and privacy services become available.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+
         ],
       ),
     );
