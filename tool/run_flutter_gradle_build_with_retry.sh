@@ -30,7 +30,7 @@ for attempt in $(seq 1 "$max_attempts"); do
   fi
 
   if [[ "$attempt" -eq "$max_attempts" ]]; then
-    echo "Gradle dependency resolution still failed after three bounded attempts ($max_attempts total attempts)." >&2
+    echo "Gradle dependency resolution still failed after 3 bounded attempts (three bounded attempts total; $max_attempts attempts)." >&2
     rm -f "$log_file"
     exit "$status"
   fi
