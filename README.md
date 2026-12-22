@@ -1,8 +1,65 @@
+# TESTAGRAM-FLUTTER — native client
+
+## Purpose in the Testagram ecosystem
+
+The Android/mobile application: native navigation, device media selection, secure session handoff, profile and social UX, video playback, notifications and API client behavior. It consumes the Main API and presents the same unified Testagram product on mobile.
+
+**Boundary:** It is a client, not a backend. It must not own production identity, Blogger OAuth grants, canonical feeds or a separate data store.
+
+
+## Testagram's current nine-repository architecture (owner-approved)
+
+This current contract supersedes older README references to six, seven or eight repositories and any conflicting historical deployment topology.
+
+| Repository | Responsibility | Runtime boundary |
+|---|---|---|
+| blogger-and-GitHub- | Main webapp, sole production API, identity, authorization, D1 video catalogue, feeds, Blogger integration and releases | Sole product runtime |
+| testagram-flutter-client- | Android/mobile UX, device media selection, native playback and client state | Client only; consumes Main APIs |
+| testagram-api | Versioned API contracts, event schemas, OpenAPI, SDKs and compatibility rules | Contract authority; no runtime |
+| actions-rank | Cross-repository CI, bounded ingestion orchestration, resource-policy checks and offline ranking evaluation | GitHub Actions control plane |
+| federation | ActivityPub/WebFinger protocol primitives and serialization | Library; Main owns execution and identity |
+| cdn- | Media-origin compatibility, HTTP range, cache and playback conformance tests | Compatibility tooling; no canonical media store |
+| the-algorithm | Deterministic ranking logic, research and offline evaluation | No independent public ranking runtime |
+| communitynotes | Community context/notes methodology, scoring research and offline evaluation | Main owns notes and moderation state |
+| Testagram-backend- | Isolated temporary InstaBox video-discovery/validation worker and reusable ingestion logic | Optional bounded worker; not a second product backend |
+
+### Unified video ingestion and delivery
+
+The optional InstaBox worker reads only public Blogger feed metadata for explicitly connected member-owned blogs. Custom-domain Blogger blogs remain supported through Main's normal synchronization path.
+
+1. Main is authoritative for member identity, Google/Blogger grants, connected blog IDs, ownership, public visibility, the durable D1 video catalogue, feed APIs and deployment.
+2. Main schedules bounded jobs for the optional dedicated worker in Testagram-backend-. The worker reads public Blogger metadata only for explicitly connected member-owned blogs; it does not own users, sessions, social records or the permanent catalogue. Actions Rank performs CI and offline evaluation, not production ingestion.
+3. Worker results use a versioned Testagram API contract. Main independently re-fetches the exact Blogger post using the member's own OAuth grant and verifies the ownership ledger, connected blog, public visibility, canonical URL, LIVE status, native-video classification and idempotency before durable promotion.
+4. Blogger remains the canonical binary host for public Blogger videos. D1 stores durable metadata and stable pagination keys, not video bytes. No temporary worker URL may enter a public feed.
+5. The webapp and Flutter consume Main's public video/feed APIs. CDN and Flutter tests verify byte-range playback, seeking, buffering and Blogger's native video.g player.
+6. Federation carries eligible public activity references without copying media. Ranking can reorder only Main-authorized candidate IDs. Community Notes adds separately attributed context and never silently edits source posts.
+7. When InstaBox is idle or unavailable, previously indexed feed entries remain available. New discovery waits for the next successful run. Playback still depends on the canonical Blogger source being reachable.
+
+### InstaBox resource and lifecycle policy
+
+- Run only a dedicated video-ingestion workload, not the retired general-purpose Go API/PostgreSQL/MinIO stack.
+- Wake only for real bounded jobs; no artificial keepalive probes or endless resume loops.
+- Enforce job deadlines, concurrency limits, download byte caps, CPU/memory limits, disk watermarks, per-job scratch directories, log rotation and cleanup on success, failure, timeout and restart.
+- Persist checkpoints and accepted metadata outside the worker before deleting scratch data. Never delete persistent databases, volumes or user media during cleanup.
+- Allow provider auto-pause after each bounded batch. Main's durable admission is capped at six jobs per rolling hour and a 30-minute per-blog cooldown. D1 candidate queue is capped at 500 pending metadata rows with a four-hour TTL; verification is limited to ten candidates, concurrency five and five-second requests. The worker has a separate ceiling of 12 jobs/hour and a 15-minute per-blog cooldown. Provider idle pauses are respected; no keep-alive traffic or wake loops are used. Disposable-machine deletion is allowed only after proving no durable state is stored on that machine.
+- Keep secrets in approved GitHub Actions/Worker secret stores. Never put InstaBox credentials, Google grants or service tokens in client code, logs or committed files.
+- Existing authentication, member-owned Blogger ownership and canonical production domains remain unchanged.
+
+### Integration acceptance
+
+Prove duplicate-safe discovery; Main-side ownership and visibility enforcement; durable feed availability while InstaBox is stopped; stable pagination; transient-fetch recovery; cleanup after success and crash; resource-limit enforcement; Blogger-native playback and HTTP range behavior; and no authentication regression. A green repository build alone is not system acceptance.
+
+**This repository owns:** Android/mobile navigation, presentation, device permissions, local media selection, secure client-side session handling, feed UX, native playback and resilient pagination.
+
+**Video integration:** consume only Main's documented public video/feed APIs; use verified direct Blogger media with native playback when supported; preserve Blogger's exact opaque video.g player URL when that is the valid provider reference; handle cold starts, transient source failures, retryable reads and pagination. Never call InstaBox directly or embed its credentials/URLs in the app. Authentication remains untouched.
+
+---
+
 # Testagram Flutter Client
 
 The native Android/mobile client for Testagram. This repository owns device UX, navigation, local media selection, native playback and client-side state. It is not a second backend and does not own identity, Blogger publishing, social records, ranking, federation or media bytes.
 
-## Eight-repository architecture
+## Historical six-repository baseline (superseded by the nine-repository architecture)
 
 - **`Trendyzima/blogger-and-GitHub-` — TESTAGRAM-MAIN:** sole production application/runtime, Worker/D1, member identity, authorization, Blogger publishing, media ownership/index, feeds and release authority.
 - **This repository — TESTAGRAM-FLUTTER:** native client, device permissions and playback. It consumes Main's public API and the shared media contract.
@@ -10,10 +67,6 @@ The native Android/mobile client for Testagram. This repository owns device UX, 
 - **`Trendyzima/actions-rank` — TESTAGRAM-ACTIONS-RANK:** immutable source pins and cross-repository CI assertions. It is not a product runtime.
 - **`Trendyzima/federation` — TESTAGRAM-FEDERATION:** reusable ActivityPub protocol primitives. Main owns production identity, persistence and delivery.
 - **`Trendyzima/cdn-` — TESTAGRAM-CDN-COMPAT:** Blogger-origin delivery fixtures and range/cache/authorization compatibility tests. It is not a permanent media origin or required byte proxy.
-- **`Trendyzima/the-algorithm` — TESTAGRAM-ALGORITHM:** ranking research and deterministic offline components; no standalone Docker/VPS production service.
-- **`Trendyzima/communitynotes` — TESTAGRAM-COMMUNITY-NOTES:** contextual notes/rating/scoring research; Main owns runtime records and authorization.
-
-`Trendyzima/Testagram-backend-` and `Trendyzima/Testagram-data-centre-` are excluded from the eight-repository product architecture.
 
 ## Canonical media and playback
 
