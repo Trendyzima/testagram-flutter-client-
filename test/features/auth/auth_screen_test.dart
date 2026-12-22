@@ -274,8 +274,20 @@ void main() {
 
   testWidgets('basic signup requires legal consent but never requires identity evidence', (tester) async {
     final nativeAuth = _FakeNativeAuthSession();
+    Future<Map<String, dynamic>> loadDocument(String slug) async => {
+      'slug': slug,
+      'title': slug == 'terms' ? 'Terms of Service' : 'Privacy Policy',
+      'effectiveDate': '22 December 2026',
+      'version': '2026-12-22.1',
+      'contentHtml': '<p>Current published policy.</p>',
+    };
     await tester.pumpWidget(MaterialApp(
-      home: AuthScreen(authClient: nativeAuth, onSignedIn: () {}, identityApplicationStore: identityStore),
+      home: AuthScreen(
+        authClient: nativeAuth,
+        onSignedIn: () {},
+        identityApplicationStore: identityStore,
+        legalDocumentLoader: loadDocument,
+      ),
     ));
     await tapVisible(tester, find.text('Sign up'));
     final fields = find.byType(TextFormField);
