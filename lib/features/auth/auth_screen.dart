@@ -440,7 +440,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
       );
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not load the current policy. Please try again. (${error})');
+      if (mounted) setState(() => _error = 'Could not load the current policy. Please try again. ($error)');
     }
   }
 
