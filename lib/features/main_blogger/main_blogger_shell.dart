@@ -37,6 +37,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   List<Map<String, dynamic>> _topics = const [];
   List<Map<String, dynamic>> _suggestions = const [];
   List<Map<String, dynamic>> _notifications = const [];
+  List<Map<String, dynamic>> _messageConversations = const [];
+  List<Map<String, dynamic>> _threadMessageMetadata = const [];
+  String? _messageError;
+  String? _threadError;
+  String _activeMessageUserId = '';
+  String _activeMessageName = '';
   int _unreadNotifications = 0;
   bool _loading = true;
   bool _blogDiscoveryLoading = false;
@@ -45,6 +51,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   Timer? _blogRefreshTimer;
   bool _exploreLoading = false;
   bool _notificationsLoading = false;
+  bool _messagesLoading = false;
+  bool _threadLoading = false;
   bool _searchLoading = false;
   String? _error;
   String? _exploreError;
@@ -167,6 +175,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     _load();
     _loadExplore();
     _loadNotifications();
+    _loadMessages();
     _blogRefreshTimer = Timer.periodic(const Duration(minutes: 15), (_) {
       if (mounted && _blogs.isNotEmpty && !_blogDiscoveryLoading) {
         unawaited(_refreshBlogs().catchError((Object _) {}));
@@ -227,6 +236,65 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     }
   }
 
+  Future<void> _loadMessages() async {
+    if (mounted) setState(() { _messagesLoading = true; _messageError = null; });
+    try {
+      final response = await widget.api.getMessageInbox();
+      final raw = response['conversations'];
+      final safe = raw is List ? raw.whereType<Map>().map((item) => <String, dynamic>{
+        'id': item['id'], 'sender_id': item['sender_id'], 'recipient_id': item['recipient_id'],
+        'created_at': item['created_at'], 'user_id': item['user_id'],
+        'display_name': item['display_name'], 'avatar_url': item['avatar_url'],
+        'unread_count': item['unread_count'],
+      }).toList() : <Map<String, dynamic>>[];
+      if (mounted) setState(() => _messageConversations = safe);
+    } catch (error) {
+      if (mounted) setState(() => _messageError = error.toString());
+    } finally {
+      if (mounted) setState(() => _messagesLoading = false);
+    }
+  }
+
+  Future<void> _openMessageThread(Map<String, dynamic> conversation) async {
+    final userId = (conversation['user_id'] ?? '').toString();
+    if (userId.isEmpty || _threadLoading) return;
+    setState(() {
+      _activeMessageUserId = userId;
+      _activeMessageName = (conversation['display_name'] ?? 'Testagram member').toString();
+      _threadMessageMetadata = [];
+      _threadError = null;
+      _threadLoading = true;
+    });
+    try {
+      final response = await widget.api.getMessageThread(userId);
+      final raw = response['messages'];
+      final safe = raw is List ? raw.whereType<Map>().map((item) => <String, dynamic>{
+        'id': item['id'], 'sender_id': item['sender_id'], 'recipient_id': item['recipient_id'],
+        'created_at': item['created_at'], 'read_at': item['read_at'],
+      }).toList() : <Map<String, dynamic>>[];
+      if (mounted) setState(() {
+        _threadMessageMetadata = safe;
+        _messageConversations = _messageConversations.map((item) => item['user_id'] == userId
+          ? {...item, 'unread_count': 0} : item).toList();
+      });
+      unawaited(_loadNotifications());
+    } catch (error) {
+      if (mounted) setState(() => _threadError = error.toString());
+    } finally {
+      if (mounted) setState(() => _threadLoading = false);
+    }
+  }
+
+  void _closeMessageThread() {
+    setState(() {
+      _activeMessageUserId = '';
+      _activeMessageName = '';
+      _threadMessageMetadata = [];
+      _threadError = null;
+    });
+    unawaited(_loadMessages());
+  }
+
   Future<void> _runSearch([String? value]) async {
     final query = (value ?? _searchController.text).trim();
     if (query.isEmpty || _searchLoading) return;
@@ -261,9 +329,40 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     }
   }
 
+  Widget _messagesPage() {
+    if (_activeMessageUserId.isNotEmpty) {
+      return Column(children: [
+        ListTile(leading: IconButton(onPressed: _closeMessageThread, icon: const Icon(Icons.arrow_back)), title: Text(_activeMessageName), subtitle: const Text('Protected conversation metadata')),
+        const Divider(height: 1),
+        Expanded(child: _threadLoading && _threadMessageMetadata.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : _threadError != null && _threadMessageMetadata.isEmpty
+            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_threadError!, textAlign: TextAlign.center), const SizedBox(height: 12), FilledButton(onPressed: () => _openMessageThread({'user_id': _activeMessageUserId, 'display_name': _activeMessageName}), child: const Text('Retry'))]))
+            : RefreshIndicator(onRefresh: () async => _openMessageThread({'user_id': _activeMessageUserId, 'display_name': _activeMessageName}), child: _threadMessageMetadata.isEmpty
+              ? ListView(children: const [SizedBox(height: 120), Center(child: Text('No message history is available.'))])
+              : ListView.separated(padding: const EdgeInsets.all(12), itemCount: _threadMessageMetadata.length, separatorBuilder: (_, __) => const Divider(), itemBuilder: (context, index) {
+                  final item = _threadMessageMetadata[index];
+                  final own = item['sender_id'] == _me['id'];
+                  return ListTile(leading: Icon(own ? Icons.call_made : Icons.call_received), title: const Text('Message content hidden until secure messaging is verified'), subtitle: Text('${item['created_at'] ?? ''}${own && item['read_at'] != null ? ' · Read' : ''}'));
+                }))),
+        const SafeArea(top: false, child: Padding(padding: EdgeInsets.all(12), child: Text('Sending is disabled until end-to-end encryption and verified device keys are ready.', textAlign: TextAlign.center))),
+      ]);
+    }
+    if (_messagesLoading && _messageConversations.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (_messageError != null && _messageConversations.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_messageError!, textAlign: TextAlign.center), const SizedBox(height: 12), FilledButton(onPressed: _loadMessages, child: const Text('Retry'))])));
+    if (_messageConversations.isEmpty) return RefreshIndicator(onRefresh: _loadMessages, child: ListView(children: const [SizedBox(height: 140), Center(child: Text('No conversations yet.'))]));
+    return RefreshIndicator(onRefresh: _loadMessages, child: ListView.separated(padding: const EdgeInsets.fromLTRB(12, 8, 12, 90), itemCount: _messageConversations.length, separatorBuilder: (_, __) => const Divider(height: 1), itemBuilder: (context, index) {
+      final item = _messageConversations[index];
+      final name = (item['display_name'] ?? 'Testagram member').toString();
+      final avatar = (item['avatar_url'] ?? '').toString();
+      final unread = (item['unread_count'] as num?)?.toInt() ?? 0;
+      return ListTile(leading: CircleAvatar(backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null, child: avatar.startsWith('https://') ? null : Text(name.isEmpty ? 'T' : name.characters.first.toUpperCase())), title: Text(name), subtitle: const Text('Message preview hidden until secure messaging is verified'), trailing: unread > 0 ? Badge(label: Text('$unread')) : const Icon(Icons.chevron_right), onTap: () => _openMessageThread(item));
+    }));
+  }
+
   void _openComposer() {
-    _composeReturnTab = _tab < 6 ? _tab : 0;
-    setState(() => _tab = 6);
+    _composeReturnTab = _tab < 7 ? _tab : 0;
+    setState(() => _tab = 7);
   }
 
   Future<void> _onPublished() async {
@@ -367,10 +466,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       _searchPage(),
       BloggerVideoFeedScreen(api: widget.api, isActive: _tab == 3),
       _notificationsPage(),
+      _messagesPage(),
       _accountPage(),
       _composePage(),
     ];
-    final composing = _tab == 6;
+    final composing = _tab == 7;
     final isVideo = _tab == 3;
     return Scaffold(
       appBar: isVideo ? null : AppBar(
@@ -394,6 +494,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                       } else if (_tab == 4) {
                         _loadNotifications();
                       } else if (_tab == 5) {
+                        _loadMessages();
+                      } else if (_tab == 6) {
                         _refreshAccount();
                       } else if (_tab == 0) {
                         _load();
@@ -412,7 +514,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         label: const Text('Post'),
       ),
       bottomNavigationBar: composing ? null : NavigationBar(
-        selectedIndex: _tab < 6 ? _tab : 0,
+        selectedIndex: _tab < 7 ? _tab : 0,
         onDestinationSelected: (value) => setState(() => _tab = value),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
@@ -428,6 +530,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             selectedIcon: const Icon(Icons.notifications_rounded),
             label: 'Alerts',
           ),
+          const NavigationDestination(icon: Icon(Icons.mail_outline_rounded), selectedIcon: Icon(Icons.mail_rounded), label: 'Messages'),
           const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
