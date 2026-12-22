@@ -361,7 +361,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   }
 
   void _openComposer() {
-    _composeReturnTab = _tab < 6 ? _tab : 0;
+    _composeReturnTab = _tab < 7 ? _tab : 0;
     setState(() => _tab = 6);
   }
 
