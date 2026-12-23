@@ -175,6 +175,18 @@ class MainApiClient {
     });
   }
 
+  static Future<Map<String, dynamic>> resolveProfileUsernameOnce(
+    BackendApi api,
+    String username,
+  ) async {
+    final client = MainApiClient(api: api);
+    try {
+      return await client.resolveProfileUsername(username);
+    } finally {
+      client.close();
+    }
+  }
+
   void close() {
     if (_ownsClient) _client.close();
   }
