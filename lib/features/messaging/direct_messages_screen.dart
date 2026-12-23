@@ -94,7 +94,7 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
     appBar: TestagramAppBar(
       title: 'Messages',
       actions: [
-        IconButton(tooltip: 'Secure messaging is not available yet', onPressed: null, icon: const Icon(Icons.lock_outline)),
+        const IconButton(tooltip: 'Secure messaging is not available yet', onPressed: null, icon: Icon(Icons.lock_outline)),
         IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Icons.refresh)),
       ],
     ),
