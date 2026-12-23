@@ -12,7 +12,7 @@ import 'package:testagram/features/messaging/conversation_screen.dart';
 import 'package:testagram/features/calls/calls_screen.dart';
 
 BackendApi _api(http.Client client) => BackendApi(
-  baseUri: Uri.parse('https://api.testagram.site'),
+  baseUri: Uri.parse('https://api.blueski.top'),
   getAccessToken: ({bool forceRefresh = false}) async => 'test-jwt',
   client: client,
 );
