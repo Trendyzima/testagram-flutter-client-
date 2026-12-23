@@ -16,7 +16,6 @@ class DirectMessagesScreen extends StatefulWidget {
 class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
-  bool _creating = false;
   String? _error;
 
   Map<String, dynamic> _data(Map<String, dynamic> response) {
@@ -78,56 +77,12 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
     return 'Updated $hour:$minute';
   }
 
-  Future<void> _startDirectMessage() async {
-    var enteredUsername = '';
-    final username = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Start a conversation'),
-        content: TextField(
-          autofocus: true,
-          onChanged: (value) => enteredUsername = value,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            labelText: 'Testagram username',
-            prefixText: '@',
-          ),
-          onSubmitted: (value) => Navigator.pop(dialogContext, value),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, enteredUsername), child: const Text('Continue')),
-        ],
-      ),
-    );
-    final handle = (username ?? '').trim().replaceFirst(RegExp(r'^@'), '');
-    if (handle.isEmpty || !mounted) return;
-    setState(() => _creating = true);
-    try {
-      final resolved = _data(await widget.api.resolveProfileUsername(handle));
-      final userId = (resolved['id'] ?? resolved['user_id'] ?? '').toString();
-      if (userId.isEmpty) throw const BackendApiException('That account could not be found.');
-      final created = _data(await widget.api.createConversation([userId]));
-      final conversationId = (created['conversation_id'] ?? '').toString();
-      if (conversationId.isEmpty) throw const BackendApiException('The Backend did not return a conversation ID.');
-      if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => ConversationScreen(api: widget.api, conversationId: conversationId, title: handle),
-      ));
-      await _load();
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
-    } finally {
-      if (mounted) setState(() => _creating = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: TestagramAppBar(
       title: 'Messages',
       actions: [
-        IconButton(tooltip: 'New message', onPressed: _creating ? null : _startDirectMessage, icon: const Icon(Icons.edit_outlined)),
+        IconButton(tooltip: 'Secure messaging is not available yet', onPressed: null, icon: const Icon(Icons.lock_outline)),
         IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Icons.refresh)),
       ],
     ),
@@ -165,7 +120,7 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
                   TestagramStateView(
                     icon: Icons.forum_outlined,
                     title: 'Your inbox starts here',
-                    message: 'Start a private conversation with a Testagram account.',
+                    message: 'Existing conversations are shown read-only. New conversations and secure sending remain paused until verified device keys and end-to-end encryption are available.',
                   ),
                 ],
               )
