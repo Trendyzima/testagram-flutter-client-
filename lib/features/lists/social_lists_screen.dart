@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
+import '../../core/main_api_client.dart';
 import '../feed/feed_screen.dart';
 
 class SocialListsScreen extends StatefulWidget {
@@ -253,7 +254,7 @@ class _SocialListDetailScreenState extends State<_SocialListDetailScreen> {
               final value = username.text.trim().replaceFirst(RegExp(r'^@'), '');
               if (value.isEmpty) return;
               try {
-                final profile = await widget.api.resolveProfileUsername(value);
+                final profile = await MainApiClient.resolveProfileUsernameOnce(widget.api, value);
                 final raw = profile['data'];
                 final userId = raw is Map ? (raw['id'] ?? raw['user_id'] ?? '').toString() : '';
                 if (userId.isEmpty) throw StateError('Account not found.');
