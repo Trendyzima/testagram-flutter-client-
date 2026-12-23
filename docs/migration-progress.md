@@ -1,20 +1,21 @@
 # Flutter client integration progress
 
-Status: active implementation within the six-repository Testagram architecture.
+Status: active implementation within the nine-repository Testagram architecture.
 
 The Flutter client is the native Android presentation layer. It uses the Main Worker as the sole identity, API, Blogger integration, publishing, feed and media authority. The API repository owns the reviewed SDK and route contracts; Actions Rank, Federation and CDN are consumed only through their approved boundaries.
 
 | Capability | Flutter responsibility | Authority | Current state |
 |---|---|---|---|
 | Account and sessions | Sign-in UI, secure refresh-token storage, short-lived access token handling | Main Worker | Implemented; live OAuth acceptance remains environment-dependent |
-| Blogger onboarding | Start PKCE authorization, handle app callback, display inbox guidance | Main Worker and D1 | Implementation in review |
+| Blogger onboarding | Start PKCE authorization, handle app callback, display inbox guidance | Main Worker and D1 | Implemented in Main, Flutter and the central API SDK; live Google OAuth acceptance remains environment-dependent |
 | Blogger discovery | Display every writable blog and refresh after app resume | Main Worker | Implemented |
 | Publishing | Compose and submit member-owned content | Main Worker and each member's Blogger account | Integrated |
 | Feed and social graph | Render unified feed, follow, reactions and comments | Main Worker | Integrated |
-| Notifications | Render inbox, mark notices read, execute Blogger setup actions | Main Worker | Implementation in review |
+| Notifications | Render inbox, mark notices read, execute Blogger setup actions | Main Worker | In-app inbox and Blogger onboarding actions implemented; native push/device acceptance remains environment-dependent |
 | Public media | Upload and play member-owned Blogger media | Main Worker and Blogger | Integrated; provider/device acceptance remains |
 | Federation | Render public federated references and interactions | Main Worker and Federation protocol library | Contract-bound |
 | Ranking | Render ordered results returned by Main | Main Worker and Actions Rank | Contract-bound |
+| TV health monitor | Manual GitHub Actions workflow probes the legacy TV catalogue | Legacy Go/PostgreSQL backend | Not migrated: `/internal/tv/catalog` and `/internal/tv/health` are absent from Main Worker; do not dispatch until the D1/Worker migration and verified catalogue transfer are complete |
 
 ## Release requirements
 
@@ -22,4 +23,5 @@ The Flutter client is the native Android presentation layer. It uses the Main Wo
 - Keep the Flutter and web product behavior aligned through the central API contracts.
 - Register native OAuth callback routes in generated Android platform scaffolding and test the manifest generator.
 - Verify real Google authorization, multi-blog discovery, post ingestion, notification actions and media playback on a physical Android device before claiming production acceptance.
+- Keep the TV health monitor manual-only and unexecuted until its legacy PostgreSQL catalogue and OIDC-protected endpoints are migrated to Main/D1; the current `api.blueski.top` origin does not provide those routes.
 - Keep private media disabled unless Main attests encrypted storage and recipient authorization.
