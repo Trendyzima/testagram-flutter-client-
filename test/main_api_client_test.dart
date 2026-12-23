@@ -54,6 +54,40 @@ void main() {
     api.close();
   });
 
+  test('refreshes the Testagram session once after Main returns 401', () async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          forceRefresh ? 'refreshed-session-token' : 'expired-session-token',
+      client: MockClient((request) async => http.Response('{}', 200)),
+    );
+    final client = MainApiClient(
+      api: api,
+      client: MockClient((request) async {
+        requests.add(request);
+        if (requests.length == 1) {
+          return http.Response(jsonEncode({
+            'error': 'Session expired',
+            'code': 'UNAUTHORIZED',
+          }), 401);
+        }
+        return http.Response(jsonEncode({
+          'ok': true,
+          'data': {'conversations': [], 'unread': 0},
+        }), 200);
+      }),
+    );
+
+    await client.listConversations();
+    expect(requests, hasLength(2));
+    expect(requests[0].headers['authorization'], 'Bearer expired-session-token');
+    expect(requests[1].headers['authorization'], 'Bearer refreshed-session-token');
+
+    client.close();
+    api.close();
+  });
+
   test('loads scoped message metadata by peer ID', () async {
     late http.Request captured;
     final api = _backendApi();
