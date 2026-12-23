@@ -27,11 +27,9 @@ class _InboxScreenState extends State<InboxScreen> {
     final generation = ++_loadGeneration;
     setState(() { _loading = true; _error = null; });
     try {
-      final response = await widget.api.callCapability(
-        'testagram.conversations.list',
-        input: {'limit': 100},
-      );
-      final raw = response['items'];
+      final response = await widget.api.listConversations(limit: 100);
+      final payload = response['data'];
+      final raw = payload is Map ? payload['items'] : response['items'];
       final items = raw is List
           ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
@@ -93,7 +91,7 @@ class _InboxScreenState extends State<InboxScreen> {
         ? _state(_error!, action: 'Retry', onPressed: _load)
         : _items.isEmpty
           ? _state(
-              "Your private conversations will appear here. Message previews stay hidden until Testagram's secure messaging verification is ready.",
+              "Existing private conversations appear here read-only. New conversations and secure sending remain paused until verified device keys and end-to-end encryption are ready.",
               action: 'Refresh',
               onPressed: _load,
             )
