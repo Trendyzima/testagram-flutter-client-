@@ -87,9 +87,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    final button = tester.widget<IconButton>(
-      find.byTooltip('Secure messaging is not available yet'),
+    final buttonFinder = find.ancestor(
+      of: find.byIcon(Icons.lock_outline),
+      matching: find.byType(IconButton),
     );
+    final button = tester.widget<IconButton>(buttonFinder);
     expect(button.onPressed, isNull);
     expect(find.textContaining('New conversations and secure sending remain paused'), findsOneWidget);
     mainApi.close();
