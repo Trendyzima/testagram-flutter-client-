@@ -137,6 +137,7 @@ class _InboxScreenState extends State<InboxScreen> {
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (_) => ConversationScreen(
                         api: widget.api,
+                        mainApiClient: _mainApi,
                         conversation: item,
                       ),
                     )).then((_) => _load()),
