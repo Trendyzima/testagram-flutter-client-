@@ -56,12 +56,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
           : <Map<String, dynamic>>[];
       if (!mounted || generation != _loadGeneration) return;
       setState(() { _myUserId = myId; _messages = rows.reversed.toList(); });
-      if (rows.isNotEmpty && generation == _loadGeneration) {
-        final latestId = (rows.first['id'] ?? '').toString();
-        if (latestId.isNotEmpty) {
-          try { await widget.api.markMessageRead(latestId); } catch (_) { /* Read receipts are best-effort. */ }
-        }
-      }
     } catch (error) {
       if (mounted && generation == _loadGeneration) setState(() => _error = error.toString());
     } finally {
