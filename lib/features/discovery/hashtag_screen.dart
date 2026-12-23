@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/backend_api.dart';
+import '../../core/main_api_client.dart';
 import '../posts/post_detail_screen.dart';
 import '../feed/social_post_text.dart';
 import '../profile/profile_screen.dart';
@@ -106,7 +107,7 @@ class _HashtagScreenState extends State<HashtagScreen> {
 
   Future<void> _openMention(String handle) async {
     try {
-      final response = await widget.api.resolveProfileUsername(handle);
+      final response = await MainApiClient.resolveProfileUsernameOnce(widget.api, handle);
       final raw = response['data'];
       final userId = raw is Map
           ? (raw['id'] ?? raw['user_id'] ?? '').toString()
