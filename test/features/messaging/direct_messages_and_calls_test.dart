@@ -147,11 +147,19 @@ class _PlaintextCommunicationApi extends _CommunicationApi {
 }
 
 void main() {
-  test('requests a renewed Backend call media ticket for the selected call', () async {
-    final api = _CommunicationApi();
-    await api.getCallMediaToken('call-123');
-    expect(api.lastCapability, 'testagram.media.token');
-    expect(api.lastCapabilityInput, {'call_id': 'call-123'});
+  test('call media ticket fails closed until Main exposes call signaling', () async {
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'call-token',
+      client: MockClient((request) async {
+        fail('Call media must not use the legacy generic capability endpoint.');
+      }),
+    );
+    await expectLater(
+      api.getCallMediaToken('call-123'),
+      throwsA(isA<BackendApiException>().having((e) => e.code, 'code', 'CAPABILITY_NOT_IMPLEMENTED')),
+    );
+    api.close();
   });
 
   test('recognizes only the canonical remote call-ended event envelope', () {
@@ -194,20 +202,17 @@ void main() {
     expect(find.text('Open conversation'), findsOneWidget);
   });
 
-  testWidgets('new direct message resolves a Testagram handle before creating a conversation', (tester) async {
+  testWidgets('new direct message stays disabled until Main E2EE is ready', (tester) async {
     final api = _CommunicationApi();
     await tester.pumpWidget(MaterialApp(home: DirectMessagesScreen(api: api)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('New message'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'member_two');
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-
-    expect(api.createdMembers, ['123e4567-e89b-42d3-a456-426614174000']);
-    expect(find.text('member_two'), findsOneWidget);
-    expect(api.messageListCalls, 1);
+    final button = tester.widget<IconButton>(
+      find.byTooltip('Secure messaging is not available yet'),
+    );
+    expect(button.onPressed, isNull);
+    expect(api.createdMembers, isEmpty);
+    expect(api.resolvedUsername, isNull);
   });
 
   testWidgets('conversation screen never renders encrypted payload bytes as plaintext', (tester) async {
@@ -222,10 +227,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.messageListCalls, 1);
-    expect(api.markReadCalls, 1);
+    expect(api.markReadCalls, 0);
     expect(find.text('Message unavailable'), findsOneWidget);
     expect(find.textContaining('opaque-ciphertext-never-render-this'), findsNothing);
     expect(find.textContaining('Secure message composition is paused'), findsOneWidget);
+    expect(find.text('React'), findsNothing);
+    expect(find.byTooltip('Voice or video call'), findsNothing);
   });
 
   testWidgets('conversation never displays legacy plaintext body when E2EE is absent', (tester) async {
@@ -243,29 +250,5 @@ void main() {
     expect(find.text('THIS LEGACY PLAINTEXT MUST NEVER BE SHOWN'), findsNothing);
   });
 
-  testWidgets('call room shows history and offers voice and video call starts', (tester) async {
-    final api = _CommunicationApi();
-    await tester.pumpWidget(MaterialApp(
-      home: CallRoomScreen(
-        api: api,
-        conversationId: 'conversation-1',
-        conversationTitle: 'Private chat',
-      ),
-    ));
-    await tester.pumpAndSettle();
 
-    expect(api.callListCalls, 1);
-    await tester.scrollUntilVisible(find.text('Call history'), 250, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Call history'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('VOICE call'), 250, scrollable: find.byType(Scrollable).first);
-    expect(find.text('VOICE call'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Start voice call'), 250, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Start voice call'), findsOneWidget);
-    expect(find.text('Start video call'), findsOneWidget);
-    final start = tester.widget<FilledButton>(find.ancestor(
-      of: find.text('Start voice call'),
-      matching: find.byType(FilledButton),
-    ));
-    expect(start.onPressed, isNotNull);
-  });
 }
