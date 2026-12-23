@@ -591,45 +591,31 @@ void main() {
       api.close();
     });
 
-    test('wallet methods use the authenticated native capability contract', () async {
-      final requests = <http.Request>[];
+    test('wallet methods fail closed until their legacy capabilities are migrated', () async {
+      var requests = 0;
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
-          requests.add(request);
-          return http.Response(jsonEncode({'ok': true, 'data': {'status': 'ok'}}), 200);
+          requests++;
+          return http.Response('{}', 200);
         }),
       );
 
-      await api.getWalletBalance(currency: 'KES');
-      await api.listWalletTransactions(limit: 25);
-      await api.resolveWalletRecipient('@recipient_1');
-      await api.transferWalletFunds(
+      await expectLater(api.getWalletBalance(currency: 'KES'),
+          throwsA(isA<BackendApiException>().having((e) => e.code, 'code', 'CAPABILITY_NOT_IMPLEMENTED')));
+      await expectLater(api.listWalletTransactions(limit: 25),
+          throwsA(isA<BackendApiException>().having((e) => e.code, 'code', 'CAPABILITY_NOT_IMPLEMENTED')));
+      await expectLater(api.resolveWalletRecipient('@recipient_1'),
+          throwsA(isA<BackendApiException>().having((e) => e.code, 'code', 'CAPABILITY_NOT_IMPLEMENTED')));
+      await expectLater(api.transferWalletFunds(
         recipientId: '00000000-0000-4000-8000-000000000002',
         amount: '125.50',
         note: 'Thanks',
         idempotencyKey: 'wallet-transfer-key-001',
-      );
+      ), throwsA(isA<BackendApiException>().having((e) => e.code, 'code', 'CAPABILITY_NOT_IMPLEMENTED')));
 
-      expect(requests, hasLength(4));
-      expect(requests.every((request) => request.method == 'POST'), isTrue);
-      expect(requests.every((request) => request.url.path == '/api/capability'), isTrue);
-      expect(requests.every((request) =>
-          request.headers['authorization'] == 'Bearer testagram-native-access-token'), isTrue);
-      final payloads = requests.map((request) => jsonDecode(request.body) as Map).toList();
-      expect(payloads[0], {'capability': 'testagram.wallet.balance', 'input': {'currency': 'KES'}});
-      expect(payloads[1], {'capability': 'testagram.wallet.transactions.list', 'input': {'limit': 25}});
-      expect(payloads[2], {'capability': 'testagram.wallet.recipient.resolve', 'input': {'username': 'recipient_1'}});
-      expect(payloads[3], {
-        'capability': 'testagram.wallet.transfer',
-        'input': {
-          'recipient_id': '00000000-0000-4000-8000-000000000002',
-          'amount': '125.50',
-          'note': 'Thanks',
-          'idempotency_key': 'wallet-transfer-key-001',
-        },
-      });
+      expect(requests, 0, reason: 'Main does not publish /api/capability; do not send legacy requests.');
       api.close();
     });
 
@@ -1537,33 +1523,126 @@ void main() {
       );
       api.close();
     });
-    test('calls native Backend capabilities with the Testagram session', () async {
-      late http.Request captured;
+    test('rejects the unimplemented generic capability route without network access', () async {
+      var requests = 0;
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'testagram-native-access-token',
         client: MockClient((request) async {
-          captured = request;
-          return http.Response(
-            jsonEncode({'user_id': 'account-1', 'username': 'recipient'}),
-            200,
-          );
+          requests++;
+          return http.Response('{}', 200);
         }),
       );
 
-      final response = await api.callCapability(
-        'testagram.wallet.recipient.resolve',
-        input: {'username': 'recipient'},
+      await expectLater(
+        api.callCapability('testagram.wallet.recipient.resolve', input: {'username': 'recipient'}),
+        throwsA(isA<BackendApiException>()
+          .having((e) => e.statusCode, 'statusCode', 501)
+          .having((e) => e.code, 'code', 'CAPABILITY_NOT_IMPLEMENTED')),
+      );
+      expect(requests, 0);
+      api.close();
+    });
+
+    test('maps Main conversation summaries to stable peer-keyed inbox rows', () async {
+      late http.Request captured;
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.blueski.top'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'message-list-token',
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'conversations': [{
+                'id': 'latest-message-id',
+                'user_id': 'peer-user-id',
+                'display_name': 'Peer Member',
+                'unread_count': 3,
+                'created_at': '2026-12-24T10:00:00Z',
+              }],
+              'unread': 3,
+            },
+          }), 200);
+        }),
       );
 
-      expect(captured.method, 'POST');
-      expect(captured.url.path, '/api/capability');
-      expect(captured.headers['authorization'], 'Bearer testagram-native-access-token');
-      expect(jsonDecode(captured.body), {
-        'capability': 'testagram.wallet.recipient.resolve',
-        'input': {'username': 'recipient'},
-      });
-      expect(response['user_id'], 'account-1');
+      final response = await api.listConversations();
+      final data = response['data'] as Map;
+      final items = data['items'] as List;
+      final item = items.single as Map;
+
+      expect(captured.method, 'GET');
+      expect(captured.url.path, '/api/messages');
+      expect(captured.headers['authorization'], 'Bearer message-list-token');
+      expect(item['id'], 'peer-user-id');
+      expect(item['title'], 'Peer Member');
+      expect(item['kind'], 'direct');
+      expect(item['unread_count'], 3);
+      expect(data['unread'], 3);
+      api.close();
+    });
+
+    test('loads existing message metadata by peer ID and does not send a second read receipt', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.blueski.top'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'message-history-token',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'messages': [{
+                'id': 'message-1',
+                'sender_id': 'peer-user-id',
+                'recipient_id': 'my-user-id',
+                'created_at': '2026-12-24T10:00:00Z',
+                'read_at': null,
+              }],
+            },
+          }), 200);
+        }),
+      );
+
+      final response = await api.listMessages('peer-user-id');
+      final data = response['data'] as Map;
+      expect(requests.single.method, 'GET');
+      expect(requests.single.url.path, '/api/messages');
+      expect(requests.single.url.queryParameters, {'with': 'peer-user-id'});
+      expect((data['items'] as List).single['sender_id'], 'peer-user-id');
+      await api.markMessageRead('message-1');
+      expect(requests, hasLength(1), reason: 'Main marks incoming messages read during the scoped history GET.');
+      api.close();
+    });
+
+    test('Main E2EE gate returns a stable error code for encrypted message submission', () async {
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.blueski.top'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'message-send-token',
+        client: MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/messages');
+          expect(jsonDecode(request.body)['ciphertext'], 'ciphertext-only');
+          return http.Response(jsonEncode({
+            'error': 'End-to-end encrypted messaging is not ready.',
+            'code': 'E2EE_NOT_READY',
+          }), 503);
+        }),
+      );
+
+      await expectLater(
+        api.sendEncryptedMessage(
+          conversationId: 'peer-user-id',
+          ciphertext: 'ciphertext-only',
+          nonce: 'nonce-only',
+          clientMessageId: 'client-message-1',
+          epoch: 1,
+        ),
+        throwsA(isA<BackendApiException>()
+          .having((e) => e.statusCode, 'statusCode', 503)
+          .having((e) => e.code, 'code', 'E2EE_NOT_READY')),
+      );
       api.close();
     });
 
@@ -1743,29 +1822,25 @@ void main() {
     api.close();
   });
 
-  test('maps supported message reactions and deletion to authenticated capabilities', () async {
-    final requests = <http.Request>[];
+  test('message reactions and deletion fail closed until Main exposes typed routes', () async {
+    var requests = 0;
     final api = BackendApi(
       baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'message-action-token',
       client: MockClient((request) async {
-        requests.add(request);
-        return http.Response(jsonEncode({'ok': true, 'data': {}}), 200);
+        requests++;
+        return http.Response('{}', 200);
       }),
     );
-    await api.reactToMessage(messageId: '123e4567-e89b-42d3-a456-426614174000');
-    await api.deleteMessage('123e4567-e89b-42d3-a456-426614174000');
-    expect(requests, hasLength(2));
-    expect(requests.every((request) => request.method == 'POST' && request.url.path == '/api/capability'), isTrue);
-    expect(requests.map((request) => (jsonDecode(request.body) as Map)['capability']).toList(), [
-      'testagram.messages.react', 'testagram.messages.delete',
-    ]);
-    expect((jsonDecode(requests.first.body) as Map)['input'], {
-      'message_id': '123e4567-e89b-42d3-a456-426614174000', 'reaction': '❤️', 'remove': false,
-    });
-    expect((jsonDecode(requests.last.body) as Map)['input'], {
-      'message_id': '123e4567-e89b-42d3-a456-426614174000',
-    });
+    await expectLater(
+      api.reactToMessage(messageId: '123e4567-e89b-42d3-a456-426614174000'),
+      throwsA(isA<BackendApiException>().having((e) => e.code, 'code', 'MESSAGE_ACTION_NOT_AVAILABLE')),
+    );
+    await expectLater(
+      api.deleteMessage('123e4567-e89b-42d3-a456-426614174000'),
+      throwsA(isA<BackendApiException>().having((e) => e.code, 'code', 'MESSAGE_ACTION_NOT_AVAILABLE')),
+    );
+    expect(requests, 0);
     api.close();
   });
   test('maps browsing history list, record and clear to the canonical social route', () async {
