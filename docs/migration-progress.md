@@ -6,7 +6,7 @@ The Flutter client is the native Android presentation layer. It uses the Main Wo
 
 | Capability | Flutter responsibility | Authority | Current state |
 |---|---|---|---|
-| Account and sessions | Sign-in UI, secure refresh-token storage, short-lived access token handling | Main Worker | Implemented; live OAuth acceptance remains environment-dependent |
+| Account and sessions | Sign-in UI, secure refresh-token storage, short-lived access token handling and exact profile-handle resolution | Main Worker | OIDC/PKCE and session handling implemented; profile lookup uses privacy-filtered `/api/search`; live OAuth acceptance remains environment-dependent |
 | Blogger onboarding | Start PKCE authorization, handle app callback, display inbox guidance | Main Worker and D1 | Implemented in Main, Flutter and the central API SDK; live Google OAuth acceptance remains environment-dependent |
 | Blogger discovery | Display every writable blog and refresh after app resume | Main Worker | Implemented |
 | Publishing | Compose and submit member-owned content | Main Worker and each member's Blogger account | Integrated |
