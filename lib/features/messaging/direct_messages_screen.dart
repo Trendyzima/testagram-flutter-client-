@@ -157,6 +157,7 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
                       await Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) => ConversationScreen(
                           api: widget.api,
+                          mainApiClient: _mainApi,
                           conversationId: (item['id'] ?? '').toString(),
                           title: _conversationTitle(item),
                         ),
