@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/backend_api.dart';
+import '../../core/main_api_client.dart';
 import '../discovery/hashtag_screen.dart';
 import '../feed/social_post_text.dart';
 import '../profile/profile_screen.dart';
@@ -205,7 +206,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   Future<void> _openMention(String handle) async {
     try {
-      final response = _data(await widget.api.resolveProfileUsername(handle));
+      final response = _data(await MainApiClient.resolveProfileUsernameOnce(widget.api, handle));
       final raw = response?['profile'] ?? response?['user'] ?? response;
       final userId = raw is Map
           ? (raw['id'] ?? raw['user_id'] ?? '').toString()
