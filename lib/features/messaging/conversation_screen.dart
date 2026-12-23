@@ -29,7 +29,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   String _myUserId = '';
   int _loadGeneration = 0;
   late final MainApiClient _mainApi;
-  bool _ownsMainApi = false;
+  late final bool _ownsMainApi;
 
   String get _id => (widget.conversationId ?? widget.conversation?['id'] ?? '').toString();
   String get _title {
