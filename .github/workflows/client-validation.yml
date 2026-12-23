@@ -90,8 +90,11 @@ jobs:
           assert "TESTAGRAM_MOBILE_API_READY" in store_release and "api.blueski.top" in store_release, "Android store signing must use Main API and require mobile acceptance gate"
           assert "api.blueski.top" in staging and "api.blueski.top" in staging_signup, "Android staging must reject Main production API"
           assert "api.blueski.top" in flutter_ci, "CI must block Main production API for QA builds"
-          assert "api.blueski.top" in tv_monitor, "TV monitor must use Main's actual Worker origin"
-          print("Four-repository ownership, Main API origin, mobile OAuth, Blogger media and deployment boundaries validated.")
+          assert "api.blueski.top" in tv_monitor, "TV monitor must use Main's Worker origin"
+          assert "workflow_dispatch:" in tv_monitor and "schedule:" not in tv_monitor, "Legacy TV health monitor must remain manual-only until its missing Main/D1 endpoints are migrated"
+          migration_progress = Path("docs/migration-progress.md").read_text()
+          assert "Not migrated" in migration_progress and "/internal/tv/catalog" in migration_progress, "TV health migration blocker must remain visible"
+          print("Nine-repository ownership, Main API origin, mobile OAuth, Blogger media and deployment boundaries validated.")
           PY
 
       - name: Generate Android platform scaffolding and configure OAuth callback
