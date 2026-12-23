@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:testagram/core/backend_api.dart';
+import 'package:testagram/core/main_api_client.dart';
 import 'package:testagram/features/messaging/inbox_screen.dart';
 import 'package:testagram/features/messaging/conversation_screen.dart';
 import 'package:testagram/features/calls/calls_screen.dart';
@@ -34,68 +35,64 @@ void main() {
     api.close();
   });
 
-  testWidgets('inbox lists conversations without exposing ciphertext previews', (tester) async {
-    final api = _api(MockClient((request) async {
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      expect(request.url.path, '/api/capability');
-      expect(body['capability'], 'testagram.conversations.list');
+  testWidgets('inbox lists Main conversations without exposing ciphertext previews', (tester) async {
+    final api = _api(MockClient((request) async => http.Response('{}', 404)));
+    final mainApi = MainApiClient(api: api, client: MockClient((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, '/api/messages');
       return http.Response(jsonEncode({
-        'items': [{
-          'id': 'conversation-1',
-          'kind': 'direct',
-          'title': '',
-          'members': [{'id': 'user-1', 'username': 'member_one', 'display_name': 'Member One'}],
-          'unread_count': 2,
-          'updated_at': '2026-11-25T09:41:00Z',
-           'latest_message': {'id': 'message-1', 'sender_id': 'user-1', 'created_at': '2026-11-25T09:41:00Z', 'ciphertext': 'never-render-this-ciphertext'},
-        }],
+        'ok': true,
+        'data': {
+          'conversations': [{
+            'id': 'message-1',
+            'user_id': 'peer-user-id',
+            'display_name': 'Member One',
+            'unread_count': 2,
+            'created_at': '2026-11-25T09:41:00Z',
+          }],
+          'unread': 2,
+        },
       }), 200);
     }));
 
-    await tester.pumpWidget(MaterialApp(home: InboxScreen(api: api)));
+    await tester.pumpWidget(MaterialApp(home: InboxScreen(api: api, mainApiClient: mainApi)));
     await tester.pumpAndSettle();
 
     expect(find.text('Member One'), findsOneWidget);
     expect(find.textContaining('Open conversation'), findsOneWidget);
     expect(find.textContaining('Encrypted message'), findsNothing);
     expect(find.textContaining('Updated '), findsOneWidget);
-    expect(find.text('never-render-this-ciphertext'), findsNothing);
     expect(find.text('2'), findsOneWidget);
+    mainApi.close();
     api.close();
   });
 
-  testWidgets('conversation hides unverified envelopes and keeps sending locked', (tester) async {
-    final requested = <String>[];
-    final api = _api(MockClient((request) async {
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      final capability = body['capability'] as String;
-      requested.add(capability);
-      if (capability == 'testagram.messages.list') {
-        return http.Response(jsonEncode({
-          'items': [{
+  testWidgets('conversation reads Main metadata and keeps E2EE sending locked', (tester) async {
+    final api = _api(MockClient((request) async => http.Response('{}', 404)));
+    final mainApi = MainApiClient(api: api, client: MockClient((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, '/api/messages');
+      expect(request.url.queryParameters, {'with': 'peer-user-id'});
+      return http.Response(jsonEncode({
+        'ok': true,
+        'data': {
+          'messages': [{
             'id': '11111111-1111-4111-8111-111111111111',
-            'conversation_id': '22222222-2222-4222-8222-222222222222',
-            'sender_id': '33333333-3333-4333-8333-333333333333',
+            'sender_id': 'peer-user-id',
+            'recipient_id': 'my-user-id',
             'body': 'legacy plaintext must never render',
             'ciphertext': 'opaque-ciphertext',
             'nonce': 'opaque-nonce',
-            'e2ee_enabled': true,
-            'e2ee_version': 'v1',
-            'e2ee_epoch': 1,
             'created_at': '2026-11-22T10:00:00Z',
-            'sender': {'username': 'member_one', 'display_name': 'Member One'},
           }],
-        }), 200);
-      }
-      if (capability == 'testagram.messages.mark_read') {
-        return http.Response(jsonEncode({'read': true}), 200);
-      }
-      return http.Response('{}', 404);
+        },
+      }), 200);
     }));
 
     await tester.pumpWidget(MaterialApp(home: ConversationScreen(
       api: api,
-      conversation: {'id': '22222222-2222-4222-8222-222222222222', 'kind': 'direct'},
+      mainApiClient: mainApi,
+      conversation: {'id': 'peer-user-id', 'kind': 'direct'},
     )));
     await tester.pumpAndSettle();
 
@@ -104,43 +101,22 @@ void main() {
     expect(find.text('opaque-ciphertext'), findsNothing);
     expect(find.text('legacy plaintext must never render'), findsNothing);
     expect(find.textContaining('Secure sending is locked'), findsOneWidget);
-    expect(requested, contains('testagram.messages.mark_read'));
-    expect(requested, isNot(contains('testagram.messages.send_encrypted')));
+    expect(find.text('React'), findsNothing);
+    expect(find.byTooltip('Voice or video call'), findsNothing);
+    mainApi.close();
     api.close();
   });
 
-  testWidgets('calls page loads authenticated call history and labels session type', (tester) async {
+  testWidgets('calls page reports unavailable until native signaling is migrated', (tester) async {
     final api = _api(MockClient((request) async {
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      if (body['capability'] == 'testagram.conversations.list') {
-        return http.Response(jsonEncode({
-          'items': [{
-            'id': '22222222-2222-4222-8222-222222222222',
-            'kind': 'direct',
-            'title': 'Private chat',
-          }],
-        }), 200);
-      }
-      if (body['capability'] == 'testagram.calls.list') {
-        return http.Response(jsonEncode({
-          'items': [{
-            'id': '44444444-4444-4444-8444-444444444444',
-            'kind': 'voice',
-            'status': 'ended',
-            'created_at': '2026-11-22T10:00:00Z',
-            'e2ee_enabled': true,
-          }],
-        }), 200);
-      }
-      return http.Response('{}', 404);
+      fail('Calls screen must not invoke a legacy capability endpoint.');
     }));
 
     await tester.pumpWidget(MaterialApp(home: CallsScreen(api: api)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Voice call'), findsOneWidget);
-    expect(find.textContaining('Private chat'), findsOneWidget);
-    expect(find.textContaining('Media encryption not active in this client'), findsOneWidget);
+    expect(find.text('Calling is not available yet'), findsOneWidget);
+    expect(find.textContaining('does not expose call signaling'), findsOneWidget);
     api.close();
   });
 }
