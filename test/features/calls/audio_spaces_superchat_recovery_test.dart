@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -47,77 +45,46 @@ WalletTransferAttemptRecord _attempt() {
   );
 }
 
-BackendApi _api(
-  Future<http.Response> Function(http.Request request) handler,
-) =>
-    BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
-      getAccessToken: ({bool forceRefresh = false}) async => 'test-jwt',
-      client: MockClient(handler),
-    );
+BackendApi _api() => BackendApi(
+  baseUri: Uri.parse('https://api.blueski.top'),
+  getAccessToken: ({bool forceRefresh = false}) async => 'test-jwt',
+  client: MockClient((request) async {
+    fail('Audio Spaces must not call the unimplemented legacy capability API.');
+  }),
+);
 
 void main() {
-  testWidgets('Audio Space restores an unfinished Super Chat and blocks new payments',
-      (tester) async {
+  testWidgets('pending Super Chat is preserved locally and cannot be retried', (tester) async {
     final attempt = _attempt();
     final store = _MemorySuperchatAttemptStore(attempt);
-    final requested = <String>[];
-    final api = _api((request) async {
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      final capability = body['capability'] as String;
-      requested.add(capability);
-      if (capability == 'testagram.audio_spaces.list_live') {
-        return http.Response(jsonEncode({'items': []}), 200);
-      }
-      return http.Response('{}', 404);
-    });
+    final api = _api();
 
     await tester.pumpWidget(MaterialApp(
       home: AudioSpacesScreen(api: api, superchatAttemptStore: store),
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Unfinished Super Chat needs reconciliation'), findsOneWidget);
+    expect(find.text('Unresolved Super Chat retained locally'), findsOneWidget);
     expect(find.textContaining('KES 100.00'), findsOneWidget);
     expect(find.textContaining('Thanks for hosting'), findsOneWidget);
-    expect(find.text('Check or safely retry Super Chat'), findsOneWidget);
+    expect(find.textContaining('Do not retry, duplicate or create another payment'), findsOneWidget);
+    expect(find.text('Check or safely retry Super Chat'), findsNothing);
     expect(store.attempt?.idempotencyKey, attempt.idempotencyKey);
-    expect(requested, contains('testagram.audio_spaces.list_live'));
-    expect(requested, isNot(contains('testagram.audio_spaces.superchat')));
     api.close();
   });
 
-  testWidgets('Audio Space reconciles a completed transfer without sending a second debit',
-      (tester) async {
-    final store = _MemorySuperchatAttemptStore(_attempt());
-    final requested = <String>[];
-    final api = _api((request) async {
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      final capability = body['capability'] as String;
-      requested.add(capability);
-      if (capability == 'testagram.audio_spaces.list_live') {
-        return http.Response(jsonEncode({'items': []}), 200);
-      }
-      if (capability == 'testagram.wallet.transfer.status') {
-        return http.Response(jsonEncode({
-          'transfer_id': '55555555-5555-4555-8555-555555555555',
-          'status': 'completed',
-        }), 200);
-      }
-      return http.Response('{}', 404);
-    });
+  testWidgets('Audio Spaces reports unavailable without contacting a legacy backend', (tester) async {
+    final store = _MemorySuperchatAttemptStore(null);
+    final api = _api();
 
     await tester.pumpWidget(MaterialApp(
       home: AudioSpacesScreen(api: api, superchatAttemptStore: store),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Check or safely retry Super Chat'));
-    await tester.pumpAndSettle();
 
-    expect(requested, contains('testagram.wallet.transfer.status'));
-    expect(requested, isNot(contains('testagram.audio_spaces.superchat')));
+    expect(find.text('Audio Spaces are not available yet'), findsOneWidget);
+    expect(find.textContaining('not part of the current Main API contract'), findsOneWidget);
     expect(store.attempt, isNull);
-    expect(find.text('Unfinished Super Chat needs reconciliation'), findsNothing);
     api.close();
   });
 }
