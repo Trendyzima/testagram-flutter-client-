@@ -1292,14 +1292,1297 @@ class BackendApi implements BloggerVideoSocialApi {
   String profileNameFallback(dynamic profile) =>
       profile is Map ? (profile['display_name'] ?? '').toString() : '';
 
-  /// Resolves a public Testagram handle through the authenticated Backend.
-  /// The Backend applies discoverability, protected-account and block rules.
-  Future<Map<String, dynamic>> resolveProfileUsername(String username) {
+  /// Resolves an exact public Testagram handle through Main's privacy-filtered
+  /// people search. Main applies discoverability, block and private-profile rules.
+  Future<Map<String, dynamic>> resolveProfileUsername(String username) async {
     final normalized = username.trim().replaceFirst(RegExp(r'^@'), '');
-    if (!RegExp(r'^[A-Za-z0-9_.]{2,30}$').hasMatch(normalized)) {
+    if (!RegExp(r'^[A-Za-z0-9_.]{2,30}
+  /// Updates the authenticated member's profile through Main's canonical
+  /// profile-link route. Avatar and cover IDs must reference verified media
+  /// already owned by this member in one of their connected Blogger blogs.
+  Future<Map<String, dynamic>> updateMemberProfile({
+    required String username,
+    required String displayName,
+    required String bio,
+    required String website,
+    required String location,
+    String bloggerProfileUrl = '',
+    String? avatarMediaAssetId,
+    String? coverMediaAssetId,
+    bool clearAvatar = false,
+    bool clearCover = false,
+    Map<String, String> socialLinks = const {},
+    String headline = '',
+    String pronouns = '',
+    String profileCategory = '',
+    Map<String, String> profileFields = const {},
+  }) =>
+      _request(
+        'POST',
+        baseUri.resolve('/api/profiles/link'),
+        body: {
+          'username': username,
+          'displayName': displayName,
+          'bloggerProfileUrl': bloggerProfileUrl,
+          'bio': bio,
+          'website': website,
+          'location': location,
+          'headline': headline,
+          'pronouns': pronouns,
+          'profileCategory': profileCategory,
+          'profileFields': profileFields,
+          'socialLinks': socialLinks,
+          if (avatarMediaAssetId != null && avatarMediaAssetId.isNotEmpty)
+            'avatarMediaAssetId': avatarMediaAssetId,
+          if (coverMediaAssetId != null && coverMediaAssetId.isNotEmpty)
+            'coverMediaAssetId': coverMediaAssetId,
+          if (clearAvatar) 'clearAvatar': true,
+          if (clearCover) 'clearCover': true,
+        },
+      );
+
+  /// Lists only ready, verified images from the signed-in member's connected
+  /// Blogger libraries. No local or third-party URL can be attached as profile media.
+  Future<Map<String, dynamic>> getOwnedBloggerMedia({String? blogId}) =>
+      _request(
+        'GET',
+        baseUri.resolve('/api/media').replace(queryParameters: {
+          if (blogId != null && blogId.isNotEmpty) 'blogId': blogId,
+        }),
+      );
+
+  Future<Map<String, dynamic>> updateProfileLinks(
+    List<Map<String, String>> links,
+  ) {
+    if (links.length > 5) {
+      throw ArgumentError.value(links.length, 'links', 'At most five profile links are allowed');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/profile/links'),
+      body: {'links': links},
+    );
+  }
+
+  /// Loads the privacy-filtered Blogger/native/public-video timeline from Main.
+  /// Main currently uses bounded offset pagination; this adapter exposes the
+  /// cursor shape expected by the Flutter profile UI without inventing a second API.
+  Future<Map<String, dynamic>> getProfilePosts(
+    String userId, {
+    int limit = 20,
+    String? cursor,
+    bool mediaOnly = false,
+  }) async {
+    if (limit < 1 || limit > 50) {
+      throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 50');
+    }
+    final offset = int.tryParse(cursor ?? '') ?? 0;
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/members/posts').replace(queryParameters: {
+        'userId': userId,
+        'limit': '$limit',
+        'offset': '$offset',
+      }),
+    );
+    final rawPosts = response['posts'];
+    final rows = rawPosts is List
+        ? rawPosts.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+        : <Map<String, dynamic>>[];
+    final mapped = rows.map((post) {
+      final html = (post['html'] ?? '').toString();
+      final content = html
+          .replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ')
+          .replaceAll(RegExp(r'<[^>]+>'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      final image = (post['image'] ?? '').toString();
+      final video = (post['video'] ?? '').toString();
+      return <String, dynamic>{
+        ...post,
+        'content': content.isNotEmpty ? content : (post['title'] ?? '').toString(),
+        'image_url': image,
+        'is_video': video.isNotEmpty,
+        'media_urls': [
+          if (image.isNotEmpty) {'url': image},
+          if (video.isNotEmpty) {'url': video},
+        ],
+        'likes_count': post['likes_count'] ?? 0,
+        'replies_count': post['replies_count'] ?? 0,
+      };
+    }).toList();
+    final visible = mediaOnly
+        ? mapped.where((post) =>
+            (post['image_url'] ?? '').toString().isNotEmpty ||
+            post['is_video'] == true).toList()
+        : mapped;
+    final hasMore = response['hasMore'] == true;
+    final nextOffset = offset + rows.length;
+    return {
+      'data': {
+        'posts': visible,
+        'has_more': hasMore,
+        'next_cursor': hasMore ? '$nextOffset' : '',
+      },
+    };
+  }
+
+  /// Loads replies or reposts authored by a member from Main's unified activity API.
+  Future<Map<String, dynamic>> getProfileActivity(
+    String userId, {
+    required String kind,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    if (!const {'replies', 'reposts'}.contains(kind)) {
+      throw ArgumentError.value(kind, 'kind', 'Expected replies or reposts');
+    }
+    if (limit < 1 || limit > 40 || offset < 0 || offset > 10000) {
+      throw ArgumentError('Profile activity pagination is invalid');
+    }
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/members/activity').replace(queryParameters: {
+        'userId': userId,
+        'kind': kind,
+        'limit': '$limit',
+        'offset': '$offset',
+      }),
+    );
+    final rows = response['activity'] is List
+        ? (response['activity'] as List)
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList()
+        : <Map<String, dynamic>>[];
+    return {
+      'data': {
+        'activity': rows,
+        'has_more': response['hasMore'] == true,
+        'next_offset': offset + rows.length,
+      },
+    };
+  }
+
+  /// Main returns up to 100 privacy-filtered connections per request.
+  Future<Map<String, dynamic>> listProfileConnections(
+    String userId, {
+    required String kind,
+    int limit = 30,
+    String? cursor,
+  }) async {
+    if (!const {'followers', 'following'}.contains(kind)) {
+      throw ArgumentError.value(kind, 'kind', 'Expected followers or following');
+    }
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 100');
+    }
+    final offset = int.tryParse(cursor ?? '') ?? 0;
+    if (offset < 0 || offset > 10000) {
+      throw ArgumentError.value(cursor, 'cursor', 'Offset must be between 0 and 10000');
+    }
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/$kind').replace(queryParameters: {
+        'userId': userId,
+        'limit': '$limit',
+        'offset': '$offset',
+      }),
+    );
+    final rows = response['members'] is List
+        ? (response['members'] as List)
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList()
+        : <Map<String, dynamic>>[];
+    final next = offset + rows.length;
+    final hasMore = response['hasMore'] == true;
+    return {
+      'data': {
+        'items': rows,
+        'next_cursor': hasMore ? '$next' : '',
+        'has_more': hasMore && next > offset,
+      },
+    };
+  }
+
+  Future<Map<String, dynamic>> getFollowState(String targetUserId) async {
+    final response = await getProfile(targetUserId);
+    final profile = response['data'] as Map;
+    return {
+      'following': profile['is_following'] == true || profile['is_following'] == 1,
+      'pending': profile['follow_status'] == 'pending',
+    };
+  }
+
+  Future<Map<String, dynamic>> followUser(String targetUserId) =>
+      _request('POST', baseUri.resolve('/api/follows'), body: {'userId': targetUserId});
+
+  Future<Map<String, dynamic>> unfollowUser(String targetUserId) =>
+      _request('DELETE', baseUri.resolve('/api/follows'), body: {'userId': targetUserId});
+  // Keep the client-side UUID rules identical to Backend socialUUIDPattern.
+  // The Backend accepts RFC UUID versions 1-8 and the RFC variant bits only.
+  bool _isCanonicalAccountId(String id) {
+    if (id.length != 36) return false;
+    final version = id.codeUnitAt(14);
+    final variant = id.codeUnitAt(19);
+    if (version < 49 || version > 56) return false;
+    if (variant != 56 && variant != 57 && variant != 97 && variant != 98) return false;
+    for (var index = 0; index < id.length; index++) {
+      if (const {8, 13, 18, 23}.contains(index)) {
+        if (id[index] != '-') return false;
+        continue;
+      }
+      final code = id.codeUnitAt(index);
+      final isDigit = code >= 48 && code <= 57;
+      final isLowerHex = code >= 97 && code <= 102;
+      if (!isDigit && !isLowerHex) return false;
+      if (index == 14 && !'12345678'.contains(id[index])) return false;
+      if (index == 19 && !'89ab'.contains(id[index])) return false;
+    }
+    return true;
+  }
+  /// Blocks a Testagram account. The Backend removes both directions of follow.
+  Future<Map<String, dynamic>> blockUser(String targetUserId) {
+    final id = targetUserId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) {
+      throw ArgumentError.value(targetUserId, 'targetUserId', 'Invalid Testagram account UUID');
+    }
+    return _request('POST', baseUri.resolve('/api/blocks'),
+        body: {'userId': id});
+  }
+
+  /// Removes only the caller's block; previous follows are not restored.
+  Future<Map<String, dynamic>> unblockUser(String targetUserId) {
+    final id = targetUserId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) {
+      throw ArgumentError.value(targetUserId, 'targetUserId', 'Invalid Testagram account UUID');
+    }
+    return _request('DELETE', baseUri.resolve('/api/blocks'),
+        body: {'userId': id}, includeDeleteBody: true);
+  }
+
+  /// Reads the canonical federation preference through the public Backend API.
+  /// The Testagram native access token is attached by the shared authenticated request path.
+  Future<Map<String, dynamic>> getMyFederationPreference() =>
+      _request('GET', baseUri.resolve('/api/me/federation'));
+
+  /// Updates federation opt-in. Backend remains authoritative for account
+  /// status, discoverability, privacy and rollout eligibility.
+  Future<Map<String, dynamic>> updateMyFederationPreference({required bool enabled}) =>
+      _request(
+        'PUT',
+        baseUri.resolve('/api/me/federation'),
+        body: {'enabled': enabled},
+      );
+
+  /// Reads explicit opt-in settings for Testagram social activity emails.
+  Future<Map<String, dynamic>> getMyEmailNotificationPreferences() =>
+      _request('GET', baseUri.resolve('/api/me/email-notifications'));
+
+  /// Saves granular consent for new-follower and new-post email notifications.
+  Future<Map<String, dynamic>> updateMyEmailNotificationPreferences({
+    required bool newFollowerEmailEnabled,
+    required bool newPostEmailEnabled,
+  }) =>
+      _request(
+        'PUT',
+        baseUri.resolve('/api/me/email-notifications'),
+        body: {
+          'new_follower_email_enabled': newFollowerEmailEnabled,
+          'new_post_email_enabled': newPostEmailEnabled,
+        },
+      );
+
+  /// Lists remote ActivityPub and Bluesky authors followed by this native
+  /// Testagram account. Remote identities remain distinct from local accounts.
+  Future<Map<String, dynamic>> listRemoteAuthorSubscriptions() =>
+      _request('GET', baseUri.resolve('/api/federation/subscriptions'));
+
+  /// Subscribes to a canonical ActivityPub actor URI or Bluesky DID.
+  /// The Backend/Federation services verify the identity before it is feed-eligible.
+  Future<Map<String, dynamic>> subscribeRemoteAuthor({
+    required String protocol,
+    required String identity,
+    String handle = '',
+  }) {
+    final normalizedProtocol = protocol.trim().toLowerCase();
+    final normalizedIdentity = identity.trim();
+    final normalizedHandle = handle.trim();
+    if (normalizedProtocol == 'activitypub') {
+      final uri = Uri.tryParse(normalizedIdentity);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment ||
+          normalizedIdentity.length > 2048) {
+        throw ArgumentError.value(identity, 'identity', 'Use a canonical HTTPS ActivityPub actor URI');
+      }
+    } else if (normalizedProtocol == 'bluesky') {
+      if (!RegExp(r'^did:(plc:[a-z2-7]{24}|web:[^\s/?#@]+)$').hasMatch(normalizedIdentity) ||
+          normalizedIdentity.length > 512) {
+        throw ArgumentError.value(identity, 'identity', 'Use a canonical Bluesky DID');
+      }
+    } else {
+      throw ArgumentError.value(protocol, 'protocol', 'Protocol must be activitypub or bluesky');
+    }
+    if (normalizedHandle.length > 256) {
+      throw ArgumentError.value(handle, 'handle', 'Remote display handle is too long');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/federation/subscriptions'),
+      body: {
+        'protocol': normalizedProtocol,
+        'identity': normalizedIdentity,
+        if (normalizedHandle.isNotEmpty) 'handle': normalizedHandle,
+      },
+    );
+  }
+
+  /// Removes only this user's remote-author subscription.
+  Future<Map<String, dynamic>> unsubscribeRemoteAuthor(String subscriptionId) {
+    final id = subscriptionId.trim().toLowerCase();
+    if (!RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$').hasMatch(id)) {
+      throw ArgumentError.value(subscriptionId, 'subscriptionId', 'Invalid subscription UUID');
+    }
+    return _request('DELETE', baseUri.resolve('/api/federation/subscriptions/$id'));
+  }
+
+  /// Reads the authenticated user's wallet from the native Backend ledger.
+  Future<Map<String, dynamic>> getWalletBalance({String currency = 'KES'}) =>
+      callCapability('testagram.wallet.balance', input: {'currency': currency});
+
+  /// Lists the authenticated user's wallet transactions (Backend maximum: 100).
+  Future<Map<String, dynamic>> listWalletTransactions({int limit = 50}) {
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 100');
+    }
+    return callCapability('testagram.wallet.transactions.list', input: {'limit': limit});
+  }
+
+  /// Resolves a recipient username before the user confirms a transfer.
+  Future<Map<String, dynamic>> resolveWalletRecipient(String username) {
+    final normalized = username.trim().replaceFirst(RegExp(r'^@'), '');
+    if (normalized.length < 2 || normalized.length > 30) {
+      throw ArgumentError.value(username, 'username', 'Enter a valid recipient username');
+    }
+    return callCapability('testagram.wallet.recipient.resolve', input: {'username': normalized});
+  }
+
+  /// Transfers funds using a client-generated idempotency key.
+  Future<Map<String, dynamic>> transferWalletFunds({
+    required String recipientId,
+    required String amount,
+    String note = '',
+    required String idempotencyKey,
+  }) {
+    final normalizedAmount = normalizeKesAmount(amount);
+    if (recipientId.trim().isEmpty || normalizedAmount == null ||
+        idempotencyKey.trim().length < 8 || idempotencyKey.trim().length > 128 ||
+        note.length > 280) {
+      throw ArgumentError('Recipient, amount, note or idempotency key is invalid');
+    }
+    return callCapability('testagram.wallet.transfer', input: {
+      'recipient_id': recipientId.trim(),
+      'amount': normalizedAmount,
+      'note': note,
+      'idempotency_key': idempotencyKey.trim(),
+    });
+  }
+
+  /// Looks up a previously submitted transfer by its sender-scoped idempotency key.
+  /// This is read-only and is used to reconcile a lost response after app restart.
+  Future<Map<String, dynamic>> getWalletTransferStatus(String idempotencyKey) {
+    final key = idempotencyKey.trim();
+    if (key.length < 8 || key.length > 128) {
+      throw ArgumentError.value(idempotencyKey, 'idempotencyKey');
+    }
+    return callCapability(
+      'testagram.wallet.transfer.status',
+      input: {'idempotency_key': key},
+    );
+  }
+
+  /// Sends a creator tip from the authenticated user's KES wallet.
+  /// The Backend records it as a distinct, idempotent ledger transfer.
+  Future<Map<String, dynamic>> tipWalletCreator({
+    required String recipientId,
+    required String amount,
+    String note = '',
+    required String idempotencyKey,
+  }) {
+    final normalizedAmount = normalizeKesAmount(amount);
+    if (recipientId.trim().isEmpty ||
+        normalizedAmount == null ||
+        idempotencyKey.trim().length < 8 ||
+        idempotencyKey.trim().length > 128 ||
+        note.length > 280) {
+      throw ArgumentError('Recipient, amount, note or idempotency key is invalid');
+    }
+    return callCapability('testagram.wallet.tip', input: {
+      'recipient_id': recipientId.trim(),
+      'amount': normalizedAmount,
+      'note': note.trim(),
+      'idempotency_key': idempotencyKey.trim(),
+    });
+  }
+
+  /// Starts a KES-only M-Pesa STK Push. Settlement is confirmed asynchronously
+  /// by the signed provider callback; a successful request is not a credit.
+  Future<Map<String, dynamic>> requestMpesaTopUp({
+    required String phone,
+    required int amountKes,
+    required String idempotencyKey,
+  }) {
+    if (amountKes < 10 || amountKes > 150000 ||
+        idempotencyKey.trim().length < 8 || idempotencyKey.trim().length > 128) {
+      throw ArgumentError('Amount or idempotency key is invalid');
+    }
+    return callCapability('testagram.wallet.mpesa.stk_push', input: {
+      'phone': phone.trim(),
+      'amount_kes': amountKes,
+      'currency': 'KES',
+      'idempotency_key': idempotencyKey.trim(),
+    });
+  }
+
+  /// Reads the server-side settlement state for an M-Pesa checkout request.
+  Future<Map<String, dynamic>> getMpesaTopUpStatus(String checkoutRequestId) {
+    if (checkoutRequestId.trim().isEmpty || checkoutRequestId.length > 128) {
+      throw ArgumentError.value(checkoutRequestId, 'checkoutRequestId');
+    }
+    return callCapability('testagram.wallet.mpesa.status', input: {
+      'checkout_request_id': checkoutRequestId.trim(),
+    });
+  }
+
+  /// Recovers an ambiguous M-Pesa attempt by its owner-scoped idempotency key.
+  Future<Map<String, dynamic>> getMpesaTopUpAttemptStatus(String idempotencyKey) {
+    final key = idempotencyKey.trim();
+    if (key.length < 8 || key.length > 128) {
+      throw ArgumentError.value(idempotencyKey, 'idempotencyKey');
+    }
+    return callCapability('testagram.wallet.mpesa.status', input: {'idempotency_key': key});
+  }
+  /// Lists the authenticated member's conversation summaries from Main/D1.
+  /// Main returns the peer user ID as `user_id`; expose it as the stable
+  /// conversation key used by GET /api/messages?with={user_id}.
+  Future<Map<String, dynamic>> listConversations({int limit = 50}) async {
+    if (limit < 1 || limit > 100) throw ArgumentError.value(limit, 'limit');
+    final response = await _request('GET', baseUri.resolve('/api/messages'));
+    final rawData = response['data'];
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : Map<String, dynamic>.from(response);
+    final raw = data['conversations'];
+    final items = raw is List
+        ? raw.whereType<Map>().map((entry) {
+            final row = Map<String, dynamic>.from(entry);
+            final peerId = (row['user_id'] ?? '').toString();
+            final peerName = (row['display_name'] ?? 'Member').toString();
+            return <String, dynamic>{
+              ...row,
+              'id': peerId,
+              'kind': 'direct',
+              'title': peerName,
+              'other_members': [{'display_name': peerName}],
+              'latest_message': {'created_at': row['created_at'] ?? ''},
+            };
+          }).where((row) => (row['id'] ?? '').toString().isNotEmpty).toList()
+        : <Map<String, dynamic>>[];
+    return {...response, 'data': {...data, 'items': items}};
+  }
+
+  /// New conversations remain unavailable until Main enables the verified
+  /// device-key and end-to-end encryption lifecycle.
+  Future<Map<String, dynamic>> createConversation(List<String> memberIds, {String title = ''}) async {
+    if (memberIds.length != 1) {
+      throw ArgumentError.value(memberIds, 'memberIds', 'Provide exactly one recipient');
+    }
+    throw const BackendApiException(
+      'Secure conversations are not available until verified device keys and end-to-end encryption are ready.',
+      statusCode: 503,
+      code: 'E2EE_NOT_READY',
+    );
+  }
+
+  /// Main exposes only metadata for existing conversations while E2EE is
+  /// incomplete. The GET request also marks incoming messages as read.
+  Future<Map<String, dynamic>> listMessages(String conversationId, {int limit = 50, String? cursor}) async {
+    if (conversationId.trim().isEmpty || limit < 1 || limit > 100) {
+      throw ArgumentError('Conversation ID or message limit is invalid');
+    }
+    if (cursor != null && cursor.isNotEmpty) {
+      throw ArgumentError.value(cursor, 'cursor', 'Main message history does not expose cursor pagination yet');
+    }
+    final uri = baseUri.resolve('/api/messages').replace(
+      queryParameters: {'with': conversationId.trim()},
+    );
+    final response = await _request('GET', uri);
+    final rawData = response['data'];
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : Map<String, dynamic>.from(response);
+    final raw = data['messages'];
+    final items = raw is List
+        ? raw.whereType<Map>().map((entry) => Map<String, dynamic>.from(entry)).toList()
+        : <Map<String, dynamic>>[];
+    return {...response, 'data': {...data, 'items': items}};
+  }
+
+  /// Main deliberately rejects new messages until verified device keys and
+  /// client-side encryption are available. Send only ciphertext envelopes.
+  Future<Map<String, dynamic>> sendEncryptedMessage({
+    required String conversationId,
+    required String ciphertext,
+    required String nonce,
+    required String clientMessageId,
+    required int epoch,
+    String aad = '',
+  }) {
+    if (conversationId.trim().isEmpty || ciphertext.isEmpty || nonce.isEmpty ||
+        clientMessageId.trim().isEmpty || epoch < 1) {
+      throw ArgumentError('Encrypted message envelope is incomplete');
+    }
+    return _request('POST', baseUri.resolve('/api/messages'), body: {
+      'conversation_id': conversationId.trim(),
+      'ciphertext': ciphertext,
+      'nonce': nonce,
+      'client_message_id': clientMessageId.trim(),
+      'e2ee_epoch': epoch,
+      'aad': aad,
+    });
+  }
+
+  Future<Map<String, dynamic>> deleteMessage(String messageId) async {
+    if (!_isCanonicalAccountId(messageId)) throw ArgumentError.value(messageId, 'messageId');
+    throw const BackendApiException(
+      'Message deletion is not exposed by the current Main API.',
+      statusCode: 501,
+      code: 'MESSAGE_ACTION_NOT_AVAILABLE',
+    );
+  }
+
+  Future<Map<String, dynamic>> reactToMessage({
+    required String messageId,
+    String reaction = '❤️',
+    bool remove = false,
+  }) async {
+    if (!_isCanonicalAccountId(messageId)) throw ArgumentError.value(messageId, 'messageId');
+    final emoji = reaction.trim();
+    if (emoji.isEmpty || emoji.length > 32) throw ArgumentError.value(reaction, 'reaction');
+    throw const BackendApiException(
+      'Message reactions are not exposed by the current Main API.',
+      statusCode: 501,
+      code: 'MESSAGE_ACTION_NOT_AVAILABLE',
+    );
+  }
+
+  /// GET /api/messages?with=... marks the peer's incoming messages read.
+  /// No second legacy capability request is necessary.
+  Future<Map<String, dynamic>> markMessageRead(String messageId) async {
+    if (messageId.trim().isEmpty) throw ArgumentError.value(messageId, 'messageId');
+    return {'ok': true, 'data': {'read': true}};
+  }
+
+  Future<Map<String, dynamic>> listConversationCalls(String conversationId) {
+    if (conversationId.trim().isEmpty) throw ArgumentError.value(conversationId, 'conversationId');
+    return callCapability('testagram.calls.list', input: {'conversation_id': conversationId.trim()});
+  }
+
+  Future<Map<String, dynamic>> getCallSession(String callId) {
+    if (callId.trim().isEmpty) throw ArgumentError.value(callId, 'callId');
+    return callCapability('testagram.calls.get', input: {'call_id': callId.trim()});
+  }
+
+  /// Creates a one-to-one P2P session and returns scoped signaling and TURN credentials.
+  /// A ringing session is not connected media until WebRTC reaches a connected state.
+  Future<Map<String, dynamic>> createCallSession(String conversationId, {String kind = 'video'}) {
+    if (conversationId.trim().isEmpty || !const {'voice', 'video'}.contains(kind)) {
+      throw ArgumentError('Call session parameters are invalid');
+    }
+    return callCapability('testagram.calls.create', input: {
+      'conversation_id': conversationId.trim(),
+      'kind': kind,
+    });
+  }
+
+  Future<Map<String, dynamic>> joinCallSession(String callId) {
+    if (callId.trim().isEmpty) throw ArgumentError.value(callId, 'callId');
+    return callCapability('testagram.calls.join', input: {'call_id': callId.trim()});
+  }
+
+  /// Renews the short-lived signaling ticket for an active call participant.
+  /// The Backend rechecks call membership and issues fresh TURN credentials.
+  Future<Map<String, dynamic>> getCallMediaToken(String callId) {
+    if (callId.trim().isEmpty) throw ArgumentError.value(callId, 'callId');
+    return callCapability('testagram.media.token', input: {'call_id': callId.trim()});
+  }
+
+  Future<Map<String, dynamic>> endCallSession(String callId) {
+    if (callId.trim().isEmpty) throw ArgumentError.value(callId, 'callId');
+    return callCapability('testagram.calls.end', input: {'call_id': callId.trim()});
+  }
+
+  /// Lists live Audio Spaces using the canonical Backend authorization boundary.
+  Future<Map<String, dynamic>> listLiveAudioSpaces() =>
+      callCapability('testagram.audio_spaces.list_live');
+
+  Future<Map<String, dynamic>> getAudioSpace(String spaceId) =>
+      callCapability('testagram.audio_spaces.get', input: {'space_id': _requiredSpaceId(spaceId)});
+
+  Future<Map<String, dynamic>> getMyAudioSpaceStatus(String spaceId) =>
+      callCapability('testagram.audio_spaces.my_status', input: {'space_id': _requiredSpaceId(spaceId)});
+
+  Future<Map<String, dynamic>> createAudioSpace({
+    required String title,
+    String description = '',
+    int maxAudience = 1000,
+  }) {
+    final name = title.trim();
+    if (name.isEmpty || name.length > 120 || description.length > 2000 ||
+        maxAudience < 2 || maxAudience > 10000) {
+      throw ArgumentError('Audio Space title, description or audience limit is invalid');
+    }
+    return callCapability('testagram.audio_spaces.create', input: {
+      'title': name,
+      'description': description.trim(),
+      'max_audience': maxAudience,
+    });
+  }
+
+  Future<Map<String, dynamic>> joinAudioSpace(String spaceId) =>
+      callCapability('testagram.audio_spaces.join', input: {'space_id': _requiredSpaceId(spaceId)});
+
+  Future<Map<String, dynamic>> leaveAudioSpace(String spaceId) =>
+      callCapability('testagram.audio_spaces.leave', input: {'space_id': _requiredSpaceId(spaceId)});
+
+  Future<Map<String, dynamic>> requestAudioSpaceSpeaker(String spaceId) =>
+      callCapability('testagram.audio_spaces.request_speaker', input: {'space_id': _requiredSpaceId(spaceId)});
+
+  Future<Map<String, dynamic>> listAudioSpaceSpeakerRequests(String spaceId) =>
+      callCapability('testagram.audio_spaces.pending_speaker_requests', input: {'space_id': _requiredSpaceId(spaceId)});
+
+  Future<Map<String, dynamic>> decideAudioSpaceSpeaker({
+    required String spaceId,
+    required String userId,
+    required bool approve,
+  }) {
+    if (userId.trim().isEmpty || userId.length > 64) {
+      throw ArgumentError.value(userId, 'userId');
+    }
+    return callCapability('testagram.audio_spaces.decide_speaker', input: {
+      'space_id': _requiredSpaceId(spaceId),
+      'user_id': userId.trim(),
+      'decision': approve ? 'approved' : 'denied',
+    });
+  }
+
+  Future<Map<String, dynamic>> updateAudioSpace({
+    required String spaceId,
+    required String title,
+    String description = '',
+  }) {
+    final name = title.trim();
+    if (name.isEmpty || name.length > 120 || description.length > 2000) {
+      throw ArgumentError('Audio Space update is invalid');
+    }
+    return callCapability('testagram.audio_spaces.update', input: {
+      'space_id': _requiredSpaceId(spaceId),
+      'title': name,
+      'description': description.trim(),
+    });
+  }
+
+  Future<Map<String, dynamic>> endAudioSpace(String spaceId) =>
+      callCapability('testagram.audio_spaces.end', input: {'space_id': _requiredSpaceId(spaceId)});
+
+  Future<Map<String, dynamic>> sendAudioSpaceSuperchat({
+    required String spaceId,
+    required String message,
+    required String amount,
+    required String idempotencyKey,
+  }) {
+    if (message.trim().isEmpty || utf8.encode(message.trim()).length > 280 ||
+        amount.trim().isEmpty || idempotencyKey.trim().length < 8 ||
+        idempotencyKey.trim().length > 128) {
+      throw ArgumentError('Audio Space Super Chat details are invalid');
+    }
+    return callCapability('testagram.audio_spaces.superchat', input: {
+      'space_id': _requiredSpaceId(spaceId),
+      'message': message.trim(),
+      'amount': amount.trim(),
+      'idempotency_key': idempotencyKey.trim(),
+    });
+  }
+
+  String _requiredSpaceId(String value) {
+    final id = value.trim();
+    if (id.isEmpty || id.length > 64) throw ArgumentError.value(value, 'spaceId');
+    return id;
+  }
+
+  /// Follow-request moderation uses Main's canonical follow-request handlers.
+  Future<Map<String, dynamic>> listFollowRequests() async {
+    final response = await _request('GET', baseUri.resolve('/api/follow-requests'));
+    final rows = response['requests'] is List
+        ? (response['requests'] as List).whereType<Map>().map((item) {
+            final row = Map<String, dynamic>.from(item);
+            return {...row, 'user_id': row['requester_id'] ?? row['user_id']};
+          }).toList()
+        : <Map<String, dynamic>>[];
+    return {'data': {'items': rows}};
+  }
+
+  Future<Map<String, dynamic>> acceptFollowRequest(String followerId) {
+    if (followerId.trim().isEmpty || followerId.length > 64) {
+      throw ArgumentError.value(followerId, 'followerId');
+    }
+    return _request('POST', baseUri.resolve('/api/follow-requests'),
+        body: {'requesterId': followerId.trim(), 'action': 'accept'});
+  }
+
+  Future<Map<String, dynamic>> rejectFollowRequest(String followerId) {
+    if (followerId.trim().isEmpty || followerId.length > 64) {
+      throw ArgumentError.value(followerId, 'followerId');
+    }
+    return _request('POST', baseUri.resolve('/api/follow-requests'),
+        body: {'requesterId': followerId.trim(), 'action': 'reject'});
+  }
+
+  Future<Map<String, dynamic>> getPostPoll(String postId) {
+    if (postId.trim().isEmpty || postId.length > 64) {
+      throw ArgumentError.value(postId, 'postId');
+    }
+    return _request('GET', baseUri.resolve('/api/social/posts/${Uri.encodeComponent(postId.trim())}/poll'));
+  }
+
+  Future<Map<String, dynamic>> getPostReactionState(String postId) {
+    if (postId.trim().isEmpty || postId.length > 64) {
+      throw ArgumentError.value(postId, 'postId');
+    }
+    return _request('GET', baseUri.resolve('/api/social/posts/${Uri.encodeComponent(postId.trim())}/reaction'));
+  }
+
+  Future<Map<String, dynamic>> getPostRepostState(String postId) {
+    if (postId.trim().isEmpty || postId.length > 64) {
+      throw ArgumentError.value(postId, 'postId');
+    }
+    return _request('GET', baseUri.resolve('/api/social/posts/${Uri.encodeComponent(postId.trim())}/reposts'));
+  }
+
+  Future<Map<String, dynamic>> getPublicFeed({int limit = 20, String? before}) {
+    if (limit < 1 || limit > 50) throw ArgumentError.value(limit, 'limit');
+    final query = <String, String>{'limit': '$limit'};
+    if (before != null && before.trim().isNotEmpty) query['before'] = before.trim();
+    return _request('GET', baseUri.resolve('/api/feed/public').replace(queryParameters: query));
+  }
+
+  String _requiredThreadId(String value) {
+    final id = value.trim();
+    if (!_isCanonicalAccountId(id.toLowerCase())) {
+      throw ArgumentError.value(value, 'threadId', 'Invalid Testagram thread UUID');
+    }
+    return id.toLowerCase();
+  }
+
+  Future<Map<String, dynamic>> getThread(String threadId) =>
+      _request('GET', baseUri.resolve('/api/threads/${_requiredThreadId(threadId)}'));
+
+  Future<Map<String, dynamic>> deleteThread(String threadId) =>
+      _request('DELETE', baseUri.resolve('/api/threads/${_requiredThreadId(threadId)}'));
+
+  Future<Map<String, dynamic>> listThreadLikes(String threadId, {int limit = 50}) {
+    if (limit < 1 || limit > 100) throw ArgumentError.value(limit, 'limit');
+    return _request('GET', baseUri.resolve('/api/threads/${_requiredThreadId(threadId)}/likes')
+        .replace(queryParameters: {'limit': '$limit'}));
+  }
+
+  Future<Map<String, dynamic>> getThreadLikeState(String threadId) =>
+      _request('GET', baseUri.resolve('/api/threads/${_requiredThreadId(threadId)}/likes/state'));
+
+  Future<Map<String, dynamic>> listThreadReposts(String threadId, {int limit = 50}) {
+    if (limit < 1 || limit > 100) throw ArgumentError.value(limit, 'limit');
+    return _request('GET', baseUri.resolve('/api/threads/${_requiredThreadId(threadId)}/reposts')
+        .replace(queryParameters: {'limit': '$limit'}));
+  }
+
+  Future<Map<String, dynamic>> getThreadRepostState(String threadId) =>
+      _request('GET', baseUri.resolve('/api/threads/${_requiredThreadId(threadId)}/reposts/state'));
+
+  Future<Map<String, dynamic>> getThreadLikeStates(List<String> threadIds) {
+    final ids = threadIds.map((id) => id.trim().toLowerCase()).toList();
+    if (ids.length > 100 || ids.any((id) => !_isCanonicalAccountId(id))) {
+      throw ArgumentError('Provide up to 100 valid thread IDs');
+    }
+    return _request('POST', baseUri.resolve('/api/threads/likes/states'), body: {'thread_ids': ids});
+  }
+
+  Future<Map<String, dynamic>> getThreadRepostStates(List<String> threadIds) {
+    final ids = threadIds.map((id) => id.trim().toLowerCase()).toList();
+    if (ids.length > 100 || ids.any((id) => !_isCanonicalAccountId(id))) {
+      throw ArgumentError('Provide up to 100 valid thread IDs');
+    }
+    return _request('POST', baseUri.resolve('/api/threads/reposts/states'), body: {'thread_ids': ids});
+  }
+
+  Future<Map<String, dynamic>> getThreadBookmarkStates(List<String> threadIds) {
+    final ids = threadIds.map((id) => id.trim().toLowerCase()).toList();
+    if (ids.length > 100 || ids.any((id) => !_isCanonicalAccountId(id))) {
+      throw ArgumentError('Provide up to 100 valid thread IDs');
+    }
+    return _request('POST', baseUri.resolve('/api/threads/bookmarks/states'), body: {'thread_ids': ids});
+  }
+
+  Future<Map<String, dynamic>> getBrowsingHistory() =>
+      _request('GET', baseUri.resolve('/api/social/history'));
+
+  Future<Map<String, dynamic>> recordBrowsingHistory({
+    required String entityType,
+    required String entityId,
+    Map<String, dynamic> metadata = const {},
+  }) {
+    if (!const {'post', 'thread', 'video'}.contains(entityType.trim().toLowerCase()) ||
+        entityId.trim().isEmpty || entityId.length > 64) {
+      throw ArgumentError('Browsing history item is invalid');
+    }
+    return _request('POST', baseUri.resolve('/api/social/history'), body: {
+      'entity_type': entityType.trim().toLowerCase(),
+      'entity_id': entityId.trim(),
+      'metadata': metadata,
+    });
+  }
+
+  Future<Map<String, dynamic>> clearBrowsingHistory() =>
+      _request('DELETE', baseUri.resolve('/api/social/history'));
+
+  Future<Map<String, dynamic>> listOwnedMedia() =>
+      _request('POST', baseUri.resolve('/api/media/list'), body: const {});
+
+  Future<Map<String, dynamic>> getPrivateMediaDownloadUrl(String key) {
+    if (key.trim().isEmpty || key.length > 1024) throw ArgumentError.value(key, 'key');
+    return _request('POST', baseUri.resolve('/api/media/private-download-url'),
+        body: {'key': key.trim()});
+  }
+
+  /// Calls a first-party Backend capability. Product data never bypasses
+  /// the Backend and the Testagram native access token is attached by the shared request path.
+  Future<List<Map<String, dynamic>>> getCreatorVideoChannels() async {
+    final result = await _request('GET', baseUri.resolve('/api/video/channels'));
+    final raw = result['items'];
+    if (raw is! List) {
+      throw const BackendApiException('The Backend returned an invalid creator channel list.');
+    }
+    return raw
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .where((item) => (item['id'] ?? '').toString().isNotEmpty)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> getPublicVideoChannel(String channelId) {
+    final id = channelId.trim();
+    if (!_isCanonicalAccountId(id)) {
+      throw ArgumentError.value(channelId, 'channelId', 'A valid Testagram channel UUID is required.');
+    }
+    return _request(
+      'GET',
+      baseUri.resolve('/api/video/channels/$id'),
+      authenticated: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> subscribeToCreatorVideoChannel(String channelId) {
+    final id = channelId.trim();
+    if (!_isCanonicalAccountId(id)) {
+      throw ArgumentError.value(channelId, 'channelId', 'A valid Testagram channel UUID is required.');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/video/channels/$id/subscribe'),
+    );
+  }
+
+  Future<Map<String, dynamic>> unsubscribeFromCreatorVideoChannel(String channelId) {
+    final id = channelId.trim();
+    if (!_isCanonicalAccountId(id)) {
+      throw ArgumentError.value(channelId, 'channelId', 'A valid Testagram channel UUID is required.');
+    }
+    return _request(
+      'DELETE',
+      baseUri.resolve('/api/video/channels/$id/subscribe'),
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getCreatorVideos() async {
+    final result = await _request('GET', baseUri.resolve('/api/video/uploads'));
+    final raw = result['items'];
+    if (raw is! List) {
+      throw const BackendApiException('The Backend returned an invalid creator video list.');
+    }
+    return raw
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .where((item) => (item['id'] ?? '').toString().isNotEmpty)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> createCreatorVideoChannel({
+    required String handle,
+    required String name,
+    String description = '',
+  }) {
+    final normalizedHandle = handle.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
+    final normalizedName = name.trim();
+    final validHandle = normalizedHandle.length >= 3 && normalizedHandle.length <= 40 &&
+        normalizedHandle.split('').every((character) => RegExp(r'[a-z0-9._-]').hasMatch(character));
+    if (!validHandle || normalizedName.isEmpty || normalizedName.length > 120 || description.length > 2000) {
+      throw ArgumentError('Enter a valid channel handle, name and description.');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/video/channels'),
+      body: {
+        'handle': normalizedHandle,
+        'name': normalizedName,
+        'description': description.trim(),
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> uploadCreatorVideo({
+    required String filePath,
+    required String channelId,
+    required String title,
+    String description = '',
+  }) async {
+    final normalizedTitle = title.trim();
+    final filename = filePath.split('/').last;
+    final extension = filename.contains('.') ? filename.substring(filename.lastIndexOf('.')).toLowerCase() : '';
+    if (filePath.trim().isEmpty || channelId.trim().isEmpty || normalizedTitle.isEmpty ||
+        normalizedTitle.length > 200 || description.length > 4000 ||
+        !const {'.mp4', '.mov', '.mkv', '.webm'}.contains(extension)) {
+      throw ArgumentError('Choose a valid MP4, MOV, MKV or WebM video and enter its title.');
+    }
+    Future<http.Response> send({bool forceRefresh = false}) async {
+      final request = http.MultipartRequest('POST', baseUri.resolve('/api/video/uploads'))
+        ..headers.addAll(await _headers(forceRefresh: forceRefresh))
+        ..fields['channel_id'] = channelId
+        ..fields['title'] = normalizedTitle
+        ..fields['description'] = description.trim()
+        ..fields['visibility'] = 'private'
+        ..files.add(await http.MultipartFile.fromPath('video', filePath));
+      final streamed = await _client.send(request).timeout(const Duration(hours: 2));
+      return http.Response.fromStream(streamed);
+    }
+    http.Response response;
+    try {
+      response = await send();
+      if (response.statusCode == 401) response = await send(forceRefresh: true);
+    } on TimeoutException {
+      throw const BackendApiException('Upload status is unknown after the connection timed out. Do not retry the same file until the upload has been checked.');
+    } on http.ClientException {
+      throw const BackendApiException('The upload connection was interrupted. Its final status is unknown; do not retry the same file until it has been checked.');
+    }
+    return _decodeObject(response);
+  }
+
+  Future<Map<String, dynamic>> getCreatorVideoStatus(String videoId) {
+    return _request('GET', baseUri.resolve('/api/video/uploads/$videoId'));
+  }
+
+  Future<Map<String, dynamic>> publishCreatorVideo(String videoId) {
+    return _request('POST', baseUri.resolve('/api/video/uploads/$videoId/publish'));
+  }
+
+  Future<void> deleteCreatorVideo(String videoId) async {
+    final id = videoId.trim();
+    final parts = id.split('-');
+    final validId = parts.length == 5 &&
+        parts[0].length == 8 &&
+        parts[1].length == 4 &&
+        parts[2].length == 4 &&
+        parts[3].length == 4 &&
+        parts[4].length == 12 &&
+        RegExp(r'^[0-9a-fA-F]+$').hasMatch(parts.join());
+    if (!validId) {
+      throw ArgumentError.value(videoId, 'videoId', 'A valid video ID is required.');
+    }
+    await _request('DELETE', baseUri.resolve('/api/video/uploads/$id'));
+  }
+
+  Future<List<String>> getCreatorVideoChannelSubscriptions() async {
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/video/subscriptions'),
+    );
+    final items = response['items'];
+    if (items is! List) return const [];
+    return items
+        .whereType<Map>()
+        .map((item) => (item['channel_id'] ?? '').toString())
+        .where((id) => _isCanonicalAccountId(id))
+        .toList(growable: false);
+  }
+
+  Future<List<Map<String, dynamic>>> getVideoFeed() async {
+    // The public feed is served by Main. Anonymous viewing does not require
+    // a native account token and never wakes a VPS backend.
+    final response = await _client.get(
+      baseUri.resolve('/api/video/feed'),
+      headers: const {'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 30));
+    return _decodeList(response);
+  }
+
+  Uri videoManifestUri(String videoId) =>
+      baseUri.resolve('/api/video/uploads/$videoId/manifest');
+
+  // Manifest and HLS segment access is authorized by the short-lived,
+  // video-scoped playback token issued by Main, not account identity.
+  Future<Map<String, String>> videoPlaybackHeaders() async => const {};
+
+  Future<void> recordVideoView(String videoId, String session) async {
+    if (session.length < 8 ||
+        session.length > 128 ||
+        !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(session)) {
+      throw ArgumentError.value(session, 'session', 'Invalid playback session identifier');
+    }
+    final response = await _client.post(
+      baseUri.resolve('/api/video/uploads/$videoId/view'),
+      headers: {
+        'Accept': 'application/json',
+        'X-Playback-Session': session,
+      },
+    ).timeout(const Duration(seconds: 30));
+    _decodeObject(response);
+  }
+  Future<bool> likeVideo(String videoId) async {
+    final result = await _request('POST', baseUri.resolve('/api/video/uploads/$videoId/like'));
+    return result['liked'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> getVideoComments(String videoId) =>
+      _requestList(baseUri.resolve('/api/video/uploads/$videoId/comments'));
+
+  Future<void> addVideoComment(String videoId, String body) async {
+    final value = body.trim();
+    if (value.isEmpty || value.length > 4000) {
+      throw const BackendApiException('Comments must contain 1–4000 characters.');
+    }
+    await _request('POST', baseUri.resolve('/api/video/uploads/$videoId/comments'),
+        body: {'body': value});
+  }
+
+  Future<List<Map<String, dynamic>>> _requestList(Uri uri) async {
+    Future<http.Response> send({bool forceRefresh = false}) async =>
+        _client.get(uri, headers: await _headers(forceRefresh: forceRefresh))
+            .timeout(const Duration(seconds: 30));
+    var response = await send();
+    if (response.statusCode == 401) {
+      response = await send(forceRefresh: true);
+    }
+    return _decodeList(response);
+  }
+
+  List<Map<String, dynamic>> _decodeList(http.Response response) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      throw BackendApiException('The server returned an invalid list response.',
+          statusCode: response.statusCode);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = decoded is Map
+          ? (decoded['message'] ?? decoded['error'] ?? 'Video request failed').toString()
+          : ['Video request failed (', response.statusCode, ').'].join();
+      throw BackendApiException(message, statusCode: response.statusCode);
+    }
+    if (decoded is! List) {
+      throw const BackendApiException('The server returned an invalid list response.');
+    }
+    return decoded.whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  Future<Map<String, dynamic>> callCapability(
+    String capability, {
+    Map<String, dynamic> input = const {},
+  }) async {
+    if (capability.trim().isEmpty || capability.length > 128) {
+      throw ArgumentError.value(capability, 'capability', 'Invalid capability name');
+    }
+    // The generic /api/capability endpoint is not part of Main's published
+    // API contract. Fail closed instead of sending clients to a legacy route
+    // or treating a 404 as a transient backend outage.
+    throw BackendApiException(
+      'This feature has not yet been migrated to a typed Main API endpoint.',
+      statusCode: 501,
+      code: 'CAPABILITY_NOT_IMPLEMENTED',
+    );
+  }
+
+  Future<Map<String, dynamic>> _request(
+    String method,
+    Uri uri, {
+    Map<String, dynamic>? body,
+    Map<String, String> extraHeaders = const {},
+    bool authenticated = true,
+    bool includeDeleteBody = false,
+    void Function(int statusCode)? onResponseStatus,
+  }) async {
+    Future<http.Response> send(
+      Map<String, String> headers, {
+      Duration timeout = const Duration(seconds: 30),
+    }) async {
+      try {
+        // Main Cloudflare Worker is the only client-facing API. The VPS is
+        // not an API origin and must never be woken or retried by this client.
+        switch (method) {
+          case 'GET':
+            return await _client.get(uri, headers: headers).timeout(timeout);
+          case 'POST':
+            return await _client.post(uri, headers: headers, body: jsonEncode(body ?? {}))
+                .timeout(timeout);
+          case 'PUT':
+            return await _client.put(uri, headers: headers, body: jsonEncode(body ?? {}))
+                .timeout(timeout);
+          case 'DELETE':
+            return await _client.delete(uri, headers: headers,
+              body: includeDeleteBody ? jsonEncode(body ?? {}) : null).timeout(timeout);
+          default:
+            throw ArgumentError.value(method, 'method', 'Unsupported HTTP method');
+        }
+      } on TimeoutException {
+        throw const BackendApiException(
+          'The request timed out. Check your connection and try again.',
+        );
+      } on http.ClientException {
+        throw const BackendApiException(
+          'Could not connect to Testagram. Check your connection.',
+        );
+      }
+    }
+
+    var headers = <String, String>{
+      if (authenticated) ...await _headers() else 'Accept': 'application/json',
+      ...extraHeaders,
+      if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody)
+        'Content-Type': 'application/json',
+    };
+    var response = await send(headers);
+
+    // Refresh a short-lived native session once. Main rejects expired
+    // credentials before executing protected handlers, so this cannot replay
+    // a successfully applied product mutation.
+    if (authenticated && response.statusCode == 401) {
+      headers = {
+        ...await _headers(forceRefresh: true),
+        ...extraHeaders,
+        if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody)
+          'Content-Type': 'application/json',
+      };
+      response = await send(headers);
+    }
+    onResponseStatus?.call(response.statusCode);
+    return _decodeObject(response);
+  }
+
+  Future<Map<String, String>> _headers({bool forceRefresh = false}) async {
+    final token = await getAccessToken(forceRefresh: forceRefresh);
+    if (token == null || token.trim().isEmpty) {
+      throw const BackendApiException('Your session has expired. Sign in again.', statusCode: 401);
+    }
+    return {
+      'Accept': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+  }
+
+  int? _retryAfterSeconds(http.Response response) {
+    final value = int.tryParse(response.headers['retry-after']?.trim() ?? '');
+    return value != null && value >= 0 ? value : null;
+  }
+
+  Map<String, dynamic> _decodeObject(http.Response response) {
+    // HTTP 204 is a successful response with no representation. Treat it as
+    // an empty object so DELETE endpoints do not fail JSON decoding.
+    if (response.statusCode == 204 ||
+        (response.statusCode >= 200 && response.statusCode < 300 && response.body.trim().isEmpty)) {
+      return <String, dynamic>{};
+    }
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      throw BackendApiException('The server returned an invalid response.',
+          statusCode: response.statusCode);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final error = decoded is Map ? decoded['error'] : null;
+      final message = decoded is Map
+          ? (decoded['message'] ?? (error is Map ? error['message'] : error))?.toString()
+          : null;
+      final retryAfterSeconds = _retryAfterSeconds(response);
+      final errorCode = error is Map
+          ? error['code']?.toString()
+          : decoded is Map
+              ? decoded['code']?.toString()
+              : null;
+      final readableMessage =
+          message?.isNotEmpty == true ? message! : 'Request failed. Please try again.';
+      throw BackendApiException(
+        readableMessage,
+        statusCode: response.statusCode,
+        code: errorCode,
+        retryAfter: retryAfterSeconds == null ? null : Duration(seconds: retryAfterSeconds),
+      );
+    }
+    if (decoded is Map<String, dynamic>) return decoded;
+    throw const BackendApiException('The server returned an unexpected response.');
+  }
+
+  void close() => _client.close();
+}
+
+class BackendApiException implements Exception {
+  const BackendApiException(this.message, {this.statusCode, this.code, this.retryAfter});
+  final String message;
+  final int? statusCode;
+  /// Stable machine-readable Backend error code, when supplied by the API.
+  final String? code;
+  /// Server-provided wait before retrying a temporarily unavailable service.
+  final Duration? retryAfter;
+
+  @override
+  String toString() => message;
+}).hasMatch(normalized)) {
       throw ArgumentError.value(username, 'username', 'Enter a valid Testagram username');
     }
-    return callCapability('testagram.social.profile.resolve', input: {'username': normalized});
+    final uri = baseUri.resolve('/api/search').replace(queryParameters: {
+      'q': normalized,
+      'kind': 'people',
+      'limit': '20',
+    });
+    final response = await _request('GET', uri);
+    final rawData = response['data'];
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : Map<String, dynamic>.from(response);
+    final rawPeople = data['people'];
+    final match = rawPeople is List
+        ? rawPeople.whereType<Map>().map((entry) => Map<String, dynamic>.from(entry)).where(
+            (person) => (person['username'] ?? '').toString().toLowerCase() == normalized.toLowerCase(),
+          ).firstOrNull
+        : null;
+    if (match == null || (match['id'] ?? '').toString().isEmpty) {
+      throw const BackendApiException(
+        'That account was not found or is not discoverable.',
+        statusCode: 404,
+        code: 'PROFILE_NOT_FOUND',
+      );
+    }
+    return {...response, 'data': match};
   }
   /// Updates the authenticated member's profile through Main's canonical
   /// profile-link route. Avatar and cover IDs must reference verified media
