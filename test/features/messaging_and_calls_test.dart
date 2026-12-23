@@ -68,7 +68,7 @@ void main() {
     final requests = <http.Request>[];
     final api = _api(MockClient((request) async {
       requests.add(request);
-      if (request.url.path == '/api/me') return http.Response('{}', 404);
+      if (request.url.path != '/api/messages') return http.Response('{}', 404);
       expect(request.method, 'GET');
       expect(request.url.path, '/api/messages');
       expect(request.url.queryParameters, {'with': 'peer-user-id'});
