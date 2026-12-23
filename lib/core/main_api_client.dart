@@ -20,19 +20,29 @@ class MainApiClient {
     Uri uri, {
     Map<String, dynamic>? body,
   }) async {
-    final token = await api.getAccessToken(forceRefresh: false);
-    final request = http.Request(method, uri)
-      ..headers['accept'] = 'application/json';
-    if (token != null && token.isNotEmpty) {
-      request.headers['authorization'] = 'Bearer $token';
-    }
-    if (body != null) {
-      request.headers['content-type'] = 'application/json';
-      request.body = jsonEncode(body);
+    Future<http.Response> sendWithToken(String? token) async {
+      final request = http.Request(method, uri)
+        ..headers['accept'] = 'application/json';
+      if (token != null && token.isNotEmpty) {
+        request.headers['authorization'] = 'Bearer $token';
+      }
+      if (body != null) {
+        request.headers['content-type'] = 'application/json';
+        request.body = jsonEncode(body);
+      }
+      final streamed = await _client.send(request);
+      return http.Response.fromStream(streamed);
     }
 
-    final streamed = await _client.send(request);
-    final response = await http.Response.fromStream(streamed);
+    var token = await api.getAccessToken(forceRefresh: false);
+    var response = await sendWithToken(token);
+    if (response.statusCode == 401) {
+      final refreshed = await api.getAccessToken(forceRefresh: true);
+      if (refreshed != null && refreshed.isNotEmpty && refreshed != token) {
+        token = refreshed;
+        response = await sendWithToken(token);
+      }
+    }
     dynamic decoded;
     try {
       decoded = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
