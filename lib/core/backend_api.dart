@@ -1767,38 +1767,74 @@ class BackendApi implements BloggerVideoSocialApi {
     }
     return callCapability('testagram.wallet.mpesa.status', input: {'idempotency_key': key});
   }
-  /// Native Backend conversation list. Only active memberships are returned.
-  Future<Map<String, dynamic>> listConversations({int limit = 50}) {
+  /// Lists the authenticated member's conversation summaries from Main/D1.
+  /// Main returns the peer user ID as `user_id`; expose it as the stable
+  /// conversation key used by GET /api/messages?with={user_id}.
+  Future<Map<String, dynamic>> listConversations({int limit = 50}) async {
     if (limit < 1 || limit > 100) throw ArgumentError.value(limit, 'limit');
-    return callCapability('testagram.conversations.list', input: {'limit': limit});
+    final response = await _request('GET', baseUri.resolve('/api/messages'));
+    final rawData = response['data'];
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : Map<String, dynamic>.from(response);
+    final raw = data['conversations'];
+    final items = raw is List
+        ? raw.whereType<Map>().map((entry) {
+            final row = Map<String, dynamic>.from(entry);
+            final peerId = (row['user_id'] ?? '').toString();
+            final peerName = (row['display_name'] ?? 'Member').toString();
+            return <String, dynamic>{
+              ...row,
+              'id': peerId,
+              'kind': 'direct',
+              'title': peerName,
+              'other_members': [{'display_name': peerName}],
+              'latest_message': {'created_at': row['created_at'] ?? ''},
+            };
+          }).where((row) => (row['id'] ?? '').toString().isNotEmpty).toList()
+        : <Map<String, dynamic>>[];
+    return {...response, 'data': {...data, 'items': items}};
   }
 
-  /// Creates or reuses a one-to-one conversation. Group creation remains
-  /// disabled until the Backend exposes explicit invitation acceptance.
+  /// New conversations remain unavailable until Main enables the verified
+  /// device-key and end-to-end encryption lifecycle.
   Future<Map<String, dynamic>> createConversation(List<String> memberIds, {String title = ''}) {
     if (memberIds.length != 1) {
       throw ArgumentError.value(memberIds, 'memberIds', 'Provide exactly one recipient');
     }
-    return callCapability('testagram.conversations.create', input: {
-      'member_ids': memberIds,
-      if (title.trim().isNotEmpty) 'title': title.trim(),
-    });
+    throw const BackendApiException(
+      'Secure conversations are not available until verified device keys and end-to-end encryption are ready.',
+      statusCode: 503,
+      code: 'E2EE_NOT_READY',
+    );
   }
 
-  /// Lists encrypted message envelopes for an active conversation membership.
-  Future<Map<String, dynamic>> listMessages(String conversationId, {int limit = 50, String? cursor}) {
+  /// Main exposes only metadata for existing conversations while E2EE is
+  /// incomplete. The GET request also marks incoming messages as read.
+  Future<Map<String, dynamic>> listMessages(String conversationId, {int limit = 50, String? cursor}) async {
     if (conversationId.trim().isEmpty || limit < 1 || limit > 100) {
       throw ArgumentError('Conversation ID or message limit is invalid');
     }
-    return callCapability('testagram.messages.list', input: {
-      'conversation_id': conversationId.trim(),
-      'limit': limit,
-      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
-    });
+    if (cursor != null && cursor.isNotEmpty) {
+      throw ArgumentError.value(cursor, 'cursor', 'Main message history does not expose cursor pagination yet');
+    }
+    final uri = baseUri.resolve('/api/messages').replace(
+      queryParameters: {'with': conversationId.trim()},
+    );
+    final response = await _request('GET', uri);
+    final rawData = response['data'];
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : Map<String, dynamic>.from(response);
+    final raw = data['messages'];
+    final items = raw is List
+        ? raw.whereType<Map>().map((entry) => Map<String, dynamic>.from(entry)).toList()
+        : <Map<String, dynamic>>[];
+    return {...response, 'data': {...data, 'items': items}};
   }
 
-  /// Writes a message only after the caller has encrypted it locally.
-  /// This method accepts ciphertext and never accepts plaintext body text.
+  /// Main deliberately rejects new messages until verified device keys and
+  /// client-side encryption are available. Send only ciphertext envelopes.
   Future<Map<String, dynamic>> sendEncryptedMessage({
     required String conversationId,
     required String ciphertext,
@@ -1811,7 +1847,7 @@ class BackendApi implements BloggerVideoSocialApi {
         clientMessageId.trim().isEmpty || epoch < 1) {
       throw ArgumentError('Encrypted message envelope is incomplete');
     }
-    return callCapability('testagram.messages.send_encrypted', input: {
+    return _request('POST', baseUri.resolve('/api/messages'), body: {
       'conversation_id': conversationId.trim(),
       'ciphertext': ciphertext,
       'nonce': nonce,
@@ -1823,7 +1859,11 @@ class BackendApi implements BloggerVideoSocialApi {
 
   Future<Map<String, dynamic>> deleteMessage(String messageId) {
     if (!_isCanonicalAccountId(messageId)) throw ArgumentError.value(messageId, 'messageId');
-    return callCapability('testagram.messages.delete', input: {'message_id': messageId.trim()});
+    throw const BackendApiException(
+      'Message deletion is not exposed by the current Main API.',
+      statusCode: 501,
+      code: 'MESSAGE_ACTION_NOT_AVAILABLE',
+    );
   }
 
   Future<Map<String, dynamic>> reactToMessage({
@@ -1834,15 +1874,18 @@ class BackendApi implements BloggerVideoSocialApi {
     if (!_isCanonicalAccountId(messageId)) throw ArgumentError.value(messageId, 'messageId');
     final emoji = reaction.trim();
     if (emoji.isEmpty || emoji.length > 32) throw ArgumentError.value(reaction, 'reaction');
-    return callCapability('testagram.messages.react', input: {
-      'message_id': messageId.trim(),
-      'reaction': emoji,
-      'remove': remove,
-    });
+    throw const BackendApiException(
+      'Message reactions are not exposed by the current Main API.',
+      statusCode: 501,
+      code: 'MESSAGE_ACTION_NOT_AVAILABLE',
+    );
   }
-  Future<Map<String, dynamic>> markMessageRead(String messageId) {
+
+  /// GET /api/messages?with=... marks the peer's incoming messages read.
+  /// No second legacy capability request is necessary.
+  Future<Map<String, dynamic>> markMessageRead(String messageId) async {
     if (messageId.trim().isEmpty) throw ArgumentError.value(messageId, 'messageId');
-    return callCapability('testagram.messages.mark_read', input: {'message_id': messageId.trim()});
+    return {'ok': true, 'data': {'read': true}};
   }
 
   Future<Map<String, dynamic>> listConversationCalls(String conversationId) {
@@ -2373,12 +2416,13 @@ class BackendApi implements BloggerVideoSocialApi {
     if (capability.trim().isEmpty || capability.length > 128) {
       throw ArgumentError.value(capability, 'capability', 'Invalid capability name');
     }
-    // Capability calls stay on the canonical Main API origin. No legacy
-    // backend, direct VPS connection or wake-on-use fallback is permitted.
-    return _request(
-      'POST',
-      baseUri.resolve('/api/capability'),
-      body: {'capability': capability, 'input': input},
+    // The generic /api/capability endpoint is not part of Main's published
+    // API contract. Fail closed instead of sending clients to a legacy route
+    // or treating a 404 as a transient backend outage.
+    throw BackendApiException(
+      'This feature has not yet been migrated to a typed Main API endpoint.',
+      statusCode: 501,
+      code: 'CAPABILITY_NOT_IMPLEMENTED',
     );
   }
 
@@ -2486,8 +2530,8 @@ class BackendApi implements BloggerVideoSocialApi {
       final retryAfterSeconds = _retryAfterSeconds(response);
       final errorCode = error is Map
           ? error['code']?.toString()
-          : error is String
-              ? error
+          : decoded is Map
+              ? decoded['code']?.toString()
               : null;
       final readableMessage =
           message?.isNotEmpty == true ? message! : 'Request failed. Please try again.';
