@@ -31,6 +31,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
   late final MainApiClient _mainApi;
   late final bool _ownsMainApi;
 
+  @override
+  void initState() {
+    super.initState();
+    _mainApi = widget.mainApiClient ?? MainApiClient(api: widget.api);
+    _ownsMainApi = widget.mainApiClient == null;
+    _load();
+  }
+
   String get _id => (widget.conversationId ?? widget.conversation?['id'] ?? '').toString();
   String get _title {
     final value = (widget.title ?? widget.conversation?['title'] ?? '').toString().trim();
