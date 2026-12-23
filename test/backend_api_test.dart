@@ -591,6 +591,57 @@ void main() {
       api.close();
     });
 
+    test('resolves exact public handles through Main privacy-filtered people search', () async {
+      late http.Request captured;
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.blueski.top'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'profile-search-token',
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(jsonEncode({
+            'ok': true,
+            'data': {
+              'people': [
+                {'id': 'prefix-match', 'username': 'member_one_extra', 'display_name': 'Wrong result'},
+                {'id': 'exact-match', 'username': 'Member_One', 'display_name': 'Member One'},
+              ],
+            },
+          }), 200);
+        }),
+      );
+
+      final response = await api.resolveProfileUsername('@member_one');
+      expect(captured.method, 'GET');
+      expect(captured.url.path, '/api/search');
+      expect(captured.url.queryParameters, {'q': 'member_one', 'kind': 'people', 'limit': '20'});
+      expect((response['data'] as Map)['id'], 'exact-match');
+      expect((response['data'] as Map)['display_name'], 'Member One');
+      api.close();
+    });
+
+    test('does not resolve non-discoverable handles from partial search matches', () async {
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.blueski.top'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'profile-search-token',
+        client: MockClient((request) async => http.Response(jsonEncode({
+          'ok': true,
+          'data': {
+            'people': [
+              {'id': 'prefix-match', 'username': 'member_one_extra', 'display_name': 'Wrong result'},
+            ],
+          },
+        }), 200)),
+      );
+
+      await expectLater(
+        api.resolveProfileUsername('member_one'),
+        throwsA(isA<BackendApiException>()
+          .having((e) => e.statusCode, 'statusCode', 404)
+          .having((e) => e.code, 'code', 'PROFILE_NOT_FOUND')),
+      );
+      api.close();
+    });
+
     test('wallet methods fail closed until their legacy capabilities are migrated', () async {
       var requests = 0;
       final api = BackendApi(
