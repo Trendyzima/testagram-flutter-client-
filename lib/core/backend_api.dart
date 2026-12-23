@@ -1798,7 +1798,7 @@ class BackendApi implements BloggerVideoSocialApi {
 
   /// New conversations remain unavailable until Main enables the verified
   /// device-key and end-to-end encryption lifecycle.
-  Future<Map<String, dynamic>> createConversation(List<String> memberIds, {String title = ''}) {
+  Future<Map<String, dynamic>> createConversation(List<String> memberIds, {String title = ''}) async {
     if (memberIds.length != 1) {
       throw ArgumentError.value(memberIds, 'memberIds', 'Provide exactly one recipient');
     }
@@ -1857,7 +1857,7 @@ class BackendApi implements BloggerVideoSocialApi {
     });
   }
 
-  Future<Map<String, dynamic>> deleteMessage(String messageId) {
+  Future<Map<String, dynamic>> deleteMessage(String messageId) async {
     if (!_isCanonicalAccountId(messageId)) throw ArgumentError.value(messageId, 'messageId');
     throw const BackendApiException(
       'Message deletion is not exposed by the current Main API.',
@@ -1870,7 +1870,7 @@ class BackendApi implements BloggerVideoSocialApi {
     required String messageId,
     String reaction = '❤️',
     bool remove = false,
-  }) {
+  }) async {
     if (!_isCanonicalAccountId(messageId)) throw ArgumentError.value(messageId, 'messageId');
     final emoji = reaction.trim();
     if (emoji.isEmpty || emoji.length > 32) throw ArgumentError.value(reaction, 'reaction');
@@ -2412,7 +2412,7 @@ class BackendApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> callCapability(
     String capability, {
     Map<String, dynamic> input = const {},
-  }) {
+  }) async {
     if (capability.trim().isEmpty || capability.length > 128) {
       throw ArgumentError.value(capability, 'capability', 'Invalid capability name');
     }
