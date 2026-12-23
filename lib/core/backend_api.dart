@@ -2570,11 +2570,18 @@ class BackendApiException implements Exception {
         ? Map<String, dynamic>.from(rawData)
         : Map<String, dynamic>.from(response);
     final rawPeople = data['people'];
-    final match = rawPeople is List
-        ? rawPeople.whereType<Map>().map((entry) => Map<String, dynamic>.from(entry)).where(
-            (person) => (person['username'] ?? '').toString().toLowerCase() == normalized.toLowerCase(),
-          ).firstOrNull
-        : null;
+    Map<String, dynamic>? match;
+    if (rawPeople is List) {
+      for (final entry in rawPeople) {
+        if (entry is Map) {
+          final person = Map<String, dynamic>.from(entry);
+          if ((person['username'] ?? '').toString().toLowerCase() == normalized.toLowerCase()) {
+            match = person;
+            break;
+          }
+        }
+      }
+    }
     if (match == null || (match['id'] ?? '').toString().isEmpty) {
       throw const BackendApiException(
         'That account was not found or is not discoverable.',
