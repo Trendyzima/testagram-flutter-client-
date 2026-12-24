@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/widgets/testagram_state_view.dart';
 import '../../core/widgets/testagram_app_bar.dart';
 
@@ -55,7 +56,7 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
                 TextField(
                   controller: body,
                   maxLines: 5,
-                  maxLength: 20000,
+                  maxLength: 5000,
                   decoration: const InputDecoration(
                     labelText: 'Add context (optional)',
                     border: OutlineInputBorder(),
@@ -751,7 +752,11 @@ class _KnowledgeQuestionDetail extends StatefulWidget {
 class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
   late Future<Map<String, dynamic>> _future;
   final _answer = TextEditingController();
+  final _citationUrl = TextEditingController();
+  final _citationTitle = TextEditingController();
+  final _citationSourceName = TextEditingController();
   bool _sending = false;
+  String _citationBusyAnswer = '';
 
   @override
   void initState() {
@@ -762,6 +767,9 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
   @override
   void dispose() {
     _answer.dispose();
+    _citationUrl.dispose();
+    _citationTitle.dispose();
+    _citationSourceName.dispose();
     super.dispose();
   }
 
@@ -786,6 +794,47 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not publish answer: $error')));
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _addCitation(String answerId) async {
+    if (_citationUrl.text.trim().isEmpty || _citationBusyAnswer.isNotEmpty) return;
+    setState(() => _citationBusyAnswer = answerId);
+    try {
+      await widget.api.createKnowledgeAnswerCitation(
+        answerId: answerId,
+        url: _citationUrl.text.trim(),
+        title: _citationTitle.text.trim(),
+        sourceName: _citationSourceName.text.trim(),
+      );
+      _citationUrl.clear();
+      _citationTitle.clear();
+      _citationSourceName.clear();
+      await _reload();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not add source: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _citationBusyAnswer = '');
+    }
+  }
+
+  Future<void> _removeCitation(String answerId, String citationId) async {
+    try {
+      await widget.api.deleteKnowledgeAnswerCitation(
+        answerId: answerId,
+        citationId: citationId,
+      );
+      await _reload();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not remove source: $error')),
+        );
+      }
     }
   }
 
@@ -885,6 +934,67 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
                         if (answer['accepted'] == true)
                           const Row(children: [Icon(Icons.verified_rounded, color: Colors.green, size: 18), SizedBox(width: 6), Text('Accepted answer', style: TextStyle(fontWeight: FontWeight.w700))]),
                         Text((answer['body'] ?? '').toString()),
+                        if (answer['citations'] is List && (answer['citations'] as List).isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text('Sources and references', style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800)),
+                          for (final citation in (answer['citations'] as List).whereType<Map>())
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.link_rounded, size: 18),
+                              title: Text((citation['title'] ?? citation['source_name'] ?? citation['url'] ?? 'Source').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                              subtitle: Text((citation['source_name'] ?? citation['url'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              onTap: () {
+                                final uri = Uri.tryParse((citation['url'] ?? '').toString());
+                                if (uri != null && uri.scheme == 'https') {
+                                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                                }
+                              },
+                              trailing: answer['can_manage_citations'] == true
+                                  ? IconButton(
+                                      tooltip: 'Remove source',
+                                      icon: const Icon(Icons.close_rounded, size: 18),
+                                      onPressed: () => _removeCitation(
+                                        (answer['id'] ?? '').toString(),
+                                        (citation['id'] ?? '').toString(),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                        ],
+                        if (answer['can_manage_citations'] == true) ...[
+                          const SizedBox(height: 8),
+                          Text('Add a source', style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _citationUrl,
+                            keyboardType: TextInputType.url,
+                            decoration: const InputDecoration(labelText: 'Public HTTPS source URL', border: OutlineInputBorder(), isDense: true),
+                          ),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _citationTitle,
+                            maxLength: 180,
+                            decoration: const InputDecoration(labelText: 'Source title (optional)', border: OutlineInputBorder(), isDense: true),
+                          ),
+                          TextField(
+                            controller: _citationSourceName,
+                            maxLength: 120,
+                            decoration: const InputDecoration(labelText: 'Publisher (optional)', border: OutlineInputBorder(), isDense: true),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: _citationBusyAnswer == (answer['id'] ?? '').toString()
+                                  ? null
+                                  : () => _addCitation((answer['id'] ?? '').toString()),
+                              icon: _citationBusyAnswer == (answer['id'] ?? '').toString()
+                                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : const Icon(Icons.add_link_rounded),
+                              label: const Text('Attach source'),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         Text('@${(answer['author'] as Map?)?['username'] ?? 'member'}', style: Theme.of(context).textTheme.labelSmall),
                         if (q['can_accept_answer'] == true && answer['accepted'] != true && q['status'] == 'open')
@@ -908,7 +1018,7 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
                   controller: _answer,
                   minLines: 4,
                   maxLines: 8,
-                  maxLength: 20000,
+                  maxLength: 12000,
                   decoration: const InputDecoration(hintText: 'Share a useful, specific answer…', border: OutlineInputBorder()),
                 ),
                 Align(
