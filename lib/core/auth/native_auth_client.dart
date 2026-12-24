@@ -43,8 +43,6 @@ abstract interface class NativeAuthSession {
     required bool termsAccepted,
     required bool privacyAccepted,
     required bool ageConfirmed,
-    String? termsVersion,
-    String? privacyVersion,
   });
   Future<void> resendVerification(String email);
   Future<void> verifyEmail(String token, {String? email});
@@ -195,8 +193,6 @@ class NativeAuthClient implements NativeAuthSession {
     required bool termsAccepted,
     required bool privacyAccepted,
     required bool ageConfirmed,
-    String? termsVersion,
-    String? privacyVersion,
   }) async {
     await _post('signup', body: {
       'email': email.trim().toLowerCase(),
@@ -205,8 +201,6 @@ class NativeAuthClient implements NativeAuthSession {
       'terms_accepted': termsAccepted,
       'privacy_accepted': privacyAccepted,
       'age_confirmed': ageConfirmed,
-      if (termsVersion != null) 'terms_version': termsVersion,
-      if (privacyVersion != null) 'privacy_version': privacyVersion,
     });
   }
 
@@ -680,8 +674,6 @@ class MainMobileAuthClient implements NativeAuthSession {
     required bool termsAccepted,
     required bool privacyAccepted,
     required bool ageConfirmed,
-    String? termsVersion,
-    String? privacyVersion,
   }) async {
     await _mobilePost('/api/auth/signup', {
       'email': email.trim().toLowerCase(),
@@ -690,8 +682,8 @@ class MainMobileAuthClient implements NativeAuthSession {
       'terms_accepted': termsAccepted,
       'privacy_accepted': privacyAccepted,
       'age_confirmed': ageConfirmed,
-      if (termsVersion != null) 'terms_version': termsVersion,
-      if (privacyVersion != null) 'privacy_version': privacyVersion,
+      'terms_version': '2026-12-05',
+      'privacy_version': '2026-12-12',
     });
   }
 
