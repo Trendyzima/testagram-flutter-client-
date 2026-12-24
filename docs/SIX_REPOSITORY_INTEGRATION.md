@@ -1,3 +1,5 @@
+> **HISTORICAL / SUPERSEDED.** This six-repository inventory is retained only for old links. The current architecture is the ten-node fusion mesh (nine core repositories plus supporting Data Centre). Use [`TESTAGRAM_INTEGRATION.md`](../TESTAGRAM_INTEGRATION.md) and Main's [`REPOSITORY_FUSION_MESH.md`](https://github.com/Trendyzima/blogger-and-GitHub-/blob/main/docs/REPOSITORY_FUSION_MESH.md) for current ownership and integration rules.
+
 # Six-repository Flutter integration
 
 The Flutter client is presentation and device UX only. Main (`Trendyzima/blogger-and-GitHub-`) is the sole product/runtime, identity, authorization, publishing and media lifecycle authority.
