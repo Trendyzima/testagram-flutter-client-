@@ -7,9 +7,9 @@ The Android/mobile application: native navigation, device media selection, secur
 **Boundary:** It is a client, not a backend. It must not own production identity, Blogger OAuth grants, canonical feeds or a separate data store.
 
 
-## Testagram's current nine-repository architecture (owner-approved)
+## Testagram's current ten-node fusion architecture (nine core repositories plus one supporting node)
 
-This current contract supersedes older README references to six, seven or eight repositories and any conflicting historical deployment topology.
+This current contract supersedes older README references to six, seven, eight or nine repositories as a complete integration inventory. Nine repositories own the core product/integration roles; Data Centre is the tenth supporting node in the shared CI and conformance mesh.
 
 | Repository | Responsibility | Runtime boundary |
 |---|---|---|
@@ -22,6 +22,7 @@ This current contract supersedes older README references to six, seven or eight 
 | the-algorithm | Deterministic ranking logic, research and offline evaluation | No independent public ranking runtime |
 | communitynotes | Community context/notes methodology, scoring research and offline evaluation | Main owns notes and moderation state |
 | Testagram-backend- | Isolated temporary InstaBox video-discovery/validation worker and reusable ingestion logic | Optional bounded worker; not a second product backend |
+| Testagram-data-centre- | Data lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance | Supporting CI/conformance node; no production runtime |
 
 ### Unified video ingestion and delivery
 
@@ -59,7 +60,7 @@ Prove duplicate-safe discovery; Main-side ownership and visibility enforcement; 
 
 The native Android/mobile client for Testagram. This repository owns device UX, navigation, local media selection, native playback and client-side state. It is not a second backend and does not own identity, Blogger publishing, social records, ranking, federation or media bytes.
 
-## Historical six-repository baseline (superseded by the nine-repository architecture)
+## Historical six-repository baseline (superseded by the ten-node fusion mesh)
 
 - **`Trendyzima/blogger-and-GitHub-` — TESTAGRAM-MAIN:** sole production application/runtime, Worker/D1, member identity, authorization, Blogger publishing, media ownership/index, feeds and release authority.
 - **This repository — TESTAGRAM-FLUTTER:** native client, device permissions and playback. It consumes Main's public API and the shared media contract.
