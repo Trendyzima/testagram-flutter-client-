@@ -165,6 +165,81 @@ void main() {
     api.close();
   });
 
+  testWidgets('answer sources are visible and citation controls are author-only', (tester) async {
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
+      client: MockClient((request) async {
+        if (request.url.path == '/api/questions' && request.method == 'GET') {
+          final question = {
+            'id': 'question-sources',
+            'title': 'How do I cite reliable research?',
+            'body': 'A question with a source-backed answer.',
+            'topics': 'research',
+            'created_at': '2026-12-24T10:00:00Z',
+            'user_id': 'member-one',
+            'username': 'member-one',
+            'display_name': 'Member One',
+            'avatar_url': null,
+            'answers': 1,
+            'upvotes': 0,
+          };
+          return http.Response(jsonEncode({
+            'questions': [question],
+            'hasMore': false,
+            'nextCursor': null,
+          }), 200);
+        }
+        if (request.url.path == '/api/answers' && request.method == 'GET') {
+          return http.Response(jsonEncode({
+            'answers': [{
+              'id': 'answer-source',
+              'body': 'Use primary research and explain its limits.',
+              'user_id': 'member-one',
+              'username': 'member-one',
+              'display_name': 'Member One',
+              'avatar_url': null,
+              'accepted': 1,
+              'featured': 0,
+              'score': 0,
+            }],
+          }), 200);
+        }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({'user': {'id': 'member-one'}}), 200);
+        }
+        if (request.url.path == '/api/answers/citations' && request.method == 'GET') {
+          return http.Response(jsonEncode({
+            'citationsByAnswer': {
+              'answer-source': [{
+                'id': 'citation-source',
+                'answer_id': 'answer-source',
+                'url': 'https://example.org/research',
+                'title': 'Primary research',
+                'source_name': 'Example Institute',
+                'excerpt': '',
+                'created_at': '2026-12-24T10:05:00Z',
+                'submitted_by': 'member-one',
+              }],
+            },
+          }), 200);
+        }
+        return http.Response(jsonEncode({'error': 'Unexpected route'}), 404);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(home: KnowledgeHubScreen(api: api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('How do I cite reliable research?'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sources and references'), findsOneWidget);
+    expect(find.text('Primary research'), findsOneWidget);
+    expect(find.text('Add a source'), findsOneWidget);
+    expect(find.text('Attach source'), findsOneWidget);
+    api.close();
+  });
+
   testWidgets('sidebar topic destination opens the canonical topic page', (tester) async {
     final requested = <String>[];
     final api = BackendApi(
