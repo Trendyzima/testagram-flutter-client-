@@ -182,7 +182,7 @@ Testagram is ready to call a feature production-grade only when:
 4. Retries and duplicate requests are safe.
 5. Low-bandwidth Android devices remain usable.
 6. Accessibility and localization are covered.
-7. CI, PostgreSQL integration tests and relevant end-to-end tests pass.
+7. CI, D1/SQLite integration tests and relevant end-to-end tests pass.
 8. Monitoring can show latency, errors, delivery state and abuse signals.
 9. The user can understand and control why content appears and how their data is used.
 
