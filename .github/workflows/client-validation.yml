@@ -55,6 +55,7 @@ jobs:
             .github/workflows/client-validation.yml \
             .github/workflows/native-store-release.yml \
             .github/workflows/android-staging-integration.yml \
+            .github/workflows/android-video-staging.yml \
             .github/workflows/android-staging-signup.yml \
             .github/workflows/tv-health-monitor.yml \
             .github/workflows/deploy-cloudflare-pages.yml \
@@ -74,6 +75,7 @@ jobs:
           pages_preview = Path(".github/workflows/deploy-cloudflare-pages.yml").read_text()
           web_container = Path(".github/workflows/web-container-release.yml").read_text()
           staging = Path(".github/workflows/android-staging-integration.yml").read_text()
+          video_staging = Path(".github/workflows/android-video-staging.yml").read_text()
           staging_signup = Path(".github/workflows/android-staging-signup.yml").read_text()
           tv_monitor = Path(".github/workflows/tv-health-monitor.yml").read_text()
 
@@ -89,6 +91,8 @@ jobs:
 
           assert "TESTAGRAM_MOBILE_API_READY" in store_release and "api.blueski.top" in store_release, "Android store signing must use Main API and require mobile acceptance gate"
           assert "api.blueski.top" in staging and "api.blueski.top" in staging_signup, "Android staging must reject Main production API"
+          assert "integration_test/video_feed_staging_test.dart" in video_staging and "api.blueski.top" in video_staging, "Android video staging must exercise real Blogger Reels playback against an isolated non-production Worker"
+          assert "TESTAGRAM_STAGING_BLOGGER_POST_URL" in video_staging and "TESTAGRAM_STAGING_VIDEO_TITLE" in video_staging, "Android Reels staging must use an exact public Blogger video fixture"
           assert "api.blueski.top" in flutter_ci, "CI must block Main production API for QA builds"
           assert "api.blueski.top" in tv_monitor, "TV monitor must use Main's Worker origin"
           assert "workflow_dispatch:" in tv_monitor and "schedule:" not in tv_monitor, "Legacy TV health monitor must remain manual-only until its missing Main/D1 endpoints are migrated"

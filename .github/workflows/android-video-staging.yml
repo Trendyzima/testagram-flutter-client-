@@ -1,0 +1,77 @@
+name: Android Blogger Reels staging acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testagram-android-video-staging
+  cancel-in-progress: false
+
+jobs:
+  blogger-reels:
+    runs-on: ubuntu-24.04
+    environment: staging
+    timeout-minutes: 45
+    env:
+      TESTAGRAM_STAGING_API_URL: ${{ vars.TESTAGRAM_STAGING_API_URL }}
+      TESTAGRAM_STAGING_BLOGGER_POST_URL: ${{ vars.TESTAGRAM_STAGING_BLOGGER_POST_URL }}
+      TESTAGRAM_STAGING_VIDEO_TITLE: ${{ vars.TESTAGRAM_STAGING_VIDEO_TITLE }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Validate isolated staging origin and public Blogger video fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          api = urlparse(os.environ.get("TESTAGRAM_STAGING_API_URL", ""))
+          post = urlparse(os.environ.get("TESTAGRAM_STAGING_BLOGGER_POST_URL", ""))
+          title = os.environ.get("TESTAGRAM_STAGING_VIDEO_TITLE", "").strip()
+          forbidden = {
+              "api.blueski.top", "blueski.top", "www.blueski.top",
+              "api.testagram.site", "testagram.site", "www.testagram.site",
+          }
+          if api.scheme != "https" or not api.hostname or api.hostname.lower() in forbidden:
+              raise SystemExit("A non-production HTTPS TESTAGRAM_STAGING_API_URL is required.")
+          if api.path not in ("", "/") or api.query or api.fragment or api.username or api.password or api.port:
+              raise SystemExit("TESTAGRAM_STAGING_API_URL must be a clean HTTPS origin.")
+          if post.scheme != "https" or not post.hostname or post.username or post.password or post.port or post.fragment:
+              raise SystemExit("A canonical public HTTPS Blogger post URL is required.")
+          if not title or len(title) > 300:
+              raise SystemExit("TESTAGRAM_STAGING_VIDEO_TITLE must contain the exact fixture title.")
+          print("Isolated staging API and exact public Blogger video fixture are configured.")
+          PY
+      - name: Generate Android platform scaffolding and resolve dependencies
+        run: |
+          flutter create --org com.testagram --project-name app --platforms=android .
+          python3 tool/configure_native_push_platforms.py
+          flutter pub get
+      - name: Run real Android Blogger Reels playback and seek acceptance
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            flutter drive \
+              --driver=test_driver/integration_test.dart \
+              --target=integration_test/video_feed_staging_test.dart \
+              -d emulator-5554 \
+              --dart-define="TESTAGRAM_STAGING_MAIN_WORKER_URL=$TESTAGRAM_STAGING_API_URL" \
+              --dart-define="TESTAGRAM_STAGING_BLOGGER_POST_URL=$TESTAGRAM_STAGING_BLOGGER_POST_URL" \
+              --dart-define="TESTAGRAM_STAGING_VIDEO_TITLE=$TESTAGRAM_STAGING_VIDEO_TITLE"
