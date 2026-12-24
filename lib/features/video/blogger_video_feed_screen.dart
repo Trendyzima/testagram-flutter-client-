@@ -356,7 +356,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
       : _error != null && _posts.isEmpty
         ? _empty(_error!, retry: true)
         : _posts.isEmpty
-          ? _empty('No public Blogger videos are ready yet.')
+          ? _empty('No public Blogger videos are ready yet.', retry: true)
           : Stack(
               fit: StackFit.expand,
               children: [
