@@ -1,8 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:testagram/core/blogger_video_social_api.dart';
 import 'package:testagram/features/video/blogger_video_feed_screen.dart';
 
 void main() {
+  testWidgets('empty Blogger Reels state offers a retry after background indexing', (tester) async {
+    final api = _FakeBloggerVideoApi();
+    await tester.pumpWidget(MaterialApp(home: BloggerVideoFeedScreen(api: api)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No public Blogger videos are ready yet.'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   test('parses Blogger public video feed and ignores non-Blogger sources', () async {
     final api = _FakeBloggerVideoApi(feed: {
       'feed': {
@@ -43,6 +54,54 @@ void main() {
     expect(await client.loadVideos(startIndex: 31), isEmpty);
     expect(api.lastMaxResults, 30);
     expect(api.lastStartIndex, 31);
+    client.close();
+  });
+
+  test('advances the Reels cursor by raw API entries, not filtered playable posts', () async {
+    final api = _FakeBloggerVideoApi(feed: {
+      'feed': {
+        r'openSearch$totalResults': {r'$t': '5'},
+        'entry': [
+          {
+            'provider': 'blogger',
+            'id': {r'$t': 'https://creator.blogspot.com/video-1.html'},
+            'title': {r'$t': 'Valid Blogger video'},
+            'link': [{'rel': 'alternate', 'href': 'https://creator.blogspot.com/video-1.html'}],
+          },
+          {
+            'provider': 'youtube',
+            'id': {r'$t': 'https://youtube.com/watch?v=abcdefghijk'},
+          },
+          {
+            'provider': 'blogger',
+            'id': {r'$t': 'javascript:alert(1)'},
+          },
+        ],
+      },
+    });
+    final client = BloggerVideoFeedClient(api);
+    final page = await client.loadVideoPage(startIndex: 1);
+
+    expect(page.posts, hasLength(1));
+    expect(page.rawEntryCount, 3);
+    expect(page.nextStartIndex, 4);
+    expect(page.hasMore, isTrue);
+    client.close();
+  });
+
+  test('an empty raw Reels page stops pagination even if the reported total is stale', () async {
+    final api = _FakeBloggerVideoApi(feed: {
+      'feed': {
+        r'openSearch$totalResults': {r'$t': '90'},
+        'entry': [],
+      },
+    });
+    final client = BloggerVideoFeedClient(api);
+    final page = await client.loadVideoPage(startIndex: 31);
+
+    expect(page.rawEntryCount, 0);
+    expect(page.nextStartIndex, 31);
+    expect(page.hasMore, isFalse);
     client.close();
   });
 
