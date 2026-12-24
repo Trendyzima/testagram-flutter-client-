@@ -883,11 +883,10 @@ class BackendApi implements BloggerVideoSocialApi {
       if (timestamp.isNotEmpty) 'afterCreatedAt': timestamp,
       if (id.isNotEmpty) 'afterId': id,
     };
-    final response = await _request(
+    return _request(
       'GET',
       baseUri.resolve('/api/comment-replies').replace(queryParameters: query),
     );
-    return {'data': response};
   }
 
   Future<Map<String, dynamic>> createCommentReply({
