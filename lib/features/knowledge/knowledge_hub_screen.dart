@@ -115,9 +115,9 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                if (title.text.trim().runes.length < 8) {
+                if (title.text.trim().runes.length < 12) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Write a question with at least 8 characters.')),
+                    const SnackBar(content: Text('Write a question with at least 12 characters.')),
                   );
                   return;
                 }
@@ -772,12 +772,19 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
   }
 
   Future<void> _sendAnswer() async {
-    if (_answer.text.trim().isEmpty || _sending) return;
+    final body = _answer.text.trim();
+    if (_sending || body.isEmpty) return;
+    if (body.length < 20 || body.length > 12000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Answers must be 20–12,000 characters.')),
+      );
+      return;
+    }
     setState(() => _sending = true);
     try {
       await widget.api.createKnowledgeAnswer(
         questionId: widget.questionId,
-        body: _answer.text.trim(),
+        body: body,
         idempotencyKey: 'answer-${DateTime.now().microsecondsSinceEpoch}',
       );
       _answer.clear();
@@ -936,10 +943,10 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
                               leading: const Icon(Icons.link_rounded, size: 18),
                               title: Text((citation['title'] ?? citation['source_name'] ?? citation['url'] ?? 'Source').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
                               subtitle: Text((citation['source_name'] ?? citation['url'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                              onTap: () {
+                              onTap: () async {
                                 final uri = Uri.tryParse((citation['url'] ?? '').toString());
                                 if (uri != null && uri.scheme == 'https') {
-                                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                                  await launchUrl(uri, mode: LaunchMode.externalApplication);
                                 }
                               },
                               trailing: answer['can_manage_citations'] == true
