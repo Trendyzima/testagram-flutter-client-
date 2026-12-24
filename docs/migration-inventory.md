@@ -1,6 +1,6 @@
 # Flutter client integration inventory
 
-This document records the current native client capabilities and their owning contracts in the six-repository Testagram architecture.
+This document records the current native client capabilities and their owning contracts in the ten-node Testagram fusion mesh (nine core repositories plus the supporting Data Centre node).
 
 | Area | Flutter implementation | Main-owned contract |
 |---|---|---|
