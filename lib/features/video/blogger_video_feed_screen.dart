@@ -63,11 +63,31 @@ class BloggerPlayback {
   final BloggerPlaybackMode mode;
 }
 
+class BloggerVideoPage {
+  const BloggerVideoPage({
+    required this.posts,
+    required this.rawEntryCount,
+    required this.nextStartIndex,
+    required this.hasMore,
+  });
+
+  final List<BloggerVideoPost> posts;
+  final int rawEntryCount;
+  final int nextStartIndex;
+  final bool hasMore;
+}
+
 class BloggerVideoFeedClient {
   BloggerVideoFeedClient(this.api);
   final BloggerVideoSocialApi api;
 
-  Future<List<BloggerVideoPost>> loadVideos({int startIndex = 1}) async {
+  Future<List<BloggerVideoPost>> loadVideos({int startIndex = 1}) async =>
+      (await loadVideoPage(startIndex: startIndex)).posts;
+
+  Future<BloggerVideoPage> loadVideoPage({int startIndex = 1}) async {
+    if (startIndex < 1) {
+      throw ArgumentError.value(startIndex, 'startIndex', 'Must be positive');
+    }
     final decoded = await api.getPublicVideos(
       maxResults: 30,
       startIndex: startIndex,
@@ -75,16 +95,33 @@ class BloggerVideoFeedClient {
     if (decoded['feed'] is! Map) {
       throw const FormatException('Invalid Main Blogger video feed');
     }
-    final entries = (decoded['feed'] as Map)['entry'];
-    if (entries is! List) return const [];
-    return entries.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
-      .where((row) => (row['provider'] ?? 'blogger') == 'blogger')
-      .map(BloggerVideoPost.fromAtom)
-      .where((post) {
-        final uri = Uri.tryParse(post.postKey);
-        return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
-            uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment;
-      }).toList(growable: false);
+    final feed = decoded['feed'] as Map;
+    final entries = feed['entry'];
+    final rawCount = entries is List ? entries.length : 0;
+    final totalValue = feed[r'openSearch$totalResults'];
+    final totalText = totalValue is Map
+        ? (totalValue[r'$t'] ?? '').toString()
+        : totalValue?.toString() ?? '';
+    final total = int.tryParse(totalText);
+    final nextStartIndex = startIndex + rawCount;
+    final hasMore = rawCount > 0 &&
+        (total != null ? nextStartIndex <= total : rawCount >= 30);
+    final posts = entries is List
+        ? entries.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
+            .where((row) => (row['provider'] ?? 'blogger') == 'blogger')
+            .map(BloggerVideoPost.fromAtom)
+            .where((post) {
+              final uri = Uri.tryParse(post.postKey);
+              return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+                  uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment;
+            }).toList(growable: false)
+        : const <BloggerVideoPost>[];
+    return BloggerVideoPage(
+      posts: posts,
+      rawEntryCount: rawCount,
+      nextStartIndex: nextStartIndex,
+      hasMore: hasMore,
+    );
   }
 
   Future<BloggerPlayback> resolve(String postKey) async {
@@ -226,16 +263,16 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   Future<void> _load() async {
     setState(() { _loading = true; _loadingMore = false; _hasMore = true; _nextStartIndex = 1; _error = null; _engagementByPostKey.clear(); });
     try {
-      final posts = await _client.loadVideos(startIndex: 1);
+      final page = await _client.loadVideoPage(startIndex: 1);
       if (!mounted) return;
       setState(() {
-        _posts = posts;
+        _posts = page.posts;
         _active = 0;
-        _nextStartIndex = posts.length + 1;
-        _hasMore = posts.length == 30;
+        _nextStartIndex = page.nextStartIndex;
+        _hasMore = page.hasMore;
         _loading = false;
       });
-      _loadEngagementFor(posts);
+      _loadEngagementFor(page.posts);
       if (_pages.hasClients) _pages.jumpToPage(0);
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error.toString(); });
@@ -246,14 +283,14 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
     if (_loading || _loadingMore || !_hasMore) return;
     setState(() => _loadingMore = true);
     try {
-      final page = await _client.loadVideos(startIndex: _nextStartIndex);
+      final page = await _client.loadVideoPage(startIndex: _nextStartIndex);
       if (!mounted) return;
       final known = _posts.map((post) => post.postKey).toSet();
-      final newPosts = page.where((post) => known.add(post.postKey)).toList(growable: false);
+      final newPosts = page.posts.where((post) => known.add(post.postKey)).toList(growable: false);
       setState(() {
         _posts.addAll(newPosts);
-        _nextStartIndex += page.length;
-        _hasMore = page.length == 30;
+        _nextStartIndex = page.nextStartIndex;
+        _hasMore = page.hasMore;
         _loadingMore = false;
       });
       if (newPosts.isNotEmpty) _loadEngagementFor(newPosts);
