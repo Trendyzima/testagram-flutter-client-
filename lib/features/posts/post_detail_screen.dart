@@ -407,7 +407,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                             padding: EdgeInsets.all(16),
                             child: Text('No replies yet. Start the conversation.'),
                           ),
-                        for (final reply in _replies)
+                        for (final reply in _replies) ...[
                           ListTile(
                             leading: const CircleAvatar(child: Icon(Icons.person_outline)),
                             title: SocialPostText(
@@ -418,6 +418,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                             ),
                             subtitle: Text((reply['created_at'] ?? '').toString()),
                           ),
+                          _CommentReplyBranch(
+                            api: widget.api,
+                            rootCommentId: (reply['id'] ?? '').toString(),
+                            directCount: int.tryParse('${reply['direct_replies_count'] ?? 0}') ?? 0,
+                            depth: 0,
+                            onHashtagTap: _openHashtag,
+                            onMentionTap: _openMention,
+                          ),
+                        ],
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                           child: Row(
@@ -452,6 +461,228 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         ),
                       ],
                     ),
+    );
+  }
+}
+
+
+/// Lazily loads one level at a time so deep conversations do not trigger
+/// unbounded recursive network requests or widget construction.
+class _CommentReplyBranch extends StatefulWidget {
+  const _CommentReplyBranch({
+    required this.api,
+    required this.rootCommentId,
+    required this.directCount,
+    required this.depth,
+    required this.onHashtagTap,
+    required this.onMentionTap,
+    this.parentReplyId,
+  });
+
+  final BackendApi api;
+  final String rootCommentId;
+  final String? parentReplyId;
+  final int directCount;
+  /// Number of reply ancestors between this composer and the root comment.
+  final int depth;
+  final ValueChanged<String> onHashtagTap;
+  final ValueChanged<String> onMentionTap;
+
+  @override
+  State<_CommentReplyBranch> createState() => _CommentReplyBranchState();
+}
+
+class _CommentReplyBranchState extends State<_CommentReplyBranch> {
+  final _controller = TextEditingController();
+  final List<Map<String, dynamic>> _items = [];
+  bool _expanded = false;
+  bool _loading = false;
+  bool _sending = false;
+  bool _hasMore = false;
+  String? _error;
+  String? _afterCreatedAt;
+  String? _afterId;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Map<String, dynamic> _payload(Map<String, dynamic> response) {
+    final raw = response['data'];
+    return raw is Map ? Map<String, dynamic>.from(raw) : response;
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+      if (reset) {
+        _items.clear();
+        _afterCreatedAt = null;
+        _afterId = null;
+        _hasMore = false;
+      }
+    });
+    try {
+      final response = await widget.api.listCommentReplies(
+        parentCommentId: widget.parentReplyId == null ? widget.rootCommentId : null,
+        parentReplyId: widget.parentReplyId,
+        limit: 30,
+        afterCreatedAt: reset ? null : _afterCreatedAt,
+        afterId: reset ? null : _afterId,
+      );
+      final data = _payload(response);
+      final raw = data['replies'];
+      final rows = raw is List
+          ? raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
+          : <Map<String, dynamic>>[];
+      final cursor = data['nextCursor'];
+      if (!mounted) return;
+      setState(() {
+        final known = _items.map((item) => (item['id'] ?? '').toString()).toSet();
+        _items.addAll(rows.where((item) => !known.contains((item['id'] ?? '').toString())));
+        _hasMore = data['hasMore'] == true && cursor is Map;
+        _afterCreatedAt = cursor is Map ? cursor['createdAt']?.toString() : null;
+        _afterId = cursor is Map ? cursor['id']?.toString() : null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _toggleExpanded() async {
+    final opening = !_expanded;
+    setState(() => _expanded = opening);
+    if (opening && _items.isEmpty) await _load(reset: true);
+  }
+
+  Future<void> _send() async {
+    final content = _controller.text.trim();
+    if (content.isEmpty || _sending || widget.depth >= 8) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await widget.api.createCommentReply(
+        parentCommentId: widget.parentReplyId == null ? widget.rootCommentId : null,
+        parentReplyId: widget.parentReplyId,
+        content: content,
+      );
+      _controller.clear();
+      await _load(reset: true);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = widget.directCount > 0
+        ? 'Replies (${widget.directCount})'
+        : 'Reply';
+    return Padding(
+      padding: EdgeInsets.only(left: (widget.depth * 14).clamp(0, 56).toDouble(), right: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextButton.icon(
+            onPressed: _loading ? null : _toggleExpanded,
+            icon: Icon(_expanded ? Icons.expand_less : Icons.reply_outlined, size: 18),
+            label: Text(_expanded ? 'Hide replies' : label),
+          ),
+          if (_expanded) ...[
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                    TextButton(onPressed: () => _load(reset: true), child: const Text('Retry')),
+                  ],
+                ),
+              ),
+            if (_loading && _items.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            for (final item in _items) ...[
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                leading: const CircleAvatar(radius: 15, child: Icon(Icons.person_outline, size: 17)),
+                title: SocialPostText(
+                  text: (item['body'] ?? '').toString(),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                  onHashtagTap: widget.onHashtagTap,
+                  onMentionTap: widget.onMentionTap,
+                ),
+                subtitle: Text((item['created_at'] ?? '').toString()),
+              ),
+              _CommentReplyBranch(
+                api: widget.api,
+                rootCommentId: widget.rootCommentId,
+                parentReplyId: (item['id'] ?? '').toString(),
+                directCount: int.tryParse('${item['replies_count'] ?? 0}') ?? 0,
+                depth: widget.depth + 1,
+                onHashtagTap: widget.onHashtagTap,
+                onMentionTap: widget.onMentionTap,
+              ),
+            ],
+            if (_hasMore)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _loading ? null : () => _load(),
+                  child: const Text('Load more replies'),
+                ),
+              ),
+            if (widget.depth < 8)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        minLines: 1,
+                        maxLines: 3,
+                        maxLength: 2000,
+                        decoration: const InputDecoration(
+                          hintText: 'Write a nested reply',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton.filled(
+                      onPressed: _sending ? null : _send,
+                      tooltip: 'Send nested reply',
+                      icon: _sending
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.send),
+                    ),
+                  ],
+                ),
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: Text('Maximum reply depth reached.'),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }
