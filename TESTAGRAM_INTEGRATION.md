@@ -1,18 +1,23 @@
-# Testagram nine-repository integration
+# Testagram ten-node integration (nine core + one supporting node)
 
-This repository owns the native Flutter Android experience. The web production website remains owned and hosted separately by the Main repository on GitHub Pages.
+This repository owns the native Flutter Android experience. The production website and sole API/runtime remain owned by `Trendyzima/blogger-and-GitHub-`.
 
 ## Production origins and ownership
 
-- Website: `https://blueski.top` and `https://www.blueski.top`, built from `Trendyzima/blogger-and-GitHub-` and deployed to GitHub Pages.
+- Website: `https://blueski.top` and `https://www.blueski.top`, built from the Main repository and deployed through its approved production workflow.
 - API: `https://api.blueski.top`, the sole Main Cloudflare Worker API.
 - Flutter native app: this repository; it is a client, not the production website host or a second backend.
-- Cloudflare manages DNS and the durable Worker/D1 platform. It does not replace GitHub Pages for the website.
-- Blogger remains each member's own publishing and durable media origin.
+- Cloudflare is the durable platform/backend layer. Blogger remains each member's own publishing and durable public-media origin.
 
-## Nine integrated repositories
+## Ten-node integration scope
 
-1. Main — `Trendyzima/blogger-and-GitHub-`: production React webapp, GitHub Pages website, Cloudflare Worker/D1 API and account/product authority.
+The product core consists of nine repositories: Main, Flutter, API, Actions Rank, Federation, CDN compatibility, The Algorithm, Community Notes and the bounded video-staging worker (`Trendyzima/Testagram-backend-`). The tenth node is `Trendyzima/Testagram-data-centre-`, a supporting integration repository for data lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance.
+
+Data Centre participates in the ten-node CI/acknowledgment mesh. It is not a tenth product runtime, public API, identity authority, independent database, durable media origin or Flutter backend. The nine-core source lock may exclude it from product runtime dependencies while the ten-node registry includes it for integration verification; those scopes are intentionally distinct.
+
+## Nine core repositories
+
+1. Main — `Trendyzima/blogger-and-GitHub-`: sole production webapp, Cloudflare Worker/D1 API and account/product authority.
 2. Flutter — `Trendyzima/testagram-flutter-client-`: native Android experience, device permissions, secure client session storage and native media playback.
 3. API — `Trendyzima/testagram-api`: versioned OpenAPI contracts, DTOs and SDKs.
 4. Actions Rank — `Trendyzima/actions-rank`: CI integration contracts and offline ranking/quality evaluation.
@@ -22,7 +27,9 @@ This repository owns the native Flutter Android experience. The web production w
 8. Community Notes — `Trendyzima/communitynotes`: contextual notes/rating concepts and schemas; Main authorizes and serves product data.
 9. Temporary video ingestion — `Trendyzima/Testagram-backend-`: bounded Blogger video-feed metadata discovery/staging only; not a competing app backend.
 
-`Trendyzima/Testagram-data-centre-` remains a supporting/legacy repository, not a tenth production runtime.
+## Supporting tenth repository
+
+`Trendyzima/Testagram-data-centre-` supplies data-lifecycle and migration conformance fixtures and historical infrastructure source inventory. It has no production runtime authority. Its integration role is verified through Actions Rank's ten-node mesh and its own repository-local metadata-only acknowledgment.
 
 ## Dynamic native-client contract
 
