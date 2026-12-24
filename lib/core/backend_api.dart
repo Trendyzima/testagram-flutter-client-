@@ -167,16 +167,24 @@ class BackendApi implements BloggerVideoSocialApi {
     return <String, dynamic>{'data': topic};
   }
 
-  Future<Map<String, dynamic>> followKnowledgeTopic(String slug) =>
-      _request('POST', baseUri.resolve('/api/topics/follow'), body: {'topic': slug});
+  Future<Map<String, dynamic>> followKnowledgeTopic(String slug) async {
+    final topicResponse = await getKnowledgeTopic(slug);
+    final topic = topicResponse['data'];
+    final name = topic is Map ? (topic['name'] ?? slug).toString() : slug;
+    return _request('POST', baseUri.resolve('/api/topics/follow'), body: {'topic': name});
+  }
 
-  Future<Map<String, dynamic>> unfollowKnowledgeTopic(String slug) =>
-      _request(
-        'DELETE',
-        baseUri.resolve('/api/topics/follow'),
-        body: {'topic': slug},
-        includeDeleteBody: true,
-      );
+  Future<Map<String, dynamic>> unfollowKnowledgeTopic(String slug) async {
+    final topicResponse = await getKnowledgeTopic(slug);
+    final topic = topicResponse['data'];
+    final name = topic is Map ? (topic['name'] ?? slug).toString() : slug;
+    return _request(
+      'DELETE',
+      baseUri.resolve('/api/topics/follow'),
+      body: {'topic': name},
+      includeDeleteBody: true,
+    );
+  }
 
   Future<Map<String, dynamic>> getKnowledgeQuestions({
     int limit = 20,
@@ -230,7 +238,7 @@ class BackendApi implements BloggerVideoSocialApi {
       body: {
         'title': title,
         'body': body,
-        'topics': topicSlugs.take(8).join(','),
+        'topics': topicSlugs.take(8).map((slug) => slug.replaceAll('-', ' ')).join(','),
       },
       extraHeaders: {'Idempotency-Key': idempotencyKey},
     );
