@@ -63,20 +63,12 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: visibility,
-                  decoration: const InputDecoration(
-                    labelText: 'Who can see this?',
-                    border: OutlineInputBorder(),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Questions are public. For member-restricted discussions, ask inside a private community.',
+                    style: TextStyle(fontSize: 12),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 'public', child: Text('Everyone')),
-                    DropdownMenuItem(value: 'followers', child: Text('Followers')),
-                    DropdownMenuItem(value: 'private', child: Text('Only me')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setDialogState(() => visibility = value);
-                  },
                 ),
                 if (topicOptions.isNotEmpty) ...[
                   const SizedBox(height: 14),
