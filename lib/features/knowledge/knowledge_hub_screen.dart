@@ -394,11 +394,11 @@ class _KnowledgeTopicsTabState extends State<_KnowledgeTopicsTab> {
                       leading: const CircleAvatar(child: Icon(Icons.topic_outlined)),
                       title: Text((topic['name'] ?? slug).toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text(
-                        '${topic['followers_count'] ?? 0} followers · ${topic['questions_count'] ?? 0} questions\n${topic['description'] ?? ''}',
+                        '${topic['mentions_count'] ?? 0} mentions',
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      isThreeLine: true,
+                      isThreeLine: false,
                       trailing: OutlinedButton(
                         onPressed: () => _toggleFollow(topic),
                         child: Text(topic['is_following'] == true ? 'Following' : 'Follow'),
@@ -495,15 +495,11 @@ class KnowledgeTopicScreenState extends State<KnowledgeTopicScreen> {
                       (topic['name'] ?? widget.slug).toString(),
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
                     ),
-                    if ((topic['description'] ?? '').toString().isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(topic['description'].toString()),
-                    ],
                     const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
-                          child: Text('${topic['followers_count'] ?? 0} followers · ${topic['questions_count'] ?? 0} questions'),
+                          child: Text('${topic['mentions_count'] ?? 0} mentions'),
                         ),
                         OutlinedButton(
                           onPressed: () => _toggleFollow(following),
