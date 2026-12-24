@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:image_picker/image_picker.dart';
-import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/app_config.dart';
@@ -15,8 +14,6 @@ import 'auth_entry.dart';
 import 'auth_legal_documents.dart';
 import 'identity_verification_client.dart';
 import 'identity_application_store.dart';
-
-typedef LegalDocumentLoader = Future<Map<String, dynamic>> Function(String slug);
 
 enum _Page { signIn, signUp, forgot, verify, reset, identity }
 
@@ -31,7 +28,6 @@ class AuthScreen extends StatefulWidget {
     this.initialDeepLink,
     bool enableIdentityRegistration = false,
     this.identityApplicationStore,
-    this.legalDocumentLoader,
   }) : enableIdentityRegistration = false;
   final NativeAuthSession authClient;
   final VoidCallback onSignedIn;
@@ -41,7 +37,6 @@ class AuthScreen extends StatefulWidget {
   final String? initialDeepLink;
   final bool enableIdentityRegistration;
   final IdentityApplicationStore? identityApplicationStore;
-  final LegalDocumentLoader? legalDocumentLoader;
   @override
   State<AuthScreen> createState() => _AuthScreenState();
 }
@@ -383,65 +378,27 @@ class _AuthScreenState extends State<AuthScreen> {
     return null;
   }
 
-  Future<AuthLegalDocument> _loadLegalDocument(String slug) async {
-    final payload = widget.legalDocumentLoader != null
-        ? await widget.legalDocumentLoader!(slug)
-        : await _fetchLegalDocument(slug);
-    final document = AuthLegalDocument.fromJson(payload);
-    if (document.slug != slug || document.version.trim().isEmpty ||
-        document.title.trim().isEmpty || document.contentHtml.trim().isEmpty) {
-      throw StateError('The published $slug document is incomplete.');
-    }
-    return document;
-  }
-
-  Future<Map<String, dynamic>> _fetchLegalDocument(String slug) async {
-    final response = await http.get(
-      AppConfig.backendOrigin.resolve('/api/legal-documents/$slug'),
-      headers: const {'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 12));
-    if (response.statusCode != 200) {
-      throw StateError('The current Testagram policy could not be loaded (${response.statusCode}).');
-    }
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map) throw const FormatException('Invalid policy response.');
-    return Map<String, dynamic>.from(decoded);
-  }
-
-  Future<void> _showLegalDocument(String slug) async {
-    try {
-      final document = await _loadLegalDocument(slug);
-      if (!mounted) return;
-      final url = slug == AuthLegalDocuments.termsSlug
-          ? AuthLegalDocuments.termsUrl
-          : AuthLegalDocuments.privacyUrl;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(document.title),
-          content: SizedBox(
-            width: 560,
-            child: SingleChildScrollView(
-              child: SelectableText(
-                'Version: ${document.version}\nEffective date: ${document.effectiveDate}\n\n${document.readableText}',
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-              child: const Text('Open full policy'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Close'),
-            ),
-          ],
+  Future<void> _showLegalDocument(String title, String content, String url) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(child: SelectableText(content)),
         ),
-      );
-    } catch (error) {
-      if (mounted) setState(() => _error = 'Could not load the current policy. Please try again. ($error)');
-    }
+        actions: [
+          TextButton(
+            onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+            child: const Text('Open full policy'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _signUp() async {
@@ -451,12 +408,6 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
     await _run(() async {
-      final documents = await Future.wait([
-        _loadLegalDocument(AuthLegalDocuments.termsSlug),
-        _loadLegalDocument(AuthLegalDocuments.privacySlug),
-      ]);
-      final termsDocument = documents[0];
-      final privacyDocument = documents[1];
       await widget.authClient.signUp(
         email: _email.text.trim().toLowerCase(),
         username: _username.text.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase(),
@@ -464,8 +415,6 @@ class _AuthScreenState extends State<AuthScreen> {
         termsAccepted: _termsAccepted,
         privacyAccepted: _privacyAccepted,
         ageConfirmed: _adultConfirmed,
-        termsVersion: termsDocument.version,
-        privacyVersion: privacyDocument.version,
       );
       if (!mounted) return;
       _password.clear();
@@ -1156,11 +1105,11 @@ class _AuthScreenState extends State<AuthScreen> {
                 spacing: 8,
                 children: [
                   TextButton(
-                    onPressed: _busy ? null : () => _showLegalDocument(AuthLegalDocuments.termsSlug),
+                    onPressed: _busy ? null : () => _showLegalDocument('Testagram Terms of Service', AuthLegalDocuments.termsText, AuthLegalDocuments.termsUrl),
                     child: const Text('Read Terms'),
                   ),
                   TextButton(
-                    onPressed: _busy ? null : () => _showLegalDocument(AuthLegalDocuments.privacySlug),
+                    onPressed: _busy ? null : () => _showLegalDocument('Testagram Privacy Policy', AuthLegalDocuments.privacyText, AuthLegalDocuments.privacyUrl),
                     child: const Text('Read Privacy Policy'),
                   ),
                 ],
