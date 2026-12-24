@@ -10,7 +10,7 @@ import 'package:testagram/features/knowledge/knowledge_hub_screen.dart';
 void main() {
   testWidgets('knowledge hub loads authenticated question lanes and exposes composer', (tester) async {
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async => http.Response(
         jsonEncode({'ok': true, 'data': {'items': [], 'has_more': false}}),
@@ -35,7 +35,7 @@ void main() {
 
   testWidgets('question composer validates title and offers visibility controls', (tester) async {
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async => http.Response(
         jsonEncode({'ok': true, 'data': {'items': []}}),
@@ -49,7 +49,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ask the community'), findsOneWidget);
-    expect(find.text('Who can see this?'), findsOneWidget);
+    expect(find.textContaining('Questions are public.'), findsOneWidget);
     expect(find.text('Publish question'), findsOneWidget);
     api.close();
   });
@@ -57,46 +57,31 @@ void main() {
   testWidgets('Knowledge topics can be discovered, followed and opened', (tester) async {
     var following = false;
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async {
-        if (request.url.path == '/api/knowledge/topics' && request.method == 'GET') {
+        if (request.url.path == '/api/topics') {
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'items': [{
-                'id': 'topic-1',
-                'slug': 'kenya',
-                'name': 'Kenya',
-                'description': 'Questions and knowledge about Kenya.',
-                'followers_count': 12,
-                'questions_count': 4,
-                'is_following': following,
-              }],
-              'has_more': false,
-              'next_cursor': '',
-            },
-          }), 200);
-        }
-        if (request.url.path == '/api/knowledge/topics/kenya/follow' && request.method == 'POST') {
-          following = true;
-          return http.Response(jsonEncode({'ok': true, 'data': {'slug': 'kenya', 'is_following': true}}), 200);
-        }
-        if (request.url.path == '/api/knowledge/topics/kenya') {
-          return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'id': 'topic-1',
-              'slug': 'kenya',
+            'topics': [{
+              'key': 'kenya',
               'name': 'Kenya',
-              'description': 'Questions and knowledge about Kenya.',
-              'followers_count': 13,
-              'questions_count': 4,
-              'is_following': following,
-            },
+              'count': 12,
+              'following': following,
+            }],
           }), 200);
         }
-        return http.Response(jsonEncode({'ok': true, 'data': {'items': [], 'has_more': false}}), 200);
+        if (request.url.path == '/api/topics/follow' && request.method == 'POST') {
+          following = true;
+          return http.Response(jsonEncode({'following': true}), 200);
+        }
+        if (request.url.path == '/api/topics/follow' && request.method == 'DELETE') {
+          following = false;
+          return http.Response(jsonEncode({'following': false}), 200);
+        }
+        if (request.url.path == '/api/questions') {
+          return http.Response(jsonEncode({'questions': [], 'hasMore': false, 'nextCursor': null}), 200);
+        }
+        return http.Response(jsonEncode({'topics': []}), 200);
       }),
     );
 
@@ -106,58 +91,60 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Kenya'), findsOneWidget);
-    expect(find.textContaining('12 followers · 4 questions'), findsOneWidget);
+    expect(find.text('12 mentions'), findsOneWidget);
     await tester.tap(find.text('Follow'));
     await tester.pumpAndSettle();
     expect(find.text('Following'), findsNWidgets(2));
 
     await tester.tap(find.text('Kenya'));
     await tester.pumpAndSettle();
-    expect(find.text('Questions and knowledge about Kenya.'), findsOneWidget);
-    expect(find.text('13 followers · 4 questions'), findsOneWidget);
+    expect(find.text('Kenya'), findsWidgets);
+    expect(find.text('12 mentions'), findsOneWidget);
     api.close();
   });
 
   testWidgets('Knowledge question feeds load the next cursor page', (tester) async {
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async {
-        if (request.url.path == '/api/knowledge/questions' &&
-            request.url.queryParameters['before'] == 'opaque-page-two') {
+        if (request.url.path == '/api/questions' &&
+            request.url.queryParameters['cursor'] == 'opaque-page-two') {
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'items': [{
-                'id': 'question-2',
-                'title': 'Second page question title',
-                'body': '',
-                'status': 'open',
-                'answers_count': 0,
-                'author': {'username': 'member-two'},
-                'topics': [],
-              }],
-              'has_more': false,
-              'next_cursor': '',
-            },
+            'questions': [{
+              'id': 'question-2',
+              'title': 'Second page question title',
+              'body': '',
+              'topics': '',
+              'created_at': '2026-12-24T10:00:00Z',
+              'user_id': 'member-two',
+              'username': 'member-two',
+              'display_name': 'Member Two',
+              'avatar_url': null,
+              'answers': 0,
+              'upvotes': 0,
+            }],
+            'hasMore': false,
+            'nextCursor': null,
           }), 200);
         }
-        if (request.url.path == '/api/knowledge/questions') {
+        if (request.url.path == '/api/questions') {
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'items': [{
-                'id': 'question-1',
-                'title': 'First page question title',
-                'body': '',
-                'status': 'open',
-                'answers_count': 0,
-                'author': {'username': 'member-one'},
-                'topics': [],
-              }],
-              'has_more': true,
-              'next_cursor': 'opaque-page-two',
-            },
+            'questions': [{
+              'id': 'question-1',
+              'title': 'First page question title',
+              'body': '',
+              'topics': '',
+              'created_at': '2026-12-24T09:00:00Z',
+              'user_id': 'member-one',
+              'username': 'member-one',
+              'display_name': 'Member One',
+              'avatar_url': null,
+              'answers': 0,
+              'upvotes': 0,
+            }],
+            'hasMore': true,
+            'nextCursor': 'opaque-page-two',
           }), 200);
         }
         return http.Response(jsonEncode({'ok': true, 'data': {'items': []}}), 200);
@@ -181,27 +168,24 @@ void main() {
   testWidgets('sidebar topic destination opens the canonical topic page', (tester) async {
     final requested = <String>[];
     final api = BackendApi(
-      baseUri: Uri.parse('https://api.testagram.site'),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async {
         requested.add(request.url.path);
-        if (request.url.path == '/api/knowledge/topics/kenya') {
+        if (request.url.path == '/api/topics') {
           return http.Response(jsonEncode({
-            'ok': true,
-            'data': {
-              'slug': 'kenya',
+            'topics': [{
+              'key': 'kenya',
               'name': 'Kenya',
-              'description': 'Local knowledge and community questions.',
-              'followers_count': 8,
-              'questions_count': 3,
-              'is_following': false,
-            },
+              'count': 3,
+              'following': false,
+            }],
           }), 200);
         }
-        return http.Response(jsonEncode({
-          'ok': true,
-          'data': {'items': [], 'has_more': false},
-        }), 200);
+        if (request.url.path == '/api/questions') {
+          return http.Response(jsonEncode({'questions': [], 'hasMore': false, 'nextCursor': null}), 200);
+        }
+        return http.Response(jsonEncode({'topics': []}), 200);
       }),
     );
 
@@ -210,10 +194,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(requested, contains('/api/knowledge/topics/kenya'));
+    expect(requested, contains('/api/topics'));
+    expect(requested, isNot(contains('/api/knowledge/topics/kenya')));
     expect(find.text('Kenya'), findsOneWidget);
-    expect(find.text('Local knowledge and community questions.'), findsOneWidget);
-    expect(find.text('8 followers · 3 questions'), findsOneWidget);
+    expect(find.text('3 mentions'), findsOneWidget);
+    
     api.close();
   });
 
