@@ -145,7 +145,7 @@ class BackendApi implements BloggerVideoSocialApi {
             return <String, dynamic>{
               'slug': topic['key'] ?? '',
               'name': topic['name'] ?? '',
-              'question_count': topic['count'] ?? 0,
+              'mentions_count': topic['count'] ?? 0,
               'is_following': topic['following'] == true,
             };
           }).toList()
