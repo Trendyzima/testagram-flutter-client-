@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/backend_api.dart';
+import '../../core/main_api_client.dart';
 import '../../core/widgets/testagram_app_bar.dart';
 import '../../core/widgets/testagram_state_view.dart';
 import '../../core/media/media_upload_policy.dart';
@@ -430,7 +431,7 @@ class _FeedScreenState extends State<FeedScreen> {
 
   Future<void> _openMention(String handle) async {
     try {
-      final response = _data(await widget.api.resolveProfileUsername(handle));
+      final response = _data(await MainApiClient.resolveProfileUsernameOnce(widget.api, handle));
       final raw = response['profile'] ?? response['user'] ?? response;
       final userId = raw is Map ? (raw['id'] ?? raw['user_id'] ?? '').toString() : '';
       if (!mounted) return;

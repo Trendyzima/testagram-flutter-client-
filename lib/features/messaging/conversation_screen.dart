@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
-import '../calls/call_room_screen.dart';
+import '../../core/main_api_client.dart';
 
 class ConversationScreen extends StatefulWidget {
   const ConversationScreen({
@@ -9,9 +9,11 @@ class ConversationScreen extends StatefulWidget {
     required this.api,
     this.conversation,
     this.conversationId,
+    this.mainApiClient,
     this.title,
   });
   final BackendApi api;
+  final MainApiClient? mainApiClient;
   final Map<String, dynamic>? conversation;
   final String? conversationId;
   final String? title;
@@ -25,8 +27,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _loading = true;
   String? _error;
   String _myUserId = '';
-  final Set<String> _busyMessageActions = {};
   int _loadGeneration = 0;
+  late final MainApiClient _mainApi;
+  late final bool _ownsMainApi;
+
+  @override
+  void initState() {
+    super.initState();
+    _mainApi = widget.mainApiClient ?? MainApiClient(api: widget.api);
+    _ownsMainApi = widget.mainApiClient == null;
+    _load();
+  }
 
   String get _id => (widget.conversationId ?? widget.conversation?['id'] ?? '').toString();
   String get _title {
@@ -37,6 +48,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Map<String, dynamic> _data(Map<String, dynamic> response) {
     final value = response['data'];
     return value is Map ? Map<String, dynamic>.from(value) : response;
+  }
+
+  @override
+  void dispose() {
+    _loadGeneration++;
+    if (_ownsMainApi) _mainApi.close();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -51,19 +69,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
       } catch (_) {
         // Profile lookup is optional; message history must remain available.
       }
-      final response = _data(await widget.api.listMessages(_id));
+      final response = _data(await _mainApi.listMessages(_id));
       final raw = response['items'];
       final rows = raw is List
           ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
       if (!mounted || generation != _loadGeneration) return;
       setState(() { _myUserId = myId; _messages = rows.reversed.toList(); });
-      if (rows.isNotEmpty && generation == _loadGeneration) {
-        final latestId = (rows.first['id'] ?? '').toString();
-        if (latestId.isNotEmpty) {
-          try { await widget.api.markMessageRead(latestId); } catch (_) { /* Read receipts are best-effort. */ }
-        }
-      }
     } catch (error) {
       if (mounted && generation == _loadGeneration) setState(() => _error = error.toString());
     } finally {
@@ -71,66 +83,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
   }
 
-  Future<void> _messageAction(Map<String, dynamic> message, String action) async {
-    final id = (message['id'] ?? '').toString();
-    if (id.isEmpty || !_busyMessageActions.add(id)) return;
-    setState(() {});
-    try {
-      if (action == 'react') {
-        await widget.api.reactToMessage(messageId: id, reaction: '❤️');
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reaction added.')));
-      } else if (action == 'delete') {
-        if ((message['sender_id'] ?? '').toString() != _myUserId || _myUserId.isEmpty) return;
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Delete this message?'),
-            content: const Text('This removes the message from the conversation for everyone.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Delete')),
-            ],
-          ),
-        );
-        if (confirmed != true) return;
-        await widget.api.deleteMessage(id);
-        if (mounted) setState(() => _messages.removeWhere((item) => (item['id'] ?? '').toString() == id));
-      }
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message action failed: $error')));
-    } finally {
-      _busyMessageActions.remove(id);
-      if (mounted) setState(() {});
-    }
-  }
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _loadGeneration++;
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(_title),
       actions: [
-        IconButton(
-          tooltip: 'Voice or video call',
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => CallRoomScreen(
-              api: widget.api,
-              conversationId: _id,
-              conversationTitle: _title,
-            ),
-          )),
-          icon: const Icon(Icons.video_call_outlined),
-        ),
         IconButton(tooltip: 'Refresh messages', onPressed: _load, icon: const Icon(Icons.refresh)),
       ],
     ),
@@ -162,10 +119,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     itemCount: _messages.length,
                     itemBuilder: (context, index) {
                       final message = _messages[index];
-                      final sender = message['sender'];
-                      final senderName = sender is Map
-                          ? (sender['display_name'] ?? sender['username'] ?? 'Member').toString()
-                          : 'Member';
+                      final senderId = (message['sender_id'] ?? '').toString();
+                      final senderName = senderId.isNotEmpty && senderId == _myUserId
+                          ? 'You'
+                          : _title;
                       return Align(
                         alignment: Alignment.centerLeft,
                         child: Card(
@@ -181,20 +138,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
                               ]),
                               const SizedBox(height: 4),
                               Text((message['created_at'] ?? '').toString(), style: Theme.of(context).textTheme.bodySmall),
-                              Row(mainAxisSize: MainAxisSize.min, children: [
-                                if (message['deleted_at'] == null)
-                                  TextButton.icon(
-                                    onPressed: _busyMessageActions.contains((message['id'] ?? '').toString()) ? null : () => _messageAction(message, 'react'),
-                                    icon: const Icon(Icons.favorite_border_rounded, size: 16),
-                                    label: const Text('React'),
-                                  ),
-                                if (message['deleted_at'] == null && _myUserId.isNotEmpty && (message['sender_id'] ?? '').toString() == _myUserId)
-                                  PopupMenuButton<String>(
-                                    enabled: !_busyMessageActions.contains((message['id'] ?? '').toString()),
-                                    onSelected: (action) => _messageAction(message, action),
-                                    itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Delete for everyone'))],
-                                  ),
-                              ]),
                             ]),
                           ),
                         ),

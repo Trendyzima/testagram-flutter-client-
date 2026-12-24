@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../core/backend_api.dart';
+import '../core/main_api_client.dart';
 import '../core/testagram_deep_link.dart';
 import '../core/testagram_background.dart';
 import '../core/testagram_theme.dart';
@@ -366,7 +367,7 @@ class _MainShellState extends State<MainShell> {
 
   Future<String?> _resolveProfileId(String username) async {
     try {
-      final response = await widget.api.resolveProfileUsername(username);
+      final response = await MainApiClient.resolveProfileUsernameOnce(widget.api, username);
       final raw = response['data'];
       final userId = raw is Map
           ? (raw['id'] ?? raw['user_id'] ?? '').toString()

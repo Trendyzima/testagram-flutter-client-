@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
+import '../../core/main_api_client.dart';
 import '../../core/widgets/testagram_app_bar.dart';
 import '../profile/profile_screen.dart';
 import '../posts/post_detail_screen.dart';
@@ -105,7 +106,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Future<void> _openMention(String handle) async {
     try {
-      final response = await widget.api.resolveProfileUsername(handle);
+      final response = await MainApiClient.resolveProfileUsernameOnce(widget.api, handle);
       final rawData = response['data'];
       final data = rawData is Map ? rawData : response;
       final raw = data['profile'] ?? data['user'] ?? data;

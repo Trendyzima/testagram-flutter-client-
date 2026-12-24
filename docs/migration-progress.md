@@ -6,12 +6,15 @@ The Flutter client is the native Android presentation layer. It uses the Main Wo
 
 | Capability | Flutter responsibility | Authority | Current state |
 |---|---|---|---|
-| Account and sessions | Sign-in UI, secure refresh-token storage, short-lived access token handling | Main Worker | Implemented; live OAuth acceptance remains environment-dependent |
+| Account and sessions | Sign-in UI, secure refresh-token storage, short-lived access token handling and exact profile-handle resolution | Main Worker | OIDC/PKCE and session handling implemented; profile lookup uses privacy-filtered `/api/search`; live OAuth acceptance remains environment-dependent |
 | Blogger onboarding | Start PKCE authorization, handle app callback, display inbox guidance | Main Worker and D1 | Implemented in Main, Flutter and the central API SDK; live Google OAuth acceptance remains environment-dependent |
 | Blogger discovery | Display every writable blog and refresh after app resume | Main Worker | Implemented |
 | Publishing | Compose and submit member-owned content | Main Worker and each member's Blogger account | Integrated |
 | Feed and social graph | Render unified feed, follow, reactions and comments | Main Worker | Integrated |
 | Notifications | Render inbox, mark notices read, execute Blogger setup actions | Main Worker | In-app inbox and Blogger onboarding actions implemented; native push/device acceptance remains environment-dependent |
+| Messaging | List existing conversation summaries and message metadata; keep ciphertext hidden | Main Worker `/api/messages` | Read-only until verified device keys and E2EE are ready; new conversations, sends, reactions and deletion are disabled |
+| Wallet and M-Pesa | Wallet balance, transfers and Daraja top-ups | Legacy generic capability interface | Not migrated: Main does not publish `/api/capability` or wallet routes; client must not treat these actions as live |
+| Voice, video and Audio Spaces | Call history, signaling and TURN sessions | Legacy generic capability interface | Not migrated: Main has no call-signaling or TURN routes; calling UI remains unavailable |
 | Public media | Upload and play member-owned Blogger media | Main Worker and Blogger | Integrated; provider/device acceptance remains |
 | Federation | Render public federated references and interactions | Main Worker and Federation protocol library | Contract-bound |
 | Ranking | Render ordered results returned by Main | Main Worker and Actions Rank | Contract-bound |
