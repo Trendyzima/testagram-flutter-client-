@@ -31,7 +31,7 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
     if (!mounted) return;
     final title = TextEditingController();
     final body = TextEditingController();
-    var visibility = 'public';
+    const visibility = 'public';
     final selectedTopics = <String>{};
     final created = await showDialog<bool>(
       context: context,
