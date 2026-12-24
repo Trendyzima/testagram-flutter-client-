@@ -88,28 +88,94 @@ class BackendApi implements BloggerVideoSocialApi {
     return _request('GET', uri);
   }
 
+  Map<String, dynamic> _mapMainKnowledgeQuestion(Map row) {
+    final rawTopics = (row['topics'] ?? '').toString();
+    final topics = rawTopics.split(',').map((value) => value.trim()).where((value) => value.isNotEmpty).take(8).map((name) {
+      final slug = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
+      return <String, dynamic>{'name': name, 'slug': slug};
+    }).toList();
+    return <String, dynamic>{
+      'id': row['id'],
+      'title': row['title'] ?? '',
+      'body': row['body'] ?? '',
+      'status': 'open',
+      'answers_count': row['answers'] ?? 0,
+      'upvotes': row['upvotes'] ?? 0,
+      'created_at': row['created_at'],
+      'topics': topics,
+      'author': <String, dynamic>{
+        'id': row['user_id'],
+        'username': row['username'] ?? 'member',
+        'display_name': row['display_name'] ?? 'Testagram member',
+        'avatar_url': row['avatar_url'],
+      },
+    };
+  }
+
+  Map<String, dynamic> _mapMainKnowledgeAnswer(Map row) => <String, dynamic>{
+    'id': row['id'],
+    'body': row['body'] ?? '',
+    'accepted': row['accepted'] == true || row['accepted'] == 1,
+    'featured': row['featured'] == true || row['featured'] == 1,
+    'score': row['score'] ?? 0,
+    'created_at': row['created_at'],
+    'author': <String, dynamic>{
+      'id': row['user_id'],
+      'username': row['username'] ?? 'member',
+      'display_name': row['display_name'] ?? 'Testagram member',
+      'avatar_url': row['avatar_url'],
+    },
+  };
+
   Future<Map<String, dynamic>> getKnowledgeTopics({
     String? query,
     int limit = 30,
     String? after,
-  }) =>
-      _request(
-        'GET',
-        baseUri.resolve('/api/knowledge/topics').replace(queryParameters: {
-          'limit': '$limit',
-          if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
-          if (after != null && after.isNotEmpty) 'after': after,
-        }),
-      );
+  }) async {
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/topics').replace(queryParameters: {
+        if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+      }),
+    );
+    final raw = response['topics'];
+    final items = raw is List
+        ? raw.whereType<Map>().take(limit.clamp(1, 100)).map((entry) {
+            final topic = Map<String, dynamic>.from(entry);
+            return <String, dynamic>{
+              'slug': topic['key'] ?? '',
+              'name': topic['name'] ?? '',
+              'question_count': topic['count'] ?? 0,
+              'is_following': topic['following'] == true,
+            };
+          }).toList()
+        : <Map<String, dynamic>>[];
+    return <String, dynamic>{
+      'data': <String, dynamic>{'items': items, 'has_more': false, 'next_cursor': ''},
+    };
+  }
 
-  Future<Map<String, dynamic>> getKnowledgeTopic(String slug) =>
-      _request('GET', baseUri.resolve('/api/knowledge/topics/${Uri.encodeComponent(slug)}'));
+  Future<Map<String, dynamic>> getKnowledgeTopic(String slug) async {
+    final response = await getKnowledgeTopics(query: slug, limit: 100);
+    final data = response['data'];
+    final items = data is Map && data['items'] is List ? data['items'] as List : const [];
+    final topic = items.whereType<Map>().map((item) => Map<String, dynamic>.from(item))
+        .where((item) => item['slug'] == slug || item['name'].toString().toLowerCase() == slug.replaceAll('-', ' ').toLowerCase())
+        .firstOrNull;
+    if (topic == null) throw StateError('Topic not found.');
+    return <String, dynamic>{'data': topic};
+  }
 
   Future<Map<String, dynamic>> followKnowledgeTopic(String slug) =>
-      _request('POST', baseUri.resolve('/api/knowledge/topics/${Uri.encodeComponent(slug)}/follow'));
+      _request('POST', baseUri.resolve('/api/topics/follow'), body: {'topic': slug});
 
   Future<Map<String, dynamic>> unfollowKnowledgeTopic(String slug) =>
-      _request('DELETE', baseUri.resolve('/api/knowledge/topics/${Uri.encodeComponent(slug)}/follow'));
+      _request(
+        'DELETE',
+        baseUri.resolve('/api/topics/follow'),
+        body: {'topic': slug},
+        includeDeleteBody: true,
+      );
 
   Future<Map<String, dynamic>> getKnowledgeQuestions({
     int limit = 20,
@@ -119,22 +185,32 @@ class BackendApi implements BloggerVideoSocialApi {
     String? before,
     String? topicSlug,
     bool topicsFollowing = false,
-  }) =>
-      _request(
-        'GET',
-        baseUri.resolve(
-          topicSlug == null || topicSlug.isEmpty
-              ? '/api/knowledge/questions'
-              : '/api/knowledge/topics/${Uri.encodeComponent(topicSlug)}/questions',
-        ).replace(queryParameters: {
-          'limit': '$limit',
-          'status': status,
-          if (mine) 'mine': 'true',
-          if (following) 'following': 'true',
-          if (topicsFollowing) 'topics_following': 'true',
-          if (before != null && before.isNotEmpty) 'before': before,
-        }),
-      );
+  }) async {
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/questions').replace(queryParameters: {
+        'limit': '${limit.clamp(1, 50)}',
+        'sort': status == 'unanswered' ? 'unanswered' : 'popular',
+        if (mine) 'mine': 'true',
+        if (following) 'following': 'true',
+        if (topicsFollowing) 'topicsFollowing': 'true',
+        if (topicSlug != null && topicSlug.isNotEmpty)
+          'topic': topicSlug.replaceAll('-', ' '),
+        if (before != null && before.isNotEmpty) 'cursor': before,
+      }),
+    );
+    final raw = response['questions'];
+    final items = raw is List
+        ? raw.whereType<Map>().map(_mapMainKnowledgeQuestion).toList()
+        : <Map<String, dynamic>>[];
+    return <String, dynamic>{
+      'data': <String, dynamic>{
+        'items': items,
+        'has_more': response['hasMore'] == true,
+        'next_cursor': response['nextCursor'] ?? '',
+      },
+    };
+  }
 
   Future<Map<String, dynamic>> createKnowledgeQuestion({
     required String title,
@@ -143,22 +219,82 @@ class BackendApi implements BloggerVideoSocialApi {
     String language = '',
     List<String> topicSlugs = const [],
     required String idempotencyKey,
-  }) =>
-      _request(
-        'POST',
-        baseUri.resolve('/api/knowledge/questions'),
-        body: {
-          'title': title,
-          'body': body,
-          'visibility': visibility,
-          'language': language,
-          if (topicSlugs.isNotEmpty) 'topic_slugs': topicSlugs,
-        },
-        extraHeaders: {'Idempotency-Key': idempotencyKey},
-      );
+  }) async {
+    if (visibility != 'public') {
+      throw StateError('Standalone Followers/Only me question visibility is not supported by Main yet. Ask inside a private community to restrict access.');
+    }
+    final response = await _request(
+      'POST',
+      baseUri.resolve('/api/questions'),
+      body: {
+        'title': title,
+        'body': body,
+        'topics': topicSlugs.take(8).join(','),
+      },
+      extraHeaders: {'Idempotency-Key': idempotencyKey},
+    );
+    return <String, dynamic>{'data': response['question'] ?? response};
+  }
 
-  Future<Map<String, dynamic>> getKnowledgeQuestion(String questionId) =>
-      _request('GET', baseUri.resolve('/api/knowledge/questions/$questionId'));
+  Future<Map<String, dynamic>> getKnowledgeQuestion(String questionId) async {
+    final questionResponse = await _request(
+      'GET',
+      baseUri.resolve('/api/questions').replace(queryParameters: {
+        'questionId': questionId,
+        'limit': '1',
+      }),
+    );
+    final questions = questionResponse['questions'];
+    if (questions is! List || questions.isEmpty || questions.first is! Map) {
+      throw StateError('Question not found or no longer visible.');
+    }
+    final question = Map<String, dynamic>.from(questions.first as Map);
+    final answerResponse = await _request(
+      'GET',
+      baseUri.resolve('/api/answers').replace(queryParameters: {'questionId': questionId}),
+    );
+    final rawAnswers = answerResponse['answers'];
+    final answers = rawAnswers is List
+        ? rawAnswers.whereType<Map>().map(_mapMainKnowledgeAnswer).toList()
+        : <Map<String, dynamic>>[];
+    String viewerId = '';
+    try {
+      final me = await _request('GET', baseUri.resolve('/api/me'));
+      final user = me['user'];
+      if (user is Map) viewerId = (user['id'] ?? '').toString();
+    } catch (_) {
+      // Public question reads remain available when the optional viewer lookup fails.
+    }
+    if (answers.isNotEmpty) {
+      try {
+        final citations = await _socialApi.listAnswerCitations(
+          answers.map((answer) => (answer['id'] ?? '').toString()).where((id) => id.isNotEmpty).toList(),
+        );
+        final grouped = citations['citationsByAnswer'];
+        if (grouped is Map) {
+          for (final answer in answers) {
+            final rows = grouped[answer['id']];
+            answer['citations'] = rows is List ? rows : <dynamic>[];
+          }
+        }
+      } catch (_) {
+        for (final answer in answers) {
+          answer['citations'] = <dynamic>[];
+        }
+      }
+    }
+    for (var i = 0; i < answers.length; i++) {
+      final original = rawAnswers is List && i < rawAnswers.length && rawAnswers[i] is Map
+          ? Map<String, dynamic>.from(rawAnswers[i] as Map)
+          : <String, dynamic>{};
+      answers[i]['can_manage_citations'] = viewerId.isNotEmpty && original['user_id'] == viewerId;
+    }
+    final mapped = _mapMainKnowledgeQuestion(question);
+    mapped['answers'] = answers;
+    mapped['viewer_id'] = viewerId;
+    mapped['can_accept_answer'] = viewerId.isNotEmpty && question['user_id'] == viewerId;
+    return <String, dynamic>{'data': mapped};
+  }
 
   Future<Map<String, dynamic>> createKnowledgeAnswer({
     required String questionId,
@@ -167,8 +303,8 @@ class BackendApi implements BloggerVideoSocialApi {
   }) =>
       _request(
         'POST',
-        baseUri.resolve('/api/knowledge/questions/$questionId/answers'),
-        body: {'body': body},
+        baseUri.resolve('/api/answers'),
+        body: {'questionId': questionId, 'body': body},
         extraHeaders: {'Idempotency-Key': idempotencyKey},
       );
 
@@ -178,8 +314,31 @@ class BackendApi implements BloggerVideoSocialApi {
   }) =>
       _request(
         'POST',
-        baseUri.resolve('/api/knowledge/questions/$questionId/answers/$answerId/accept'),
+        baseUri.resolve('/api/answers/accept'),
+        body: {'answerId': answerId},
       );
+
+  Future<Map<String, dynamic>> createKnowledgeAnswerCitation({
+    required String answerId,
+    required String url,
+    String title = '',
+    String sourceName = '',
+    String excerpt = '',
+  }) => _socialApi.createAnswerCitation(
+    answerId: answerId,
+    url: url,
+    title: title,
+    sourceName: sourceName,
+    excerpt: excerpt,
+  );
+
+  Future<Map<String, dynamic>> deleteKnowledgeAnswerCitation({
+    required String answerId,
+    required String citationId,
+  }) => _socialApi.deleteAnswerCitation(
+    answerId: answerId,
+    citationId: citationId,
+  );
 
   Future<Map<String, dynamic>> getSocialSuggestions({int limit = 8}) =>
       _request('GET', baseUri.resolve('/api/social/suggestions').replace(
