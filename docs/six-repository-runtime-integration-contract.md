@@ -1,3 +1,5 @@
+> **HISTORICAL / SUPERSEDED — NOT THE CURRENT CLIENT OR DEPLOYMENT CONTRACT.** This file describes an obsolete six-repository topology. The current architecture has nine integrated repositories. Use [`TESTAGRAM_INTEGRATION.md`](../TESTAGRAM_INTEGRATION.md) for current Flutter ownership and [`Trendyzima/testagram-api`](https://github.com/Trendyzima/testagram-api) for the canonical versioned contracts. Main (`blogger-and-GitHub-`) is the sole product runtime and identity/API authority; Flutter is a client; the VPS exception is only bounded metadata-only Blogger video-feed staging with a four-hour maximum scratch TTL. Do not use the six-repository list below to route production traffic, deploy a backend, or provision media storage.
+
 # Deprecated multi-service runtime contract
 
 **Status: historical document; superseded. Do not use this file to determine repository count, runtime ownership, API routing, media storage, or deployment.**
