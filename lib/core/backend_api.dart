@@ -853,6 +853,65 @@ class BackendApi implements BloggerVideoSocialApi {
     return {'data': {'items': items}};
   }
 
+  /// Reads one bounded level of the canonical Blogger-post comment tree.
+  /// Root comments and nested replies remain distinct server-side aggregates.
+  Future<Map<String, dynamic>> listCommentReplies({
+    String? parentCommentId,
+    String? parentReplyId,
+    int limit = 30,
+    String? afterCreatedAt,
+    String? afterId,
+  }) async {
+    final root = parentCommentId?.trim() ?? '';
+    final parent = parentReplyId?.trim() ?? '';
+    if ((root.isEmpty == parent.isEmpty) || (root.isNotEmpty && root.length > 128) ||
+        (parent.isNotEmpty && parent.length > 128)) {
+      throw ArgumentError('Provide exactly one valid comment or reply parent.');
+    }
+    if (limit < 1 || limit > 50) {
+      throw ArgumentError.value(limit, 'limit', 'Limit must be between 1 and 50');
+    }
+    final timestamp = afterCreatedAt?.trim() ?? '';
+    final id = afterId?.trim() ?? '';
+    if (timestamp.isEmpty != id.isEmpty) {
+      throw ArgumentError('Both pagination cursor values must be supplied together.');
+    }
+    final query = <String, String>{
+      if (root.isNotEmpty) 'parentCommentId': root,
+      if (parent.isNotEmpty) 'parentReplyId': parent,
+      'limit': '$limit',
+      if (timestamp.isNotEmpty) 'afterCreatedAt': timestamp,
+      if (id.isNotEmpty) 'afterId': id,
+    };
+    final response = await _request(
+      'GET',
+      baseUri.resolve('/api/comment-replies').replace(queryParameters: query),
+    );
+    return {'data': response};
+  }
+
+  Future<Map<String, dynamic>> createCommentReply({
+    String? parentCommentId,
+    String? parentReplyId,
+    required String content,
+  }) {
+    final root = parentCommentId?.trim() ?? '';
+    final parent = parentReplyId?.trim() ?? '';
+    final body = content.trim();
+    if ((root.isEmpty == parent.isEmpty) || body.isEmpty || body.length > 2000) {
+      throw ArgumentError('Provide exactly one valid parent and reply text of 1–2,000 characters.');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/comment-replies'),
+      body: {
+        if (root.isNotEmpty) 'parentCommentId': root,
+        if (parent.isNotEmpty) 'parentReplyId': parent,
+        'body': body,
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> listPostInteractions(
     String postId, {
     required String kind,
