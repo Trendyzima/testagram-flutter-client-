@@ -140,7 +140,7 @@ class BackendApi implements BloggerVideoSocialApi {
     );
     final raw = response['topics'];
     final items = raw is List
-        ? raw.whereType<Map>().take(limit.clamp(1, 100)).map((entry) {
+        ? raw.whereType<Map>().take(limit.clamp(1, 100).toInt()).map((entry) {
             final topic = Map<String, dynamic>.from(entry);
             return <String, dynamic>{
               'slug': topic['key'] ?? '',
@@ -159,10 +159,11 @@ class BackendApi implements BloggerVideoSocialApi {
     final response = await getKnowledgeTopics(query: slug, limit: 100);
     final data = response['data'];
     final items = data is Map && data['items'] is List ? data['items'] as List : const [];
-    final topic = items.whereType<Map>().map((item) => Map<String, dynamic>.from(item))
+    final matches = items.whereType<Map>().map((item) => Map<String, dynamic>.from(item))
         .where((item) => item['slug'] == slug || item['name'].toString().toLowerCase() == slug.replaceAll('-', ' ').toLowerCase())
-        .firstOrNull;
-    if (topic == null) throw StateError('Topic not found.');
+        .toList();
+    if (matches.isEmpty) throw StateError('Topic not found.');
+    final topic = matches.first;
     return <String, dynamic>{'data': topic};
   }
 
