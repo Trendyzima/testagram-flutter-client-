@@ -1,8 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:testagram/core/blogger_video_social_api.dart';
 import 'package:testagram/features/video/blogger_video_feed_screen.dart';
 
 void main() {
+  testWidgets('empty Blogger Reels state offers a retry after background indexing', (tester) async {
+    final api = _FakeBloggerVideoApi();
+    await tester.pumpWidget(MaterialApp(home: BloggerVideoFeedScreen(api: api)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No public Blogger videos are ready yet.'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   test('parses Blogger public video feed and ignores non-Blogger sources', () async {
     final api = _FakeBloggerVideoApi(feed: {
       'feed': {
