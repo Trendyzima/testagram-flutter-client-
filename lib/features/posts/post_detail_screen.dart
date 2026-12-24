@@ -423,6 +423,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                             rootCommentId: (reply['id'] ?? '').toString(),
                             directCount: int.tryParse('${reply['direct_replies_count'] ?? 0}') ?? 0,
                             depth: 0,
+                            onHashtagTap: _openHashtag,
+                            onMentionTap: _openMention,
                           ),
                         ],
                         Padding(
@@ -472,6 +474,8 @@ class _CommentReplyBranch extends StatefulWidget {
     required this.rootCommentId,
     required this.directCount,
     required this.depth,
+    required this.onHashtagTap,
+    required this.onMentionTap,
     this.parentReplyId,
   });
 
@@ -481,6 +485,8 @@ class _CommentReplyBranch extends StatefulWidget {
   final int directCount;
   /// Number of reply ancestors between this composer and the root comment.
   final int depth;
+  final ValueChanged<String> onHashtagTap;
+  final ValueChanged<String> onMentionTap;
 
   @override
   State<_CommentReplyBranch> createState() => _CommentReplyBranchState();
@@ -616,6 +622,8 @@ class _CommentReplyBranchState extends State<_CommentReplyBranch> {
                 title: SocialPostText(
                   text: (item['body'] ?? '').toString(),
                   style: Theme.of(context).textTheme.bodyMedium,
+                  onHashtagTap: widget.onHashtagTap,
+                  onMentionTap: widget.onMentionTap,
                 ),
                 subtitle: Text((item['created_at'] ?? '').toString()),
               ),
@@ -625,6 +633,8 @@ class _CommentReplyBranchState extends State<_CommentReplyBranch> {
                 parentReplyId: (item['id'] ?? '').toString(),
                 directCount: int.tryParse('${item['replies_count'] ?? 0}') ?? 0,
                 depth: widget.depth + 1,
+                onHashtagTap: widget.onHashtagTap,
+                onMentionTap: widget.onMentionTap,
               ),
             ],
             if (_hasMore)
