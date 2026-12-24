@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/backend_api.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/widgets/testagram_state_view.dart';
 import '../../core/widgets/testagram_app_bar.dart';
 
@@ -30,7 +31,7 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
     if (!mounted) return;
     final title = TextEditingController();
     final body = TextEditingController();
-    var visibility = 'public';
+    const visibility = 'public';
     final selectedTopics = <String>{};
     final created = await showDialog<bool>(
       context: context,
@@ -55,27 +56,19 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
                 TextField(
                   controller: body,
                   maxLines: 5,
-                  maxLength: 20000,
+                  maxLength: 5000,
                   decoration: const InputDecoration(
                     labelText: 'Add context (optional)',
                     border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: visibility,
-                  decoration: const InputDecoration(
-                    labelText: 'Who can see this?',
-                    border: OutlineInputBorder(),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Questions are public. For member-restricted discussions, ask inside a private community.',
+                    style: TextStyle(fontSize: 12),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 'public', child: Text('Everyone')),
-                    DropdownMenuItem(value: 'followers', child: Text('Followers')),
-                    DropdownMenuItem(value: 'private', child: Text('Only me')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setDialogState(() => visibility = value);
-                  },
                 ),
                 if (topicOptions.isNotEmpty) ...[
                   const SizedBox(height: 14),
@@ -122,9 +115,9 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                if (title.text.trim().runes.length < 8) {
+                if (title.text.trim().runes.length < 12) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Write a question with at least 8 characters.')),
+                    const SnackBar(content: Text('Write a question with at least 12 characters.')),
                   );
                   return;
                 }
@@ -401,11 +394,11 @@ class _KnowledgeTopicsTabState extends State<_KnowledgeTopicsTab> {
                       leading: const CircleAvatar(child: Icon(Icons.topic_outlined)),
                       title: Text((topic['name'] ?? slug).toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text(
-                        '${topic['followers_count'] ?? 0} followers · ${topic['questions_count'] ?? 0} questions\n${topic['description'] ?? ''}',
+                        '${topic['mentions_count'] ?? 0} mentions',
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      isThreeLine: true,
+                      isThreeLine: false,
                       trailing: OutlinedButton(
                         onPressed: () => _toggleFollow(topic),
                         child: Text(topic['is_following'] == true ? 'Following' : 'Follow'),
@@ -502,15 +495,11 @@ class KnowledgeTopicScreenState extends State<KnowledgeTopicScreen> {
                       (topic['name'] ?? widget.slug).toString(),
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
                     ),
-                    if ((topic['description'] ?? '').toString().isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(topic['description'].toString()),
-                    ],
                     const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
-                          child: Text('${topic['followers_count'] ?? 0} followers · ${topic['questions_count'] ?? 0} questions'),
+                          child: Text('${topic['mentions_count'] ?? 0} mentions'),
                         ),
                         OutlinedButton(
                           onPressed: () => _toggleFollow(following),
@@ -751,7 +740,11 @@ class _KnowledgeQuestionDetail extends StatefulWidget {
 class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
   late Future<Map<String, dynamic>> _future;
   final _answer = TextEditingController();
+  final _citationUrl = TextEditingController();
+  final _citationTitle = TextEditingController();
+  final _citationSourceName = TextEditingController();
   bool _sending = false;
+  String _citationBusyAnswer = '';
 
   @override
   void initState() {
@@ -762,6 +755,9 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
   @override
   void dispose() {
     _answer.dispose();
+    _citationUrl.dispose();
+    _citationTitle.dispose();
+    _citationSourceName.dispose();
     super.dispose();
   }
 
@@ -772,12 +768,19 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
   }
 
   Future<void> _sendAnswer() async {
-    if (_answer.text.trim().isEmpty || _sending) return;
+    final body = _answer.text.trim();
+    if (_sending || body.isEmpty) return;
+    if (body.length < 20 || body.length > 12000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Answers must be 20–12,000 characters.')),
+      );
+      return;
+    }
     setState(() => _sending = true);
     try {
       await widget.api.createKnowledgeAnswer(
         questionId: widget.questionId,
-        body: _answer.text.trim(),
+        body: body,
         idempotencyKey: 'answer-${DateTime.now().microsecondsSinceEpoch}',
       );
       _answer.clear();
@@ -786,6 +789,47 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not publish answer: $error')));
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _addCitation(String answerId) async {
+    if (_citationUrl.text.trim().isEmpty || _citationBusyAnswer.isNotEmpty) return;
+    setState(() => _citationBusyAnswer = answerId);
+    try {
+      await widget.api.createKnowledgeAnswerCitation(
+        answerId: answerId,
+        url: _citationUrl.text.trim(),
+        title: _citationTitle.text.trim(),
+        sourceName: _citationSourceName.text.trim(),
+      );
+      _citationUrl.clear();
+      _citationTitle.clear();
+      _citationSourceName.clear();
+      await _reload();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not add source: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _citationBusyAnswer = '');
+    }
+  }
+
+  Future<void> _removeCitation(String answerId, String citationId) async {
+    try {
+      await widget.api.deleteKnowledgeAnswerCitation(
+        answerId: answerId,
+        citationId: citationId,
+      );
+      await _reload();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not remove source: $error')),
+        );
+      }
     }
   }
 
@@ -885,6 +929,67 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
                         if (answer['accepted'] == true)
                           const Row(children: [Icon(Icons.verified_rounded, color: Colors.green, size: 18), SizedBox(width: 6), Text('Accepted answer', style: TextStyle(fontWeight: FontWeight.w700))]),
                         Text((answer['body'] ?? '').toString()),
+                        if (answer['citations'] is List && (answer['citations'] as List).isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text('Sources and references', style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800)),
+                          for (final citation in (answer['citations'] as List).whereType<Map>())
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.link_rounded, size: 18),
+                              title: Text((citation['title'] ?? citation['source_name'] ?? citation['url'] ?? 'Source').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                              subtitle: Text((citation['source_name'] ?? citation['url'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              onTap: () async {
+                                final uri = Uri.tryParse((citation['url'] ?? '').toString());
+                                if (uri != null && uri.scheme == 'https') {
+                                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                }
+                              },
+                              trailing: answer['can_manage_citations'] == true
+                                  ? IconButton(
+                                      tooltip: 'Remove source',
+                                      icon: const Icon(Icons.close_rounded, size: 18),
+                                      onPressed: () => _removeCitation(
+                                        (answer['id'] ?? '').toString(),
+                                        (citation['id'] ?? '').toString(),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                        ],
+                        if (answer['can_manage_citations'] == true) ...[
+                          const SizedBox(height: 8),
+                          Text('Add a source', style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _citationUrl,
+                            keyboardType: TextInputType.url,
+                            decoration: const InputDecoration(labelText: 'Public HTTPS source URL', border: OutlineInputBorder(), isDense: true),
+                          ),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _citationTitle,
+                            maxLength: 180,
+                            decoration: const InputDecoration(labelText: 'Source title (optional)', border: OutlineInputBorder(), isDense: true),
+                          ),
+                          TextField(
+                            controller: _citationSourceName,
+                            maxLength: 120,
+                            decoration: const InputDecoration(labelText: 'Publisher (optional)', border: OutlineInputBorder(), isDense: true),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: _citationBusyAnswer == (answer['id'] ?? '').toString()
+                                  ? null
+                                  : () => _addCitation((answer['id'] ?? '').toString()),
+                              icon: _citationBusyAnswer == (answer['id'] ?? '').toString()
+                                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : const Icon(Icons.add_link_rounded),
+                              label: const Text('Attach source'),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         Text('@${(answer['author'] as Map?)?['username'] ?? 'member'}', style: Theme.of(context).textTheme.labelSmall),
                         if (q['can_accept_answer'] == true && answer['accepted'] != true && q['status'] == 'open')
@@ -908,7 +1013,7 @@ class _KnowledgeQuestionDetailState extends State<_KnowledgeQuestionDetail> {
                   controller: _answer,
                   minLines: 4,
                   maxLines: 8,
-                  maxLength: 20000,
+                  maxLength: 12000,
                   decoration: const InputDecoration(hintText: 'Share a useful, specific answer…', border: OutlineInputBorder()),
                 ),
                 Align(
