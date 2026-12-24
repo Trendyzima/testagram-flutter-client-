@@ -8,8 +8,8 @@ permissions:
 
 jobs:
   retired:
-    # The approved four-repository architecture has no independent Flutter web container, InstaBox service or web runtime.
+    # The approved nine-repository architecture has no independent Flutter web container or web runtime; the optional VPS worker is limited to bounded Blogger video-feed metadata staging.
     if: false
     runs-on: ubuntu-latest
     steps:
-      - run: echo "The approved four-repository architecture has no independent Flutter web container, InstaBox service or web runtime."
+      - run: echo "The approved nine-repository architecture has no independent Flutter web container or web runtime; the optional VPS worker is limited to bounded Blogger video-feed metadata staging."
