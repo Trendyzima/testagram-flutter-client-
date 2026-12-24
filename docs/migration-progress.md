@@ -13,12 +13,18 @@ The Flutter client is the native Android presentation layer. It uses the Main Wo
 | Feed and social graph | Render unified feed, follow, reactions and comments | Main Worker | Integrated |
 | Notifications | Render inbox, mark notices read, execute Blogger setup actions | Main Worker | In-app inbox and Blogger onboarding actions implemented; native push/device acceptance remains environment-dependent |
 | Messaging | List existing conversation summaries and message metadata; keep ciphertext hidden | Main Worker `/api/messages` | Read-only until verified device keys and E2EE are ready; new conversations, sends, reactions and deletion are disabled |
-| Wallet and M-Pesa | Wallet balance, transfers and Daraja top-ups | Legacy generic capability interface | Not migrated: Main does not publish `/api/capability` or wallet routes; client must not treat these actions as live |
+| Marketplace and creator M-Pesa payments | Order STK Push, callback reconciliation, payment status, creator support settlement and immutable journal posting | Main Worker/D1 | Marketplace and creator-payment flows are implemented in Main; generic wallet balance, wallet-to-wallet transfers and legacy top-up/capability operations remain not migrated. Flutter must not expose generic wallet actions as live |
 | Voice, video and Audio Spaces | Call history, signaling and TURN sessions | Legacy generic capability interface | Not migrated: Main has no call-signaling or TURN routes; calling UI remains unavailable |
 | Public media | Upload and play member-owned Blogger media | Main Worker and Blogger | Integrated; provider/device acceptance remains |
 | Federation | Render public federated references and interactions | Main Worker and Federation protocol library | Contract-bound |
 | Ranking | Render ordered results returned by Main | Main Worker and Actions Rank | Contract-bound |
 | TV health monitor | Manual GitHub Actions workflow probes the legacy TV catalogue | Legacy Go/PostgreSQL backend | Not migrated: `/internal/tv/catalog` and `/internal/tv/health` are absent from Main Worker; do not dispatch until the D1/Worker migration and verified catalogue transfer are complete |
+
+## Verified migration distinctions
+
+- Main contains marketplace M-Pesa STK initiation, authenticated callback reconciliation, order payment status and creator-support payment settlement with balanced journal entries. These are not equivalent to the legacy generic wallet API.
+- Main does not expose the old `/api/capability`, `/api/wallet/*` or wallet-to-wallet transfer contracts. Do not infer generic wallet parity from marketplace checkout or creator-support payments.
+- Keep generic wallet balance/transfers/top-ups disabled until their ownership, ledger, idempotency, reversal/refund and reconciliation contracts are explicitly migrated and tested in Main/D1.
 
 ## Release requirements
 
