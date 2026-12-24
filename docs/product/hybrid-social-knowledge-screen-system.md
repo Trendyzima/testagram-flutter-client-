@@ -19,7 +19,7 @@ These are interaction references only. Testagram owns its visual identity, code,
 2. Discover — search, topics, people and curated discovery.
 3. Ask — dedicated Questions & Answers hub; a creation action opens the question composer.
 4. Notifications — mentions, replies, answer activity, follows and moderation notices.
-5. More — profile, video, shorts, threads, polls, wallet and settings. Profile remains a first-class destination inside More until the mobile navigation can accommodate a sixth primary item.
+5. More — profile, video, shorts, threads, polls, communities/groups, Pages, Events, Marketplace, live sessions and settings. Each entry remains hidden or explicitly unavailable until its Main API journey is verified. Profile remains a first-class destination inside More until the mobile navigation can accommodate a sixth primary item.
 
 Use a persistent bottom navigation bar with clear selected states, labels and safe-area handling. Compose is a contextual action, not a sixth destination. The Ask destination must not be linked to a fake local data source: until Backend Q&A routes are merged and deployed, show an explicit unavailable state and do not fabricate question cards or successful submissions.
 
@@ -94,6 +94,49 @@ At medium widths collapse the left rail to icons and hide the right rail. At mob
 - Privacy, muted words, blocks, content warnings, media preferences, accessibility, theme, language, federation controls and session management.
 - Only expose a control when a corresponding Backend operation exists and its result can be verified.
 - Destructive actions require confirmation and clear consequences.
+
+## 11. Facebook-inspired Groups, Pages and Events
+
+- Group directory: public/private/hidden visibility, topic/category, member count, rules and join eligibility.
+- Group detail: feed, pinned rules/content, member roster where allowed, roles, join requests/invites, post approval, reports and moderation decisions.
+- Page experience: page identity and branding, owner/admin/editor roles, follower state, published content, events and action links.
+- Event detail: host/co-host, schedule/time zone, location or online access, capacity/waitlist, RSVP, invitations, reminders, agenda, updates and cancellation state.
+- Every membership, page role, RSVP and visibility decision is confirmed by Main. Never infer private membership or expose attendee lists to non-members.
+
+## 12. Stories
+
+- A Stories tray may show only authorized, unexpired stories.
+- Viewer: sequential image/video/text stories, progress, pause/resume, mute, content warning, alt text/captions, report, block and hide controls.
+- Composer: select media from the member's own Blogger publishing flow, set audience, preview, publish and show the canonical publishing result.
+- Viewer lists, reactions and replies are privacy-controlled. Expiry is enforced server-side, not only by hiding a client card.
+- Highlights/archive are opt-in and have explicit audience and deletion controls.
+- No Stories UI should imply availability until Main exposes authenticated create/read/viewer/reaction/delete routes and expiry cleanup.
+
+## 13. Live audio and video
+
+- Live session lifecycle: scheduled, waiting, live, ended, cancelled and failed.
+- Roles: host, co-host, speaker, moderator and listener/viewer, with explicit invite/request/approve/remove actions.
+- Real-time surface: connection state, participant count, moderated chat/reactions, captions/transcripts, report/block controls and reconnection behavior.
+- Recording requires explicit host and participant consent, visible recording state, retention policy and deletion controls.
+- Live video uses the approved bounded ingest path, direct authorized playback and TTL reclamation. The temporary VPS is not a permanent media origin.
+- The current Audio Spaces screen is a recovery/unavailable placeholder. Do not replace it with a fake room or payment-only screen. Enable live features only after Main signaling, room persistence, moderation, delivery and staging acceptance exist.
+
+## 14. Marketplace and local commerce
+
+- Discovery: search, categories, location filters only when the user supplies/permits location, price/sort, seller identity and listing status.
+- Product detail: variants/stock, seller profile, questions/answers, reviews, saved products and report controls.
+- Buyer journey: cart, checkout, order confirmation, delivery/status updates, cancellation and dispute/refund state.
+- Seller journey: onboarding/verification, listing management, inventory, order handling, buyer communication and transparent insights.
+- Payments and payouts must use the existing approved Main ledger/provider contract. The client never invents a paid/success state and must preserve idempotency/recovery.
+- Product media remains tied to the seller's own verified Blogger blog.
+
+## 15. User-directed feed explanations
+
+- Show "Why am I seeing this?" only when Main supplies explicit reason codes or explanations for that item.
+- Distinguish follows, prioritized creators, followed topics, reading/watch signals, media preferences, freshness and public conversation activity.
+- Do not reveal sensitive inferred attributes or claim that a ranking reason is a fact about the member.
+- Keep Following/Latest chronological behavior distinct from ranked For You.
+- Provide dismiss/not-interested and recommendation reset controls where Main confirms the state.
 
 ## Visual language
 

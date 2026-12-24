@@ -10,9 +10,9 @@ The defining Testagram advantage should be that a creator can publish once, buil
 
 ## Existing foundations found in the repositories
 
-The Backend already has native feeds with For You / Following / Latest / Media / Discover modes, list-filtered feeds, ranking metadata, advanced search, hashtag follows, polls, threads, bookmarks, reposts, post views, wallet transfers/tips/Super Chats, M-Pesa top-ups, audio spaces, remote-author subscriptions and ActivityPub/Bluesky feed identities. It owns canonical PostgreSQL data and the public API.
+The authoritative production API and canonical social data path is Main: Cloudflare Workers/Pages + D1 in Trendyzima/blogger-and-GitHub-. Main already has For You / Following / Latest / Media / Discover modes, list/custom-feed foundations, ranking explanations, advanced search, hashtag follows, polls, threads, bookmarks, reposts, post views, communities, pages, events, marketplace and ActivityPub federation. Each member's own Blogger blog remains the canonical publishing origin. Do not count legacy PostgreSQL handlers or migrations as production-ready Main API capabilities.
 
-The Flutter app already has Explore, hashtag discovery, a short-video feed, video feed, social lists, polls, threads, knowledge hub, direct messages, calls, creator/podcast analytics, wallet, monetization, notifications and federation-aware post detail. It already has feed lanes and list navigation.
+The Flutter app already has Explore, hashtag discovery, short-video/video feeds, social lists, polls, threads, Knowledge Hub, direct messages, calls, creator/podcast analytics, wallet/monetization screens, notifications and federation-aware post detail. Screen presence is not proof of a working Main API: Audio Spaces is explicitly an unavailable/recovery placeholder, and draft/story methods have mocked client tests but no verified Main Worker routes.
 
 Therefore, the upgrade should extend these capabilities and close integration gaps rather than create duplicate feed, video, poll, wallet, or messaging systems.
 
@@ -163,10 +163,10 @@ Testagram adaptations:
 
 ## Non-negotiable architecture and safety rules
 
-- PostgreSQL and the Testagram Backend remain canonical for product data, authorization, entitlements, wallet ledger and privacy.
-- Flutter calls the public Testagram Backend API; it does not call federation providers or private services directly.
-- Preserve existing ownership boundaries across Backend, Data Centre, CDN, Algorithm, Federation and API contracts.
-- Keep production dependencies within the six approved Testagram repositories and Main-owned runtime; do not add unapproved third-party social backends, cache services or data platforms.
+- Main Cloudflare Worker + D1 is the canonical production authority for product data, authorization, entitlements, ledger and privacy. The legacy Testagram-backend- repository is migration evidence/support only; it is not a competing production backend.
+- Flutter calls the versioned Main API; it does not call federation providers or private services directly.
+- Preserve the nine-repository boundaries: Main, Flutter, testagram-api, actions-rank, federation, cdn-, the-algorithm, communitynotes and Testagram-backend- (legacy migration/temporary video staging only).
+- Keep production dependencies within the nine approved Testagram repositories and Main-owned runtime; do not add unapproved third-party social backends, cache services or data platforms.
 - Native Testagram mail remains separate from notification feature work; no external email delivery provider is introduced.
 - Wallet balances, tips, memberships and gifts are ledger-backed, idempotent and calculated in integer minor units. Notifications are never the source of financial truth.
 - Every new feature needs authorization tests, privacy/block tests, migration tests, pagination tests, abuse/rate-limit controls, observability and Flutter UI tests.
@@ -182,7 +182,7 @@ Testagram is ready to call a feature production-grade only when:
 4. Retries and duplicate requests are safe.
 5. Low-bandwidth Android devices remain usable.
 6. Accessibility and localization are covered.
-7. CI, PostgreSQL integration tests and relevant end-to-end tests pass.
+7. CI, D1/SQLite integration tests and relevant end-to-end tests pass.
 8. Monitoring can show latency, errors, delivery state and abuse signals.
 9. The user can understand and control why content appears and how their data is used.
 
