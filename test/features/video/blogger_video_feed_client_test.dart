@@ -49,7 +49,7 @@ void main() {
   test('advances the Reels cursor by raw API entries, not filtered playable posts', () async {
     final api = _FakeBloggerVideoApi(feed: {
       'feed': {
-        'openSearch$totalResults': {r'$t': '5'},
+        r'openSearch$totalResults': {r'$t': '5'},
         'entry': [
           {
             'provider': 'blogger',
@@ -81,7 +81,7 @@ void main() {
   test('an empty raw Reels page stops pagination even if the reported total is stale', () async {
     final api = _FakeBloggerVideoApi(feed: {
       'feed': {
-        'openSearch$totalResults': {r'$t': '90'},
+        r'openSearch$totalResults': {r'$t': '90'},
         'entry': [],
       },
     });
