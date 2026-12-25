@@ -6,11 +6,13 @@ These workflows exercise the real Flutter AuthScreen and Backend APIs on an Andr
 
 Create or configure the protected GitHub Actions environment named `staging`.
 
-**Backend provisioning prerequisite:** the authoritative Main repository currently defines the production Worker `flixnet-api` at `https://api.blueski.top` and its production D1 database `flixnet-social`. Its committed `wrangler.toml` does not define an isolated staging Worker or staging database. Therefore, do not populate `TESTAGRAM_STAGING_API_URL` with the production API, a retired hostname, or a placeholder. The internal-QA build must remain blocked until a separately deployed and verified staging Backend with isolated data and credentials exists. Do not point QA at production to make the build green.
+**Backend provisioning prerequisite:** the authoritative Main repository defines the intended production Worker as `blueski-api` in `wrangler.toml`, with the existing production D1 database `flixnet-social`. The live `api.blueski.top` route remains on the legacy `flixnet-api` until a separately verified production cutover is completed. The current `blueski-api` workers.dev staging deployment is not an Android QA backend: it shares the production `flixnet-social` database and therefore does not provide isolated test data. Do not use that Worker, the production API, or any production hostname for Android staging.
+
+The internal-QA build must remain blocked until a separate staging Backend is deployed with its own isolated D1 database, non-production credentials, and verified lifecycle/cleanup. Do not point QA at production or the production-D1-backed staging Worker merely to make the build green.
 
 Set the environment variable:
 
-- `TESTAGRAM_STAGING_API_URL`: the HTTPS origin of the isolated staging Backend. Do not use `https://api.testagram.site`, `https://api.flixnet.testagram.site`, `https://api.blueski.top`, `https://blueski.top`, or any production hostname.
+- `TESTAGRAM_STAGING_API_URL`: the HTTPS origin of the separately deployed staging Backend with isolated data. Do not use `https://api.testagram.site`, `https://api.flixnet.testagram.site`, `https://api.blueski.top`, `https://blueski.top`, or the current production-D1-backed workers.dev deployment.
 
 Set these environment secrets:
 
