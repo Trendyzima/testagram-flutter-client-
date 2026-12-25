@@ -12,7 +12,9 @@ The internal-QA build must remain blocked until a separate staging Backend is de
 
 Set the environment variable:
 
-- `TESTAGRAM_STAGING_API_URL`: the HTTPS origin of the separately deployed staging Backend with isolated data. Do not use `https://api.testagram.site`, `https://api.flixnet.testagram.site`, `https://api.blueski.top`, `https://blueski.top`, or the current production-D1-backed workers.dev deployment.
+- `TESTAGRAM_STAGING_API_URL`: the HTTPS origin of the separately deployed staging Backend with isolated data. Do not use `https://api.testagram.site`, `https://api.flixnet.testagram.site`, `https://api.blueski.top`, `https://blueski.top`, or the current `blueski-api.*.workers.dev` deployment.
+- `TESTAGRAM_STAGING_D1_DATABASE_ID`: the UUID of the dedicated staging D1 database.
+- `TESTAGRAM_PRODUCTION_D1_DATABASE_ID`: the UUID of the existing production `flixnet-social` database. The workflows reject staging when these UUIDs are missing, malformed, or equal.
 
 Set these environment secrets:
 
