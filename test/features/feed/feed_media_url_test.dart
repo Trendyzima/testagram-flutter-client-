@@ -13,7 +13,7 @@ void main() {
       expect(FeedMediaUrl.normalize(url), url);
     });
 
-    test('rejects the retired Testagram custom media host', () {
+    test('rejects Cloudflare API metadata endpoints as media byte origins', () {\n      expect(FeedMediaUrl.normalize('https://api.blueski.top/media/med_123456789012345678901234'), isNull);\n    });\n\n    test('rejects the retired Testagram custom media host', () {
       expect(
         FeedMediaUrl.normalize('https://media.testagram.site/v1/users/u1/video.mp4'),
         isNull,
