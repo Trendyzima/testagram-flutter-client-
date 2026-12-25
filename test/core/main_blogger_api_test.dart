@@ -367,6 +367,56 @@ void main() {
     api.close();
   });
 
+  test('reads owned media as Blogger-origin assets with D1 metadata only', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'media': [{
+          'id': 'med_123456789012345678901234',
+          'blog_id': '12345678901',
+          'media_url': 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/photo.webp',
+          'mime_type': 'image/webp',
+          'storage_provider': 'blogger',
+          'bytes': 12345,
+        }]}), 200);
+      }),
+    );
+    final result = await api.getOwnedMedia(blogId: '12345678901');
+    expect(captured.url.path, '/api/media');
+    expect(captured.url.queryParameters['blogId'], '12345678901');
+    expect(result['media'].single['storage_provider'], 'blogger');
+    expect(result['media'].single['media_url'], startsWith('https://blogger.googleusercontent.com/'));
+    api.close();
+  });
+
+  test('upload reconciliation returns Blogger storage provider metadata', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'uploadId': 'mup_123456789012345678901234',
+          'uploadStatus': 'verified',
+          'media': {
+            'id': 'med_123456789012345678901234',
+            'blog_id': '12345678901',
+            'media_url': 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/photo.webp',
+            'mime_type': 'image/webp',
+            'storage_provider': 'blogger',
+          },
+        }), 200);
+      }),
+    );
+    final result = await api.getMediaUploadStatus(key: 'mobile-idempotency-key-1234567890');
+    expect(captured.url.path, '/api/media/upload-status');
+    expect(result['media']['storage_provider'], 'blogger');
+    api.close();
+  });
   test('syncs Blogger media draft through Main reconciliation route', () async {
     late http.Request captured;
     final api = MainBloggerApi(
