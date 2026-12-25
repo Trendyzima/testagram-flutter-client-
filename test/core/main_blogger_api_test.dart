@@ -412,7 +412,7 @@ void main() {
         }), 200);
       }),
     );
-    final result = await api.getMediaUploadStatus(key: 'mobile-idempotency-key-1234567890');
+    final result = await api.getUploadStatus('mobile-idempotency-key-1234567890');
     expect(captured.url.path, '/api/media/upload-status');
     expect(result['media']['storage_provider'], 'blogger');
     api.close();
