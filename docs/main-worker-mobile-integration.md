@@ -60,3 +60,14 @@ The current mobile composer handles one media asset per post. Multiple-photo bat
 | Production | Main release workflow only, followed by domain/Worker/Blogger/monitoring checks |
 
 Mocked client tests and static source assertions do not replace the real-account acceptance tests.
+
+
+## Blogger binary origin and Cloudflare metadata contract
+
+For creator-authored public images and videos, the connected member-owned Blogger blog is the only binary store and playback origin. Main Worker and Cloudflare D1 own authorization and the metadata catalogue; the client receives verified Blogger URLs, media IDs, MIME type, byte count, dimensions/duration and lifecycle status. D1 never stores media bytes.
+
+- Flutter preserves canonical HTTPS Blogger CDN URLs and rejects API, custom CDN, R2, B2 and arbitrary external hosts as media origins.
+- Native Blogger player URLs remain opaque provider-owned player references and are handled by the dedicated Blogger video client, not rewritten into a media proxy URL.
+- The Main `/media/{id}` endpoint is a no-store redirect/reference compatibility path only; it is not a byte-serving endpoint.
+- Upload status and media library responses identify `storage_provider: "blogger"`; a missing or different provider is a contract violation.
+- The mobile app never uploads creator media to Cloudflare object storage or a shared Testagram Blogger account.
