@@ -124,7 +124,7 @@ def extract_verification(message_bytes: bytes, expected_recipient: str) -> dict[
         for _, address in email.utils.getaddresses(message.get_all("From", []))
         if address and "@" in address
     }
-    if "no-reply@testagram.site" not in senders:
+    if "no-reply@blueski.top" not in senders:
         return None
 
     subject = str(message.get("Subject", ""))
@@ -211,10 +211,10 @@ def self_test() -> None:
     from email.message import EmailMessage
 
     sample = EmailMessage()
-    sample["From"] = "Testagram <no-reply@testagram.site>"
+    sample["From"] = "Testagram <no-reply@blueski.top>"
     sample["To"] = "Test User <qa+stage@example.test>"
     sample["Subject"] = "Your Testagram verification code"
-    sample["Authentication-Results"] = "mx.google.com; dkim=pass header.i=@testagram.site; spf=pass; dmarc=pass"
+    sample["Authentication-Results"] = "mx.google.com; dkim=pass header.i=@blueski.top; spf=pass; dmarc=pass"
     sample.set_content("Enter this verification code in Testagram:\n482615\nVerify email")
     sample.add_alternative(
         '<p>Enter this verification code in Testagram:</p>'
