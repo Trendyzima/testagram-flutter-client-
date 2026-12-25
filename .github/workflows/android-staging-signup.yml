@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 45
     env:
       TESTAGRAM_API_URL: ${{ vars.TESTAGRAM_STAGING_API_URL }}
+      TESTAGRAM_STAGING_D1_DATABASE_ID: ${{ vars.TESTAGRAM_STAGING_D1_DATABASE_ID }}
+      TESTAGRAM_PRODUCTION_D1_DATABASE_ID: ${{ vars.TESTAGRAM_PRODUCTION_D1_DATABASE_ID }}
       TESTAGRAM_STAGING_SIGNUP_EMAIL: ${{ secrets.TESTAGRAM_STAGING_SIGNUP_EMAIL }}
       TESTAGRAM_STAGING_SIGNUP_PASSWORD: ${{ secrets.TESTAGRAM_STAGING_SIGNUP_PASSWORD }}
       TESTAGRAM_STAGING_IMAP_HOST: ${{ vars.TESTAGRAM_STAGING_IMAP_HOST || 'imap.gmail.com' }}
@@ -72,17 +74,27 @@ jobs:
           fi
           python3 - <<'PY'
           import os
+          import re
           from urllib.parse import urlparse
           url = urlparse(os.environ["TESTAGRAM_API_URL"])
           if url.scheme != "https" or not url.hostname:
               raise SystemExit("TESTAGRAM_STAGING_API_URL must be an HTTPS origin")
-          if url.hostname.lower() in {"api.testagram.site", "api.flixnet.testagram.site", "api.blueski.top", "blueski.top", "www.blueski.top", "testagram.site", "www.testagram.site"}:
-              raise SystemExit("Refusing to create staging test accounts on a canonical production host")
+          host = url.hostname.lower().rstrip(".")
+          forbidden = {"api.testagram.site", "api.flixnet.testagram.site", "api.blueski.top", "blueski.top", "www.blueski.top", "testagram.site", "www.testagram.site"}
+          if host in forbidden:
+              raise SystemExit("Refusing to run staging acceptance against a canonical production host")
+          if host.startswith("blueski-api.") and host.endswith(".workers.dev"):
+              raise SystemExit("Refusing the blueski-api staging Worker: it is bound to production flixnet-social D1")
+          staging_d1 = os.environ.get("TESTAGRAM_STAGING_D1_DATABASE_ID", "").strip()
+          production_d1 = os.environ.get("TESTAGRAM_PRODUCTION_D1_DATABASE_ID", "").strip()
+          uuid = re.compile(r"^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$")
+          if not uuid.fullmatch(staging_d1) or not uuid.fullmatch(production_d1):
+              raise SystemExit("Set valid TESTAGRAM_STAGING_D1_DATABASE_ID and TESTAGRAM_PRODUCTION_D1_DATABASE_ID environment variables before staging acceptance")
+          if staging_d1.casefold() == production_d1.casefold():
+              raise SystemExit("Staging D1 must be a different database from production flixnet-social")
           if url.path not in ("", "/") or url.query or url.fragment:
-              raise SystemExit("TESTAGRAM_STAGING_API_URL must be an origin")
-          email = os.environ["TESTAGRAM_STAGING_SIGNUP_EMAIL"].strip()
-          if email.count("@") != 1 or "+" in email.split("@", 1)[0]:
-              raise SystemExit("Use a base mailbox address without a plus alias; the workflow creates a unique Gmail-style plus alias")
+              raise SystemExit("TESTAGRAM_STAGING_API_URL must be an origin without path, query or fragment")
+          print("Isolated HTTPS staging origin and distinct staging/production D1 identities verified.")
           PY
       - name: Generate unique controlled-mailbox alias and username
         shell: bash
