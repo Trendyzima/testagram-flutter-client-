@@ -22,7 +22,7 @@ This current contract supersedes older README references to six, seven, eight or
 | the-algorithm | Deterministic ranking logic, research and offline evaluation | No independent public ranking runtime |
 | communitynotes | Community context/notes methodology, scoring research and offline evaluation | Main owns notes and moderation state |
 | Testagram-backend- | Isolated temporary InstaBox video-discovery/validation worker and reusable ingestion logic | Optional bounded worker; not a second product backend |
-| Testagram-data-centre- | Data lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance | Supporting CI/conformance node; no production runtime |
+| Testagram-data-centre- | Data lifecycle, retention, expiry, deletion, recovery, privacy and resource-boundary conformance | Supporting CI/conformance node; no production runtime |
 
 ### Unified video ingestion and delivery
 
