@@ -72,6 +72,9 @@ A00000000000000000000003 /* Profile */ = {
             self.assertIn('android:path="/callback"', manifest)
             self.assertIn('android:path="/blogger/callback"', manifest)
             self.assertIn('android.intent.action.VIEW', manifest)
+            self.assertIn('android:autoVerify="true"', manifest)
+            self.assertIn('android:host="blueski.top"', manifest)
+            self.assertIn('android:host="www.blueski.top"', manifest)
             self.assertIn('namespace = "com.testagram.app"', gradle)
 
             manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
@@ -96,7 +99,12 @@ A00000000000000000000003 /* Profile */ = {
                 ("RunnerProfile.entitlements", "development"),
             ):
                 with (root / "ios/Runner" / name).open("rb") as stream:
-                    self.assertEqual(plistlib.load(stream)["aps-environment"], expected)
+                    entitlement = plistlib.load(stream)
+                    self.assertEqual(entitlement["aps-environment"], expected)
+                    self.assertEqual(
+                        entitlement["com.apple.developer.associated-domains"],
+                        ["applinks:blueski.top", "applinks:www.blueski.top"],
+                    )
 
             with (root / "ios/Runner/Info.plist").open("rb") as stream:
 
