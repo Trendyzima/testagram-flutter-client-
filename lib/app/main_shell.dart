@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
@@ -66,14 +69,28 @@ class _MainShellState extends State<MainShell> {
   final Set<String> _followingSuggestions = {};
   Map<String, dynamic>? _sidebarProfile;
   bool _loadingSidebarContext = false;
+  late final AppLinks _appLinks;
+  StreamSubscription<Uri>? _deepLinkSubscription;
+  String? _lastHandledDeepLink;
 
   @override
   void initState() {
     super.initState();
+    _lastHandledDeepLink = widget.initialDeepLink;
+    _appLinks = AppLinks();
+    _deepLinkSubscription = _appLinks.uriLinkStream.listen((uri) {
+      if (!mounted) return;
+      final incoming = uri.toString();
+      if (incoming == _lastHandledDeepLink) return;
+      _lastHandledDeepLink = incoming;
+      _openDeepLink(incoming);
+    }, onError: (_) {
+      // Ignore malformed platform link events; the current authenticated route remains active.
+    });
     _loadSidebarTrends();
     _loadSidebarContext();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _openInitialDeepLink();
+      _openDeepLink();
     });
   }
 
@@ -217,8 +234,8 @@ class _MainShellState extends State<MainShell> {
     (16, Icons.history_rounded, Icons.history_rounded, 'History'),
   ];
 
-  Future<void> _openInitialDeepLink() async {
-    final link = TestagramDeepLink.parse(widget.initialDeepLink);
+  Future<void> _openDeepLink([String? raw]) async {
+    final link = TestagramDeepLink.parse(raw ?? widget.initialDeepLink);
     if (link == null || !mounted) return;
     switch (link.kind) {
       case TestagramDeepLinkKind.wallet:
@@ -947,6 +964,12 @@ class _MainShellState extends State<MainShell> {
         SavedPostsScreen(api: widget.api),
         BrowsingHistoryScreen(api: widget.api),
       ];
+
+  @override
+  void dispose() {
+    _deepLinkSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
