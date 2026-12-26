@@ -40,11 +40,9 @@ The callback state is namespaced with `testagram_mobile_blogger_v1_` so the Work
 
 ## Platform association release gates
 
-This repository currently has Dart client sources but no Android or iOS runner projects. Before native deep links can be accepted:
-- Android must host a verified `/.well-known/assetlinks.json` matching the release package and signing certificate.
-- iOS must host `/.well-known/apple-app-site-association` and ship the matching Associated Domains entitlement.
-- Cold-start and warm-start link delivery must be tested on signed Android and iOS builds.
-- Web routing, this Dart parser and a successful web build do not prove native App Links or Universal Links.
+The Flutter client now listens for incoming links while running and retains the latest destination across the sign-in gate. The authenticated shell routes warm links through the same allow-listed parser used for cold-start links; repeated delivery of the same URI is ignored. Android generation adds verified HTTPS VIEW filters for `blueski.top` and `www.blueski.top`, and iOS generation adds matching Associated Domains entitlements.
+
+These native declarations do not by themselves make operating-system link verification pass. The production host must serve `/.well-known/assetlinks.json` containing the actual Android release signing-certificate fingerprint and `/.well-known/apple-app-site-association` containing the actual Apple Team ID and bundle ID. Those signing identities must not be guessed or fabricated. Cold-start and warm-start link delivery still require signed-device verification after the exact association documents are published.
 
 ## Remaining link coverage
 
