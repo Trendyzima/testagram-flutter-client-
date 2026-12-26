@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/app_config.dart';
@@ -87,10 +88,23 @@ class _AuthGateState extends State<AuthGate> {
   FirebasePushRegistration? _pushRegistration;
   Future<void>? _pushRegistrationStart;
   bool _consentPromptChecked = false;
+  late final AppLinks _appLinks;
+  StreamSubscription<Uri>? _deepLinkSubscription;
+  late String _pendingDeepLink;
 
   @override
   void initState() {
     super.initState();
+    _pendingDeepLink = widget.initialDeepLink;
+    _appLinks = AppLinks();
+    _deepLinkSubscription = _appLinks.uriLinkStream.listen((uri) {
+      if (!mounted) return;
+      final incoming = uri.toString();
+      if (incoming == _pendingDeepLink) return;
+      setState(() => _pendingDeepLink = incoming);
+    }, onError: (_) {
+      // Invalid platform link events do not change the pending authenticated destination.
+    });
     _restore();
   }
 
@@ -355,6 +369,7 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
+    _deepLinkSubscription?.cancel();
     final pushRegistration = _pushRegistration;
     if (pushRegistration != null) {
       unawaited(pushRegistration.dispose());
@@ -416,7 +431,7 @@ class _AuthGateState extends State<AuthGate> {
       return AuthScreen(
         authClient: widget.authClient,
         onSignedIn: _onSignedIn,
-        initialDeepLink: widget.initialDeepLink,
+        initialDeepLink: _pendingDeepLink,
         enableIdentityRegistration: AppConfig.enableIdentityRegistrationUi,
       );
     }
@@ -425,7 +440,7 @@ class _AuthGateState extends State<AuthGate> {
     }
     return MainShell(
       api: _api!,
-      initialDeepLink: widget.initialDeepLink,
+      initialDeepLink: _pendingDeepLink,
       onSignOut: _signOut,
       themeMode: widget.themeMode,
       onThemeModeChanged: widget.onThemeModeChanged,
