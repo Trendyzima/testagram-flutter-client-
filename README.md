@@ -22,7 +22,7 @@ This current contract supersedes older README references to six, seven, eight or
 | the-algorithm | Deterministic ranking logic, research and offline evaluation | No independent public ranking runtime |
 | communitynotes | Community context/notes methodology, scoring research and offline evaluation | Main owns notes and moderation state |
 | Testagram-backend- | Isolated temporary InstaBox video-discovery/validation worker and reusable ingestion logic | Optional bounded worker; not a second product backend |
-| Testagram-data-centre- | Data lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance | Supporting CI/conformance node; no production runtime |
+| Testagram-data-centre- | Data lifecycle, retention, expiry, deletion, recovery, privacy and resource-boundary conformance | Supporting CI/conformance node; no production runtime |
 
 ### Unified video ingestion and delivery
 
@@ -86,9 +86,9 @@ The production mobile video feed is `BloggerVideoFeedScreen` and calls Main's `/
 
 **Still required before claiming full mobile acceptance:** shared typed media DTO adoption across the composer and feeds; multiple-photo batches; real-account Google OAuth and member-owned Blogger image/video publish/reconciliation tests; and physical Android verification of cold/warm callbacks, refresh rotation/replay revocation, logout, native seeking and Blogger token-player recovery. The staging video test is useful regression coverage, but it does not replace live provider/device acceptance.
 
-The current Main-backed mobile shell deliberately limits its supported product surface to feed, account and Blogger publishing. Legacy messaging/calls, wallet, discovery, federation settings and other modules must not be treated as complete until each is migrated to reviewed Main API contracts and accepted end to end.
+The current Main-backed mobile shell deliberately limits its supported product surface to feed, account and Blogger publishing. Messaging/calls, wallet, discovery, federation settings and other modules remain outside the supported surface until they are implemented against reviewed Main API contracts and accepted end to end.
 
-The previous HLS/video-manifest client screens remain only as legacy migration code and are no longer routed from the main mobile navigation. They must not be reintroduced as a parallel publishing or storage pipeline.
+Archived HLS/video-manifest client screens are inactive and are not part of the new mobile product. They must not be routed from main navigation or reintroduced as a parallel publishing or storage pipeline.
 
 ## Local validation
 
