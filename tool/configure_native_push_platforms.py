@@ -112,13 +112,42 @@ def configure_android(root: Path) -> None:
                 f"Generated Android MainActivity was not found for Testagram OAuth callback {callback_path}."
             )
         manifest_source = updated
+    app_link_filter = """
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="blueski.top" android:pathPrefix="/" />
+                <data android:scheme="https" android:host="www.blueski.top" android:pathPrefix="/" />
+            </intent-filter>
+        """
+    if 'android:autoVerify="true"' not in manifest_source:
+        updated, activity_count = activity_pattern.subn(
+            lambda match: match.group(1) + match.group(2) + app_link_filter + match.group(3),
+            manifest_source,
+            count=1,
+        )
+        if activity_count != 1:
+            raise ValueError("Generated Android MainActivity was not found for Blueski HTTPS App Links.")
+        manifest_source = updated
     manifest.write_text(manifest_source, encoding="utf-8")
 
 
 def _write_entitlement(path: Path, environment: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as stream:
-        plistlib.dump({"aps-environment": environment}, stream, fmt=plistlib.FMT_XML, sort_keys=True)
+        plistlib.dump(
+            {
+                "aps-environment": environment,
+                "com.apple.developer.associated-domains": [
+                    "applinks:blueski.top",
+                    "applinks:www.blueski.top",
+                ],
+            },
+            stream,
+            fmt=plistlib.FMT_XML,
+            sort_keys=True,
+        )
 
 
 def _set_runner_entitlements(project: str) -> str:
