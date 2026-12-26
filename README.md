@@ -21,38 +21,36 @@ This current contract supersedes older README references to six, seven, eight or
 | cdn- | Media-origin compatibility, HTTP range, cache and playback conformance tests | Compatibility tooling; no canonical media store |
 | the-algorithm | Deterministic ranking logic, research and offline evaluation | No independent public ranking runtime |
 | communitynotes | Community context/notes methodology, scoring research and offline evaluation | Main owns notes and moderation state |
-| Testagram-backend- | Isolated temporary InstaBox video-discovery/validation worker and reusable ingestion logic | Optional bounded worker; not a second product backend |
+| Testagram-backend- | Optional bounded Blogger video-feed metadata ingestion/staging worker | Metadata-only, four-hour scratch TTL; no general backend or media-byte authority |
 | Testagram-data-centre- | Data lifecycle, retention, expiry, deletion, recovery, privacy and resource-boundary conformance | Supporting CI/conformance node; no production runtime |
 
-### Unified video ingestion and delivery
+### Main-owned video feed and playback
 
-The optional InstaBox worker reads only public Blogger feed metadata for explicitly connected member-owned blogs. Custom-domain Blogger blogs remain supported through Main's normal synchronization path.
+Main owns member identity, Blogger OAuth grants, connected-blog ownership, feed discovery, public visibility, the durable D1 video catalogue, feed APIs and deployment. The optional Backend worker is only a metadata discovery accelerator; Flutter never calls it directly.
 
-1. Main is authoritative for member identity, Google/Blogger grants, connected blog IDs, ownership, public visibility, the durable D1 video catalogue, feed APIs and deployment.
-2. Main schedules bounded jobs for the optional dedicated worker in Testagram-backend-. The worker reads public Blogger metadata only for explicitly connected member-owned blogs; it does not own users, sessions, social records or the permanent catalogue. Actions Rank performs CI and offline evaluation, not production ingestion.
-3. Worker results use a versioned Testagram API contract. Main independently re-fetches the exact Blogger post using the member's own OAuth grant and verifies the ownership ledger, connected blog, public visibility, canonical URL, LIVE status, native-video classification and idempotency before durable promotion.
-4. Blogger remains the canonical binary host for public Blogger videos. D1 stores durable metadata and stable pagination keys, not video bytes. No temporary worker URL may enter a public feed.
-5. The webapp and Flutter consume Main's public video/feed APIs. CDN and Flutter tests verify byte-range playback, seeking, buffering and Blogger's native video.g player.
-6. Federation carries eligible public activity references without copying media. Ranking can reorder only Main-authorized candidate IDs. Community Notes adds separately attributed context and never silently edits source posts.
-7. When InstaBox is idle or unavailable, previously indexed feed entries remain available. New discovery waits for the next successful run. Playback still depends on the canonical Blogger source being reachable.
+1. Main selects candidates only from explicitly connected member-owned Blogger blogs and applies privacy, ownership, moderation and publication checks.
+2. The optional Backend worker may return bounded public Blogger feed metadata. Its output is untrusted; Main re-fetches the exact Blogger post with that member's OAuth grant and verifies ownership, canonical URL, LIVE status, native-video classification and idempotency before admission.
+3. Blogger remains the canonical binary host for member-owned public videos. D1 stores durable metadata and stable pagination keys, not video bytes.
+4. Flutter consumes only Main's documented public video/feed APIs. Verified direct Blogger CDN URLs use native Android playback when byte-range support is confirmed; opaque video.g references use Blogger's own player.
+5. When the optional worker is unavailable, previously verified feed entries remain available. New discovery waits for Main's next successful sync; playback continues to use the canonical Blogger source.
+6. Federation carries eligible public activity references; ranking may reorder only Main-authorized candidate IDs; Community Notes adds separately attributed context and never edits source posts.
 
-### InstaBox resource and lifecycle policy
+### Mobile client safety
 
-- Run only a dedicated video-ingestion workload, not the retired general-purpose Go API/PostgreSQL/MinIO stack.
-- Wake only for real bounded jobs; no artificial keepalive probes or endless resume loops.
-- Enforce job deadlines, concurrency limits, download byte caps, CPU/memory limits, disk watermarks, per-job scratch directories, log rotation and cleanup on success, failure, timeout and restart.
-- Persist checkpoints and accepted metadata outside the worker before deleting scratch data. Never delete persistent databases, volumes or user media during cleanup.
-- Allow provider auto-pause after each bounded batch. Main's durable admission is capped at six jobs per rolling hour and a 30-minute per-blog cooldown. D1 candidate queue is capped at 500 pending metadata rows with a four-hour TTL; verification is limited to ten candidates, concurrency five and five-second requests. The worker has a separate ceiling of 12 jobs/hour and a 15-minute per-blog cooldown. Provider idle pauses are respected; no keep-alive traffic or wake loops are used. Disposable-machine deletion is allowed only after proving no durable state is stored on that machine.
-- Keep secrets in approved GitHub Actions/Worker secret stores. Never put InstaBox credentials, Google grants or service tokens in client code, logs or committed files.
-- Existing authentication, member-owned Blogger ownership and canonical production domains remain unchanged.
+- Never call the optional VPS worker directly or embed its hostname, credentials or temporary URLs in the app.
+- Never store Blogger OAuth client secrets, refresh tokens, D1 credentials or Cloudflare tokens in the client.
+- Never upload member media bytes to the staging worker or treat it as a permanent media origin.
+- Preserve Main's privacy, visibility, block, moderation and audience decisions. Do not expose a post or media reference merely because a URL is reachable.
+- Respect bounded retries, timeouts and pagination. If discovery is delayed, keep already verified feed entries usable.
+- Keep device playback native for verified direct Blogger media and preserve the exact opaque Blogger video.g URL when Blogger's own player is required.
 
 ### Integration acceptance
 
-Prove duplicate-safe discovery; Main-side ownership and visibility enforcement; durable feed availability while InstaBox is stopped; stable pagination; transient-fetch recovery; cleanup after success and crash; resource-limit enforcement; Blogger-native playback and HTTP range behavior; and no authentication regression. A green repository build alone is not system acceptance.
+Prove Main-authorized candidate IDs; member/blog ownership and visibility; stable pagination; Blogger-native playback and byte-range behavior; opaque video.g player recovery; cold/warm mobile OAuth callbacks; refresh rotation and replay revocation; and continued access to previously verified feeds when the optional worker is stopped. A green Flutter build alone does not prove live Blogger publishing or physical-device playback.
 
 **This repository owns:** Android/mobile navigation, presentation, device permissions, local media selection, secure client-side session handling, feed UX, native playback and resilient pagination.
 
-**Video integration:** consume only Main's documented public video/feed APIs; use verified direct Blogger media with native playback when supported; preserve Blogger's exact opaque video.g player URL when that is the valid provider reference; handle cold starts, transient source failures, retryable reads and pagination. Never call InstaBox directly or embed its credentials/URLs in the app. Authentication remains untouched.
+**Video integration:** consume only Main's documented public video/feed APIs; use verified direct Blogger media with native playback when supported; preserve Blogger's exact opaque video.g player URL when that is the valid provider reference; handle cold starts, transient source failures, retryable reads and pagination. Never call the optional VPS worker directly or embed its credentials/URLs in the app. Authentication follows Main's reviewed mobile OAuth/session contract.
 
 ---
 
@@ -86,7 +84,7 @@ The production mobile video feed is `BloggerVideoFeedScreen` and calls Main's `/
 
 **Still required before claiming full mobile acceptance:** shared typed media DTO adoption across the composer and feeds; multiple-photo batches; real-account Google OAuth and member-owned Blogger image/video publish/reconciliation tests; and physical Android verification of cold/warm callbacks, refresh rotation/replay revocation, logout, native seeking and Blogger token-player recovery. The staging video test is useful regression coverage, but it does not replace live provider/device acceptance.
 
-The current Main-backed mobile shell deliberately limits its supported product surface to feed, account and Blogger publishing. Messaging/calls, wallet, discovery, federation settings and other modules remain outside the supported surface until they are implemented against reviewed Main API contracts and accepted end to end.
+The production entrypoint defaults to MainMobileAuthClient and MainBloggerShell/MainBloggerApi. Its supported surface includes account/auth, public feed, explore/search, Blogger text/image/video publishing, video playback, notifications and read-only message metadata. Secure message sending/body access, calls, wallet, federation controls and other advanced modules remain disabled until their E2EE/API contracts are implemented and accepted end to end. The alternate NativeAuthClient/BackendApi path is not the default production route; do not expose its registered-only operations until they are reviewed in testagram-api and implemented by Main.
 
 Archived HLS/video-manifest client screens are inactive and are not part of the new mobile product. They must not be routed from main navigation or reintroduced as a parallel publishing or storage pipeline.
 
