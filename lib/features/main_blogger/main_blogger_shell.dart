@@ -840,55 +840,101 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   }
 
   bool _isSafeFederationUri(Uri? uri) {
-    if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty || (uri.hasPort && uri.port != 443)) return false;
+    if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty ||
+        uri.hasFragment || (uri.hasPort && uri.port != 443)) return false;
     final host = uri.host.toLowerCase();
-    if (host == 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return false;
-    if (RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(host)) return false;
-    if (host == '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) return false;
+    if (host.isEmpty || !host.contains('.') || host.endsWith('.') ||
+        host == 'localhost' || host.endsWith('.localhost') ||
+        host.endsWith('.local') || host.endsWith('.internal') ||
+        host.endsWith('.test') || host.endsWith('.invalid') ||
+        host.endsWith('.onion')) return false;
+    if (RegExp(r'^\\d{1,3}(\\.\\d{1,3}){3}$').hasMatch(host) ||
+        host.contains(':') || host.startsWith('[')) return false;
     return true;
   }
 
   Widget _federatedPostCard(Map<String, dynamic> post) {
-    final actorUrl = (post['actorUrl'] ?? '').toString();
-    final actor = Uri.tryParse(actorUrl);
-    final safeActor = _isSafeFederationUri(actor);
-    final author = (post['author'] ?? post['handle'] ?? 'Fediverse member').toString();
-    final handle = (post['handle'] ?? '').toString();
-    final title = (post['title'] ?? '').toString();
-    final postUrl = (post['url'] ?? '').toString();
-    final postUri = Uri.tryParse(postUrl);
-    final attachments = post['attachments'] is List ? (post['attachments'] as List).whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList() : <Map<String, dynamic>>[];
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const CircleAvatar(child: Icon(Icons.public_rounded, size: 18)),
-            const SizedBox(width: 9),
-            Expanded(child: InkWell(
-              onTap: safeActor ? () => _showFederatedProfile(post) : null,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(author, style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text(handle, style: Theme.of(context).textTheme.labelSmall),
-              ]),
-            )),
-            const Chip(label: Text('Fediverse')),
+    return StatefulBuilder(builder: (context, setCardState) {
+      final actorUrl = (post['actorUrl'] ?? '').toString();
+      final actor = Uri.tryParse(actorUrl);
+      final safeActor = _isSafeFederationUri(actor);
+      final author = (post['author'] ?? post['handle'] ?? 'Fediverse member').toString();
+      final handle = (post['handle'] ?? '').toString();
+      final title = (post['title'] ?? '').toString();
+      final postUrl = (post['url'] ?? '').toString();
+      final postUri = Uri.tryParse(postUrl);
+      final objectId = (post['objectId'] ?? '').toString();
+      final attachments = post['attachments'] is List
+          ? (post['attachments'] as List).whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList()
+          : <Map<String, dynamic>>[];
+      var liked = post['liked'] == true;
+      var boosted = post['boosted'] == true;
+      var likeCount = int.tryParse((post['likes'] ?? 0).toString()) ?? 0;
+      var busy = false;
+      Future<void> interact(String type, bool active) async {
+        if (busy || objectId.isEmpty) return;
+        setCardState(() => busy = true);
+        try {
+          await widget.api.setFederatedInteraction(objectId: objectId, type: type, active: active);
+          setCardState(() {
+            if (type == 'Like') {
+              liked = active;
+              likeCount = (likeCount + (active ? 1 : -1)).clamp(0, 1 << 30);
+            } else {
+              boosted = active;
+            }
+          });
+        } catch (error) {
+          if (mounted) ScaffoldMessenger.of(this.context).showSnackBar(
+            SnackBar(content: Text('Federated action failed: $error')),
+          );
+        } finally {
+          setCardState(() => busy = false);
+        }
+      }
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const CircleAvatar(child: Icon(Icons.public_rounded, size: 18)),
+              const SizedBox(width: 9),
+              Expanded(child: InkWell(
+                onTap: safeActor ? () => _showFederatedProfile(post) : null,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(author, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(handle, style: Theme.of(context).textTheme.labelSmall),
+                ]),
+              )),
+              const Chip(label: Text('Fediverse')),
+            ]),
+            const SizedBox(height: 10),
+            if (title.isNotEmpty) Text(title, style: Theme.of(context).textTheme.bodyLarge),
+            for (final attachment in attachments.take(4)) _federatedAttachment(attachment),
+            const Divider(height: 20),
+            Wrap(spacing: 4, children: [
+              TextButton.icon(
+                onPressed: busy || objectId.isEmpty ? null : () => interact('Like', !liked),
+                icon: Icon(liked ? Icons.favorite : Icons.favorite_border, size: 18),
+                label: Text('Like $likeCount'),
+              ),
+              TextButton.icon(
+                onPressed: busy || objectId.isEmpty ? null : () => interact('Announce', !boosted),
+                icon: Icon(boosted ? Icons.repeat_on : Icons.repeat, size: 18),
+                label: Text(boosted ? 'Boosted' : 'Boost'),
+              ),
+              TextButton(onPressed: safeActor ? () => _showFederatedProfile(post) : null, child: const Text('Profile')),
+              TextButton.icon(
+                onPressed: _isSafeFederationUri(postUri) ? () => launchUrl(postUri!, mode: LaunchMode.externalApplication) : null,
+                icon: const Icon(Icons.open_in_new_rounded, size: 16), label: const Text('Original'),
+              ),
+            ]),
           ]),
-          const SizedBox(height: 10),
-          if (title.isNotEmpty) Text(title, style: Theme.of(context).textTheme.bodyLarge),
-          for (final attachment in attachments.take(4)) _federatedAttachment(attachment),
-          Align(alignment: Alignment.centerRight, child: Wrap(spacing: 6, children: [
-            TextButton(onPressed: safeActor ? () => _showFederatedProfile(post) : null, child: const Text('Profile')),
-            TextButton.icon(
-              onPressed: _isSafeFederationUri(postUri) ? () => launchUrl(postUri!, mode: LaunchMode.externalApplication) : null,
-              icon: const Icon(Icons.open_in_new_rounded, size: 16), label: const Text('Original'),
-            ),
-          ])),
-        ]),
-      ),
-    );
+        ),
+      );
+    });
   }
 
   Widget _federatedAttachment(Map<String, dynamic> attachment) {
