@@ -125,6 +125,9 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
       final rows = raw is List ? raw : const <dynamic>[];
       final videos = ShortsFeedPolicy.parsePosts(rows);
       final summaries = await Future.wait(videos.map((item) async {
+        // Federated object IDs are remote HTTPS identities, not local UUIDs.
+        // Their signed interaction state arrives with the remote feed object.
+        if (item.isFederated) return <String, dynamic>{};
         try {
           return _data(await widget.api.getPostInteractionSummary(item.postId));
         } catch (_) {
@@ -139,13 +142,15 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
         for (var index = 0; index < videos.length; index++) {
           final item = videos[index];
           if (!existing.add(item.postId)) continue;
-          final summary = summaries[index];
-          item.post['is_liked'] = summary['is_liked'] == true;
-          item.post['is_reposted'] = summary['is_reposted'] == true;
-          item.post['is_bookmarked'] = summary['is_bookmarked'] == true;
-          item.post['likes_count'] = summary['likes'] ?? item.post['likes_count'];
-          item.post['replies_count'] = summary['replies'] ?? item.post['replies_count'];
-          item.post['reposts_count'] = summary['reposts'] ?? item.post['reposts_count'];
+          if (!item.isFederated) {
+            final summary = summaries[index];
+            item.post['is_liked'] = summary['is_liked'] == true;
+            item.post['is_reposted'] = summary['is_reposted'] == true;
+            item.post['is_bookmarked'] = summary['is_bookmarked'] == true;
+            item.post['likes_count'] = summary['likes'] ?? item.post['likes_count'];
+            item.post['replies_count'] = summary['replies'] ?? item.post['replies_count'];
+            item.post['reposts_count'] = summary['reposts'] ?? item.post['reposts_count'];
+          }
           _items.add(item);
         }
         _cursor = (data['next_cursor'] ?? '').toString();
