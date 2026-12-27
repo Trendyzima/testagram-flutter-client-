@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -386,6 +387,21 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
     ));
   }
 
+  Future<void> _likeOnDoubleTap(ShortsFeedItem item) async {
+    if (item.post['is_liked'] != true) await _toggleLike(item);
+  }
+
+  Future<void> _shareVideo(ShortsFeedItem item) async {
+    final link = ShortsFeedPolicy.shareLink(item);
+    if (link.isEmpty) return;
+    final caption = item.caption.trim();
+    await Clipboard.setData(ClipboardData(text: caption.isEmpty ? link : '$caption\n$link'));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Video link copied. Share it anywhere.')),
+    );
+  }
+
   Widget _emptyState() {
     if (_loading) {
       return const Center(child: CircularProgressIndicator(color: Colors.white));
@@ -438,6 +454,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => _togglePlayback(index),
+          onDoubleTap: () => _likeOnDoubleTap(item),
           child: Container(
             color: Colors.black,
             alignment: Alignment.center,
@@ -453,7 +470,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
                   )
                 : initialized
                     ? FittedBox(
-                        fit: BoxFit.cover,
+                        fit: BoxFit.contain,
                         clipBehavior: Clip.hardEdge,
                         child: SizedBox(
                           width: player!.value.size.width,
@@ -541,6 +558,12 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
                 tooltip: 'Save',
                 busy: _busyActions.contains('${item.postId}:bookmark'),
                 onTap: () => _toggleBookmark(item),
+              ),
+              const SizedBox(height: 14),
+              _ShortAction(
+                icon: Icons.share_rounded,
+                tooltip: 'Share',
+                onTap: () => _shareVideo(item),
               ),
               const SizedBox(height: 14),
               _ShortAction(
