@@ -2,6 +2,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:testagram/features/shorts/shorts_feed_policy.dart';
 
 void main() {
+  test('builds a canonical Blueski deep link for sharing Blogger and native posts', () {
+    final blogger = ShortsFeedPolicy.fromPost({
+      'id': 'post-1',
+      'url': 'https://member.example.com/2026/12/my-video.html',
+      'media_urls': ['https://cdn.example.com/video.mp4'],
+      'media_content_types': ['video/mp4'],
+    })!;
+    expect(
+      ShortsFeedPolicy.shareLink(blogger),
+      'https://blueski.top/#/post?key=https%3A%2F%2Fmember.example.com%2F2026%2F12%2Fmy-video.html',
+    );
+
+    final native = ShortsFeedPolicy.fromPost({
+      'id': 'native-1',
+      'media_urls': ['https://cdn.example.com/native.mp4'],
+      'media_content_types': ['video/mp4'],
+    })!;
+    expect(
+      ShortsFeedPolicy.shareLink(native),
+      'https://blueski.top/#/post?key=native-1',
+    );
+  });
+
+
   test('extracts the first HTTPS video attachment and its viewer authorization', () {
     final item = ShortsFeedPolicy.fromPost({
       'id': 'post-1',
