@@ -454,6 +454,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
         _nextStartIndex = page.nextStartIndex;
         _nextFederatedOffset = page.nextFederatedOffset;
         _hasMore = page.hasMore;
+        _error = page.sourceWarning;
         _loading = false;
       });
       _loadEngagementFor(page.posts);
@@ -479,6 +480,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
         _nextStartIndex = page.nextStartIndex;
         _nextFederatedOffset = page.nextFederatedOffset;
         _hasMore = page.hasMore;
+        _error = page.sourceWarning;
         _loadingMore = false;
       });
       if (newPosts.isNotEmpty) _loadEngagementFor(newPosts);
@@ -583,6 +585,26 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
                     active: widget.isActive && index == _active,
                   ),
                 ),
+                if (_error != null && _posts.isNotEmpty)
+                  Positioned(
+                    top: 58,
+                    left: 16,
+                    right: 16,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC17191F),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(color: Colors.white70, fontSize: 11),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   top: 8,
                   left: 16,
