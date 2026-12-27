@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:testagram_flutter/features/shorts/blogger_video_creator_policy.dart';
+import 'package:testagram/features/shorts/blogger_video_creator_policy.dart';
 
 void main() {
   test('opens the selected member-owned Blogger posts dashboard', () {
