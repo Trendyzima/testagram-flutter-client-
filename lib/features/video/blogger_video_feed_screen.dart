@@ -670,7 +670,8 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     }
     if (oldWidget.active != widget.active) {
       if (widget.active) {
-        if (_playback?.mode == BloggerPlaybackMode.native) {
+        if (_playback?.mode == BloggerPlaybackMode.native ||
+            _playback?.mode == BloggerPlaybackMode.remoteNative) {
           _player?.play();
         } else {
           _start();
@@ -692,7 +693,8 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
         _web?.loadRequest(Uri.parse('about:blank'));
       }
     } else if (widget.active) {
-      if (_playback?.mode == BloggerPlaybackMode.native) {
+      if (_playback?.mode == BloggerPlaybackMode.native ||
+          _playback?.mode == BloggerPlaybackMode.remoteNative) {
         _player?.play();
       } else {
         _start();
@@ -979,10 +981,13 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _resolving = true;
     setState(() { _loading = true; _failed = false; _error = null; });
     try {
-      final playback = await widget.client.resolve(widget.post.postKey);
+      final playback = widget.post.isFederated
+          ? widget.client.resolveFederated(widget.post)
+          : await widget.client.resolve(widget.post.postKey);
       if (!mounted || !widget.active) return;
       _playback = playback;
-      if (playback.mode == BloggerPlaybackMode.native) {
+      if (playback.mode == BloggerPlaybackMode.native ||
+          playback.mode == BloggerPlaybackMode.remoteNative) {
         final player = VideoPlayerController.networkUrl(playback.url);
         _player = player;
         await player.initialize();
@@ -1036,7 +1041,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   }
 
   Future<void> _openPost() async {
-    final uri = Uri.tryParse(widget.post.postKey);
+    final uri = Uri.tryParse(widget.post.canonicalUrl ?? widget.post.postKey);
     if (uri != null && uri.scheme == 'https') {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -1057,10 +1062,10 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   }
 
   Future<void> _copyPostLink() async {
-    await Clipboard.setData(ClipboardData(text: widget.post.postKey));
+    await Clipboard.setData(ClipboardData(text: widget.post.canonicalUrl ?? widget.post.postKey));
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('Blogger video link copied')),
+      const SnackBar(content: Text('Video link copied')),
     );
   }
 
@@ -1109,7 +1114,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(Icons.error_outline, color: Colors.white70, size: 42),
-                  Text(_error ?? 'Blogger video unavailable',
+                  Text(_error ?? 'Video unavailable',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white)),
                   const SizedBox(height: 12),
@@ -1179,7 +1184,15 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
                   style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900),
                 ),
               ),
-              const SizedBox(height: 18),
+              if (widget.post.isFederated && (widget.post.actorUrl ?? '').isNotEmpty) ...[
+                _BloggerVideoRailAction(
+                  icon: _following ? Icons.person_remove_alt_1_rounded : Icons.person_add_alt_1_rounded,
+                  label: _followPending ? 'Requested' : _following ? 'Following' : 'Follow',
+                  color: _following ? Colors.lightGreenAccent : Colors.white,
+                  onTap: _busyFollow ? () {} : _toggleFollow,
+                ),
+                const SizedBox(height: 18),
+              ],
               _BloggerVideoRailAction(
                 icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                 label: _likeCount == 0 ? 'Like' : '$_likeCount',
