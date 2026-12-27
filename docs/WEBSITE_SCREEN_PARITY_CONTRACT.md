@@ -84,3 +84,10 @@ Status is an engineering baseline, not a claim that every website route currentl
 - Slice 6: Marketplace, Creator Studio/Monetization, Moderation and Social Desk.
 
 Each slice must be built, integrated with Main, run, fixed and verified before it is described as complete. Do not mark the entire app as a website replica until all 28 registered page types and the website's supported interactions have passed the acceptance criteria.
+
+
+## Federation parity
+
+The Flutter client consumes the same Main-owned ActivityPub discovery and account settings APIs as the web application. The Home timeline interleaves Blogger and federated public posts chronologically; Explore surfaces a remote conversation rail; Search can show the federated result group when Main returns it. Remote actors open as remote profiles with their canonical actor URL, instance handle and explicit Follow action. The local account profile exposes the member's own federation identity state and links to the full federation control panel.
+
+Remote attachment URLs are validated as HTTPS and rendered directly from the originating server. The client must not upload, mirror, proxy or persist remote media bytes in Blogger, app storage, CDN or VPS. If a remote instance is unavailable, locally loaded Blogger content remains usable. ActivityPub follow acceptance and remote profile details are controlled by Main and the remote server; the client must not simulate success.
