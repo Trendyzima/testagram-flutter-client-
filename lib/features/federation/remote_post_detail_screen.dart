@@ -71,7 +71,7 @@ class _RemotePostDetailScreenState extends State<RemotePostDetailScreen> {
 
   static int _count(dynamic value) {
     if (value is int) return value < 0 ? 0 : value;
-    return int.tryParse(value?.toString() ?? '')?.clamp(0, 1 << 30) ?? 0;
+    return int.tryParse(value?.toString() ?? '')?.clamp(0, 1 << 30).toInt() ?? 0;
   }
 
   @override
@@ -117,10 +117,10 @@ class _RemotePostDetailScreenState extends State<RemotePostDetailScreen> {
       setState(() {
         if (isLike) {
           _liked = confirmed;
-          _likes = (_likes + (confirmed ? 1 : -1)).clamp(0, 1 << 30);
+          _likes = (_likes + (confirmed ? 1 : -1)).clamp(0, 1 << 30).toInt();
         } else {
           _boosted = confirmed;
-          _boosts = (_boosts + (confirmed ? 1 : -1)).clamp(0, 1 << 30);
+          _boosts = (_boosts + (confirmed ? 1 : -1)).clamp(0, 1 << 30).toInt();
         }
         _actionMessage = type == 'Like'
             ? (confirmed ? 'Like queued for the originating instance.' : 'Like withdrawn.')
@@ -353,6 +353,7 @@ class _RemotePostDetailScreenState extends State<RemotePostDetailScreen> {
               maxLines: 5,
               maxLength: 5000,
               enabled: !_busyReply,
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 hintText: 'Write a public reply…',
@@ -390,7 +391,7 @@ class _RemotePostDetailScreenState extends State<RemotePostDetailScreen> {
           ],
           if (_actionError != null) ...[
             const SizedBox(height: 10),
-            Text(_actionError!, style: TextStyle(color: theme.colorScheme.error), role: null),
+            Text(_actionError!, style: TextStyle(color: theme.colorScheme.error)),
           ],
           if (_actionMessage != null) ...[
             const SizedBox(height: 10),
