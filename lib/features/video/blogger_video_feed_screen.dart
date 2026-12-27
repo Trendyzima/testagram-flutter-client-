@@ -631,6 +631,9 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   bool _reposted = false;
   bool _busyLike = false;
   bool _busyRepost = false;
+  bool _following = false;
+  bool _followPending = false;
+  bool _busyFollow = false;
   bool _engagementChangedLocally = false;
   int _likeCount = 0;
   int _commentCount = 0;
@@ -640,11 +643,12 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _liked = widget.engagement['liked'] == true;
-    _likeCount = _count(widget.engagement['likeCount']);
-    _commentCount = _count(widget.engagement['commentCount']);
-    _reposted = widget.engagement['reposted'] == true;
-    _repostCount = _count(widget.engagement['repostCount']);
+    _liked = widget.engagement['liked'] == true || widget.post.liked;
+    _likeCount = _count(widget.engagement['likeCount'] ?? widget.post.likes);
+    _commentCount = _count(widget.engagement['commentCount'] ?? widget.post.replies);
+    _reposted = widget.engagement['reposted'] == true || widget.post.boosted;
+    _repostCount = _count(widget.engagement['repostCount'] ?? widget.post.reposts);
+    _following = widget.post.following;
     if (widget.active) _start();
   }
 
@@ -721,7 +725,13 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _engagementChangedLocally = true;
     setState(() { _busyLike = true; _liked = next; _likeCount += next ? 1 : -1; if (_likeCount < 0) _likeCount = 0; });
     try {
-      final result = _data(await widget.api.setPostLiked(widget.post.postKey, liked: next));
+      final result = widget.post.isFederated
+          ? _data(await widget.client.federationApi!.setFederatedInteraction(
+              objectId: widget.post.objectId ?? widget.post.postKey,
+              type: 'Like',
+              active: next,
+            ))
+          : _data(await widget.api.setPostLiked(widget.post.postKey, liked: next));
       if (!mounted) return;
       if (result.containsKey('count')) setState(() => _likeCount = _count(result['count']));
     } catch (error) {
@@ -741,7 +751,13 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _engagementChangedLocally = true;
     setState(() { _busyRepost = true; _reposted = next; _repostCount += next ? 1 : -1; if (_repostCount < 0) _repostCount = 0; });
     try {
-      final result = _data(await widget.api.setPostReposted(widget.post.postKey, reposted: next));
+      final result = widget.post.isFederated
+          ? _data(await widget.client.federationApi!.setFederatedInteraction(
+              objectId: widget.post.objectId ?? widget.post.postKey,
+              type: 'Announce',
+              active: next,
+            ))
+          : _data(await widget.api.setPostReposted(widget.post.postKey, reposted: next));
       if (!mounted) return;
       if (result.containsKey('count')) setState(() => _repostCount = _count(result['count']));
     } catch (error) {
@@ -755,7 +771,116 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     }
   }
 
+  Future<void> _toggleFollow() async {
+    final federation = widget.client.federationApi;
+    final actorUrl = widget.post.actorUrl ?? '';
+    if (!widget.post.isFederated || federation == null || actorUrl.isEmpty || _busyFollow) return;
+    final follow = !(_following || _followPending);
+    setState(() => _busyFollow = true);
+    try {
+      final result = _data(await federation.setFederatedFollow(
+        actorUrl: actorUrl,
+        following: follow,
+      ));
+      if (!mounted) return;
+      setState(() {
+        _following = result['following'] == true;
+        _followPending = follow && result['pending'] == true;
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('Could not update remote follow: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyFollow = false);
+    }
+  }
+
+  Future<void> _showFederatedReplyComposer() async {
+    final federation = widget.client.federationApi;
+    final objectId = widget.post.objectId ?? widget.post.postKey;
+    if (federation == null || objectId.isEmpty) return;
+    final controller = TextEditingController();
+    var sending = false;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF17191F),
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (context, refreshSheet) => SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Reply to remote conversation · $_commentCount',
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 10),
+                  const Text('Your reply will be signed and delivered to the originating ActivityPub instance.',
+                    style: TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    onChanged: (_) => refreshSheet(() {}),
+                    maxLength: 5000,
+                    minLines: 2,
+                    maxLines: 5,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      hintText: 'Write a public reply…',
+                      hintStyle: TextStyle(color: Colors.white54),
+                      counterStyle: TextStyle(color: Colors.white38),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: sending || controller.text.trim().isEmpty ? null : () async {
+                        refreshSheet(() => sending = true);
+                        try {
+                          await federation.replyToFederatedPost(
+                            objectId: objectId,
+                            content: controller.text,
+                          );
+                          if (!mounted) return;
+                          setState(() => _commentCount += 1);
+                          if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            const SnackBar(content: Text('Reply queued for signed federation delivery.')),
+                          );
+                        } catch (error) {
+                          refreshSheet(() => sending = false);
+                          if (sheetContext.mounted) {
+                            ScaffoldMessenger.maybeOf(sheetContext)?.showSnackBar(
+                              SnackBar(content: Text('Reply could not be sent: $error')),
+                            );
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.send_rounded),
+                      label: Text(sending ? 'Sending…' : 'Send reply'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
   Future<void> _showComments() async {
+    if (widget.post.isFederated) {
+      await _showFederatedReplyComposer();
+      return;
+    }
     final controller = TextEditingController();
     var sending = false;
     try {
