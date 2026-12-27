@@ -856,6 +856,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     final handle = (post['handle'] ?? '').toString();
     final title = (post['title'] ?? '').toString();
     final postUrl = (post['url'] ?? '').toString();
+    final postUri = Uri.tryParse(postUrl);
     final attachments = post['attachments'] is List ? (post['attachments'] as List).whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList() : <Map<String, dynamic>>[];
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -881,7 +882,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           Align(alignment: Alignment.centerRight, child: Wrap(spacing: 6, children: [
             TextButton(onPressed: safeActor ? () => _showFederatedProfile(post) : null, child: const Text('Profile')),
             TextButton.icon(
-              onPressed: postUrl.startsWith('https://') ? () => launchUrl(Uri.parse(postUrl), mode: LaunchMode.externalApplication) : null,
+              onPressed: _isSafeFederationUri(postUri) ? () => launchUrl(postUri!, mode: LaunchMode.externalApplication) : null,
               icon: const Icon(Icons.open_in_new_rounded, size: 16), label: const Text('Original'),
             ),
           ])),
