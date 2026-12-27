@@ -34,6 +34,15 @@ class ShortsFeedItem {
 class ShortsFeedPolicy {
   const ShortsFeedPolicy._();
 
+  /// Builds a Blueski deep link using the same canonical post key as the web client.
+  static String shareLink(ShortsFeedItem item) {
+    final key = (item.post['url'] ?? item.post['canonical_url'] ?? item.postId)
+        .toString()
+        .trim();
+    if (key.isEmpty) return '';
+    return 'https://blueski.top/#/post?key=${Uri.encodeComponent(key)}';
+  }
+
   static List<ShortsFeedItem> parsePosts(Iterable<dynamic> values) {
     final items = <ShortsFeedItem>[];
     final seen = <String>{};
