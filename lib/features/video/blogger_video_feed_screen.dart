@@ -1033,9 +1033,12 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _resolving = true;
     setState(() { _loading = true; _failed = false; _error = null; });
     try {
-      final playback = widget.post.isFederated
-          ? widget.client.resolveFederated(widget.post)
-          : await widget.client.resolve(widget.post.postKey);
+      final BloggerPlayback playback;
+      if (widget.post.isFederated) {
+        playback = widget.client.resolveFederated(widget.post);
+      } else {
+        playback = await widget.client.resolve(widget.post.postKey);
+      }
       if (!mounted || !widget.active) return;
       _playback = playback;
       if (playback.mode == BloggerPlaybackMode.native ||
