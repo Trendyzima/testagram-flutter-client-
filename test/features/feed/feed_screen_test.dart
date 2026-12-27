@@ -628,7 +628,7 @@ void main() {
     await tester.tap(find.text('A public Bluesky post'));
     await tester.pumpAndSettle();
     expect(find.text('Remote post'), findsOneWidget);
-    expect(find.textContaining('Read-only remote snapshot'), findsOneWidget);
+    expect(find.textContaining('This remote object is not an ActivityPub post'), findsOneWidget);
     expect(
       requestedPaths.where((path) => path.contains('/api/social/posts/')),
       isEmpty,
@@ -637,7 +637,7 @@ void main() {
   });
 
 
-  testWidgets('federated feed cards stay read-only and never call local interaction APIs',
+  testWidgets('Bluesky feed cards stay read-only and never call local interaction APIs',
       (tester) async {
     final requestedPaths = <String>[];
     final api = BackendApi(
@@ -696,7 +696,7 @@ void main() {
     await tester.tap(find.text('Open post'));
     await tester.pumpAndSettle();
     expect(find.text('Remote post'), findsOneWidget);
-    expect(find.textContaining('Read-only remote snapshot'), findsOneWidget);
+    expect(find.textContaining('This remote object is not an ActivityPub post'), findsOneWidget);
     expect(
       requestedPaths.where((path) => path.startsWith('/api/social/posts/')),
       isEmpty,
