@@ -103,6 +103,18 @@ class MainBloggerApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> getMe() =>
       _request('GET', '/api/me');
 
+  Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 20, int offset = 0}) =>
+      _request('GET', '/api/federation/discovery', query: {
+        'limit': '${limit.clamp(1, 40)}',
+        'offset': '${offset.clamp(0, 50000)}',
+      });
+
+  Future<Map<String, dynamic>> getFederationSettings() =>
+      _request('GET', '/api/federation/settings');
+
+  Future<Map<String, dynamic>> followFederatedActor(String actorUrl) =>
+      _request('POST', '/api/federation/follow', body: {'actorUrl': actorUrl});
+
   Future<Map<String, dynamic>> getPublicFeed({int maxResults = 40, int startIndex = 1}) =>
       _request(
         'GET',
