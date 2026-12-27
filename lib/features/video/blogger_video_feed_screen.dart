@@ -219,10 +219,14 @@ class BloggerVideoFeedClient {
     final discoveryApi = federationApi;
     if (discoveryApi != null) {
       try {
-        final discovery = await discoveryApi.getFederatedDiscovery(
+        final response = await discoveryApi.getFederatedDiscovery(
           limit: 60,
           offset: federatedOffset,
         );
+        final rawData = response['data'];
+        final discovery = rawData is Map
+            ? Map<String, dynamic>.from(rawData)
+            : response;
         final rawPosts = discovery['posts'];
         final rows = rawPosts is List
             ? rawPosts.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
