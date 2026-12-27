@@ -103,9 +103,10 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   Future<Map<String, dynamic>> getMe() =>
       _request('GET', '/api/me');
 
-  Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 20, int offset = 0}) =>
+  @override
+  Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 60, int offset = 0}) =>
       _request('GET', '/api/federation/discovery', query: {
-        'limit': '${limit.clamp(1, 40)}',
+        'limit': '${limit.clamp(1, 100)}',
         'offset': '${offset.clamp(0, 50000)}',
       });
 
