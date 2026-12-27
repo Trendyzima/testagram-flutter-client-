@@ -34,6 +34,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   Map<String, dynamic> _me = const {};
   List<Map<String, dynamic>> _blogs = const [];
   List<Map<String, dynamic>> _entries = const [];
+  List<Map<String, dynamic>> _federatedPosts = const [];
+  Map<String, dynamic> _federationSettings = const {};
   List<Map<String, dynamic>> _topics = const [];
   List<Map<String, dynamic>> _suggestions = const [];
   List<Map<String, dynamic>> _notifications = const [];
@@ -388,9 +390,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   Future<void> _load() async {
     if (mounted) setState(() { _loading = true; _error = null; _blogSyncPending = false; });
     try {
-      final values = await Future.wait([
+      final values = await Future.wait<Map<String, dynamic>>([
         widget.api.getMe(),
         widget.api.getPublicFeed(maxResults: 40),
+        widget.api.getFederatedDiscovery(limit: 20).catchError((_) => <String, dynamic>{'posts': <dynamic>[]}),
+        widget.api.getFederationSettings().catchError((_) => <String, dynamic>{}),
       ]);
       var meResponse = values[0];
       var feedResponse = values[1];
@@ -442,6 +446,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       final rawBlogs = meResponse['blogs'];
       final feed = feedResponse['feed'];
       final rawEntries = feed is Map ? feed['entry'] : null;
+      final rawFederated = values[2]['posts'];
+      final federationSettings = values[3];
       if (user is! Map || rawBlogs is! List || rawEntries is! List) {
         throw const MainBloggerApiException('Main returned an incomplete account or feed response.');
       }
@@ -452,6 +458,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             .where((value) => const {'ADMIN', 'AUTHOR'}.contains((value['role'] ?? '').toString().toUpperCase()))
             .map((value) => Map<String, dynamic>.from(value)).toList();
         _entries = rawEntries.whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList();
+        _federatedPosts = rawFederated is List
+            ? rawFederated.whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList()
+            : const [];
+        _federationSettings = Map<String, dynamic>.from(federationSettings);
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -584,6 +594,19 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             },
           );
         }).toList()),
+        if (_federatedPosts.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Row(children: [
+            Expanded(child: Text('Across the Fediverse', style: Theme.of(context).textTheme.titleLarge)),
+            Text('${_federatedPosts.length} remote posts', style: Theme.of(context).textTheme.labelSmall),
+          ]),
+          const SizedBox(height: 8),
+          ..._federatedPosts.take(4).map(_federatedPostCard),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: () => launchUrl(Uri.parse('https://blueski.top/#/federation'), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.public, size: 17), label: const Text('Manage federation'),
+          )),
+        ],
         const SizedBox(height: 24),
         Text('Creators to discover', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
@@ -614,6 +637,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     final groups = <String, List<Map<String, dynamic>>>{
       'People': _searchRows('people'),
       'Posts': _searchRows('posts'),
+      'Fediverse': _searchRows('federatedPosts'),
       'Communities': _searchRows('communities'),
       'Questions': _searchRows('questions'),
       'Answers': _searchRows('answers'),
@@ -771,16 +795,17 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         ]),
       ));
     }
-    if (_entries.isEmpty) {
+    final mixed = _mixedFeedEntries;
+    if (mixed.isEmpty) {
       return Center(child: Text(_blogSyncPending
           ? 'Your Blogger posts are still syncing. Testagram will show them as soon as indexing finishes.'
-          : 'No public posts yet.'));
+          : 'No public posts yet. Follow creators on Testagram or the Fediverse to build your world feed.'));
     }
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        itemCount: _entries.length + (_blogSyncPending ? 1 : 0),
+        itemCount: mixed.length + (_blogSyncPending ? 1 : 0),
         itemBuilder: (context, index) {
           if (_blogSyncPending && index == 0) {
             return const ListTile(
@@ -789,7 +814,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
               subtitle: Text('Your feed will update when the first posts finish indexing.'),
             );
           }
-          return _postCard(_entries[index - (_blogSyncPending ? 1 : 0)]);
+          final item = mixed[index - (_blogSyncPending ? 1 : 0)];
+          return item['_source'] == 'federation' ? _federatedPostCard(item) : _postCard(item);
         },
       ),
     );
@@ -963,6 +989,18 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         user: _me,
         blogs: _blogs,
         onSaved: _refreshAccount,
+      ),
+      const SizedBox(height: 20),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.public_rounded),
+          title: const Text('Fediverse identity'),
+          subtitle: Text((_federationSettings['enabled'] == true)
+              ? (_federationSettings['webfingerHandle'] ?? _federationSettings['actorUrl'] ?? 'ActivityPub identity enabled').toString()
+              : 'Connect your Testagram profile to Mastodon, Misskey and other ActivityPub servers.'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: () => launchUrl(Uri.parse('https://blueski.top/#/federation'), mode: LaunchMode.externalApplication),
+        ),
       ),
       const SizedBox(height: 20),
       Text('Your connected Blogger blogs', style: Theme.of(context).textTheme.titleMedium),
