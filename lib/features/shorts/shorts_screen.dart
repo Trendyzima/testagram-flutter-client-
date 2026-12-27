@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/backend_api.dart';
 import '../posts/post_detail_screen.dart';
+import 'blogger_video_creator_screen.dart';
 import 'shorts_feed_policy.dart';
 
 class ShortsScreen extends StatefulWidget {
@@ -387,6 +388,15 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
     ));
   }
 
+  Future<void> _openBloggerVideoCreator() async {
+    final refresh = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => BloggerVideoCreatorScreen(api: widget.api),
+      ),
+    );
+    if (refresh == true && mounted) await _load(reset: true);
+  }
+
   Future<void> _likeOnDoubleTap(ShortsFeedItem item) async {
     if (item.post['is_liked'] != true) await _toggleLike(item);
   }
@@ -429,7 +439,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
           const Text('No short videos yet', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
           const SizedBox(height: 6),
           const Text(
-            'Publish a public MP4 or WebM clip to start the feed.',
+            'Publish a public MP4 or WebM clip on your own Blogger blog to start the feed.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.white70),
           ),
@@ -437,6 +447,12 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
             const SizedBox(height: 12),
             TextButton(onPressed: _load, child: const Text('Load more')),
           ],
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _openBloggerVideoCreator,
+            icon: const Icon(Icons.add_box_outlined),
+            label: const Text('Create a video'),
+          ),
         ],
       ),
     );
@@ -503,6 +519,11 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
                 label: 'Following',
                 selected: _followingOnly,
                 onTap: () => _selectFeed(true),
+              ),
+              IconButton(
+                tooltip: 'Create a video with your Blogger blog',
+                onPressed: _openBloggerVideoCreator,
+                icon: const Icon(Icons.add_box_outlined, color: Colors.white),
               ),
               IconButton(
                 tooltip: 'Refresh videos',
