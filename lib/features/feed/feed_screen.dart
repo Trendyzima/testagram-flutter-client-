@@ -970,6 +970,7 @@ class _FeedScreenState extends State<FeedScreen> {
                                 MaterialPageRoute<void>(
                                   builder: (_) => isRemote
                                       ? RemotePostDetailScreen(
+                                          api: widget.api,
                                           post: Map<String, dynamic>.from(post),
                                         )
                                       : PostDetailScreen(api: widget.api, postId: id),
@@ -981,6 +982,7 @@ class _FeedScreenState extends State<FeedScreen> {
                                 MaterialPageRoute<void>(
                                   builder: (_) => isRemote || !_isCanonicalFeedPostUuid(id)
                                       ? RemotePostDetailScreen(
+                                          api: widget.api,
                                           post: Map<String, dynamic>.from(post),
                                         )
                                       : ShortsScreen(

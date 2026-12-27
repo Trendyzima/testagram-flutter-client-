@@ -61,6 +61,38 @@ void main() {
     expect(item.reposts, 2);
   });
 
+  test('keeps ActivityPub video identity and interaction state out of local UUID assumptions', () {
+    final item = ShortsFeedPolicy.fromPost({
+      'origin': 'activitypub',
+      'object_id': 'https://remote.example/objects/video-1',
+      'actor_url': 'https://remote.example/users/alex',
+      'canonical_url': 'https://remote.example/@alex/video-1',
+      'content': 'A federated video',
+      'liked': true,
+      'boosted': true,
+      'likes': 24,
+      'reposts': 6,
+      'replies': 3,
+      'media_urls': ['https://media.remote.example/video.mp4'],
+      'media_content_types': ['video/mp4'],
+      'author': {'username': 'alex@remote.example', 'display_name': 'Alex'},
+    });
+
+    expect(item, isNotNull);
+    expect(item!.isFederated, isTrue);
+    expect(item.isActivityPub, isTrue);
+    expect(item.isLiked, isTrue);
+    expect(item.isReposted, isTrue);
+    expect(item.postId, 'https://remote.example/objects/video-1');
+    expect(item.likes, 24);
+    expect(item.reposts, 6);
+    expect(item.replies, 3);
+    expect(
+      ShortsFeedPolicy.shareLink(item),
+      'https://blueski.top/#/post?key=https%3A%2F%2Fremote.example%2F%40alex%2Fvideo-1',
+    );
+  });
+
   test('does not treat an image attachment as a video', () {
     expect(ShortsFeedPolicy.fromPost({
       'id': 'image-post',

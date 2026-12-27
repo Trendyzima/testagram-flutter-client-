@@ -8,7 +8,7 @@ import 'package:testagram/core/backend_api.dart';
 import 'package:testagram/features/discovery/explore_screen.dart';
 
 void main() {
-  testWidgets('remote discovery result opens read-only detail without local UUID lookup',
+  testWidgets('remote discovery result opens a read-only ActivityPub-aware detail without local UUID lookup',
       (tester) async {
     final requestedPaths = <String>[];
     final api = BackendApi(
@@ -67,7 +67,7 @@ void main() {
     expect(find.text('Remote post'), findsOneWidget);
     expect(find.text('Unlisted'), findsOneWidget);
     expect(find.text('Public'), findsNothing);
-    expect(find.textContaining('Read-only remote snapshot'), findsOneWidget);
+    expect(find.textContaining('This remote object is not an ActivityPub post'), findsOneWidget);
     expect(find.text('Like'), findsNothing);
     expect(find.text('Reply'), findsNothing);
     expect(find.text('Repost'), findsNothing);
