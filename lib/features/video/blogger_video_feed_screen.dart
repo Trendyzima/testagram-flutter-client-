@@ -9,13 +9,47 @@ import '../../core/blogger_video_social_api.dart';
 import 'blogger_native_player.dart';
 
 class BloggerVideoPost {
-  const BloggerVideoPost({required this.postKey, required this.title,
-    required this.author, this.description = '', this.thumbnailUrl});
+  const BloggerVideoPost({
+    required this.postKey,
+    required this.title,
+    required this.author,
+    this.description = '',
+    this.thumbnailUrl,
+    this.origin = 'blogger',
+    this.videoUrl,
+    this.objectId,
+    this.actorUrl,
+    this.canonicalUrl,
+    this.publishedAt,
+    this.mediaType,
+    this.liked = false,
+    this.boosted = false,
+    this.following = false,
+    this.likes = 0,
+    this.replies = 0,
+    this.reposts = 0,
+  });
+
   final String postKey;
   final String title;
   final String author;
   final String description;
   final String? thumbnailUrl;
+  final String origin;
+  final String? videoUrl;
+  final String? objectId;
+  final String? actorUrl;
+  final String? canonicalUrl;
+  final String? publishedAt;
+  final String? mediaType;
+  final bool liked;
+  final bool boosted;
+  final bool following;
+  final int likes;
+  final int replies;
+  final int reposts;
+
+  bool get isFederated => origin == 'activitypub';
 
   static String _text(dynamic value) =>
       value is Map ? (value[r'$t'] ?? '').toString() : (value?.toString() ?? '');
@@ -51,6 +85,57 @@ class BloggerVideoPost {
       author: author.trim().isEmpty ? 'Testagram creator' : author.trim(),
       description: content,
       thumbnailUrl: thumb is Map ? thumb['url']?.toString() : null,
+      publishedAt: _text(row['published'] ?? row['updated']),
+    );
+  }
+
+  static BloggerVideoPost? fromFederated(Map<String, dynamic> row) {
+    final rawAttachments = row['attachments'];
+    if (rawAttachments is! List) return null;
+    Map<String, dynamic>? video;
+    for (final value in rawAttachments) {
+      if (value is! Map) continue;
+      final candidate = Map<String, dynamic>.from(value);
+      final type = (candidate['type'] ?? '').toString().toLowerCase();
+      final mediaType = (candidate['mediaType'] ?? '').toString().toLowerCase();
+      if (type == 'video' || mediaType.startsWith('video/')) {
+        final uri = Uri.tryParse((candidate['url'] ?? '').toString());
+        if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+            uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment) {
+          video = candidate;
+          break;
+        }
+      }
+    }
+    if (video == null) return null;
+    final objectId = (row['objectId'] ?? row['id'] ?? '').toString().trim();
+    final canonicalUrl = (row['url'] ?? '').toString().trim();
+    final postKey = objectId.isNotEmpty ? objectId : canonicalUrl;
+    if (postKey.isEmpty) return null;
+    final actorUrl = (row['actorUrl'] ?? '').toString().trim();
+    final title = (row['title'] ?? '').toString().trim();
+    final author = (row['author'] ?? row['handle'] ?? 'Fediverse creator').toString().trim();
+    int count(dynamic value) => value is num
+        ? value.toInt()
+        : int.tryParse(value?.toString() ?? '') ?? 0;
+    return BloggerVideoPost(
+      postKey: postKey,
+      title: title.isEmpty ? 'Federated video' : title,
+      author: author.isEmpty ? 'Fediverse creator' : author,
+      description: title,
+      origin: 'activitypub',
+      videoUrl: video['url'].toString(),
+      objectId: objectId.isEmpty ? postKey : objectId,
+      actorUrl: actorUrl,
+      canonicalUrl: canonicalUrl.isEmpty ? postKey : canonicalUrl,
+      publishedAt: row['published']?.toString(),
+      mediaType: video['mediaType']?.toString(),
+      liked: row['liked'] == true,
+      boosted: row['boosted'] == true,
+      following: row['personalized'] == true,
+      likes: count(row['likes']),
+      replies: count(row['replies']),
+      reposts: count(row['reposts']),
     );
   }
 }
