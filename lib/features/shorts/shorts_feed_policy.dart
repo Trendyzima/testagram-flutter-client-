@@ -18,6 +18,8 @@ class ShortsFeedItem {
   final String caption;
   bool get isFollowing => post['is_following'] == true;
   bool get isFollowPending => post['follow_pending'] == true;
+  bool get isActivityPub =>
+      (post['origin'] ?? '').toString().toLowerCase() == 'activitypub';
   bool get isLiked => post['is_liked'] == true || post['liked'] == true;
   bool get isReposted => post['is_reposted'] == true || post['boosted'] == true;
   bool get isFederated => const {'activitypub', 'atproto', 'bluesky'}.contains(
