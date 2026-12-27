@@ -821,6 +821,145 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     );
   }
 
+  List<Map<String, dynamic>> get _mixedFeedEntries {
+    String atom(Map? value) => (value?['\$t'] ?? '').toString();
+    final local = _entries.map((entry) {
+      final published = atom(entry['published'] is Map ? entry['published'] as Map : null);
+      return <String, dynamic>{...entry, '_source': 'blogger', '_publishedAt': published};
+    });
+    final remote = _federatedPosts.map((entry) => <String, dynamic>{
+      ...entry, '_source': 'federation', '_publishedAt': (entry['published'] ?? '').toString(),
+    });
+    final result = [...local, ...remote];
+    result.sort((a, b) {
+      final left = DateTime.tryParse((a['_publishedAt'] ?? '').toString())?.millisecondsSinceEpoch ?? 0;
+      final right = DateTime.tryParse((b['_publishedAt'] ?? '').toString())?.millisecondsSinceEpoch ?? 0;
+      return right.compareTo(left);
+    });
+    return result;
+  }
+
+  Widget _federatedPostCard(Map<String, dynamic> post) {
+    final actorUrl = (post['actorUrl'] ?? '').toString();
+    final actor = Uri.tryParse(actorUrl);
+    final safeActor = actor != null && actor.scheme == 'https' && actor.userInfo.isEmpty && (!actor.hasPort || actor.port == 443);
+    final author = (post['author'] ?? post['handle'] ?? 'Fediverse member').toString();
+    final handle = (post['handle'] ?? '').toString();
+    final title = (post['title'] ?? '').toString();
+    final postUrl = (post['url'] ?? '').toString();
+    final attachments = post['attachments'] is List ? (post['attachments'] as List).whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList() : <Map<String, dynamic>>[];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const CircleAvatar(child: Icon(Icons.public_rounded, size: 18)),
+            const SizedBox(width: 9),
+            Expanded(child: InkWell(
+              onTap: safeActor ? () => _showFederatedProfile(post) : null,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(author, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(handle, style: Theme.of(context).textTheme.labelSmall),
+              ]),
+            )),
+            const Chip(label: Text('Fediverse')),
+          ]),
+          const SizedBox(height: 10),
+          if (title.isNotEmpty) Text(title, style: Theme.of(context).textTheme.bodyLarge),
+          for (final attachment in attachments.take(4)) _federatedAttachment(attachment),
+          Align(alignment: Alignment.centerRight, child: Wrap(spacing: 6, children: [
+            TextButton(onPressed: safeActor ? () => _showFederatedProfile(post) : null, child: const Text('Profile')),
+            TextButton.icon(
+              onPressed: postUrl.startsWith('https://') ? () => launchUrl(Uri.parse(postUrl), mode: LaunchMode.externalApplication) : null,
+              icon: const Icon(Icons.open_in_new_rounded, size: 16), label: const Text('Original'),
+            ),
+          ])),
+        ]),
+      ),
+    );
+  }
+
+  Widget _federatedAttachment(Map<String, dynamic> attachment) {
+    final url = (attachment['url'] ?? '').toString();
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty || (uri.hasPort && uri.port != 443)) return const SizedBox.shrink();
+    final type = (attachment['type'] ?? '').toString().toLowerCase();
+    final mime = (attachment['mediaType'] ?? '').toString().toLowerCase();
+    if (type == 'image' || mime.startsWith('image/')) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(
+          url, width: double.infinity, fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const SizedBox(height: 90, child: Center(child: Icon(Icons.broken_image_outlined))),
+        )),
+      );
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: () => launchUrl(uri, mode: LaunchMode.externalApplication),
+        icon: Icon(mime.startsWith('video/') ? Icons.play_circle_outline : Icons.attach_file),
+        label: Text('Open original ${type.isEmpty ? 'media' : type} attachment'),
+      ),
+    );
+  }
+
+  Future<void> _showFederatedProfile(Map<String, dynamic> post) async {
+    final actorUrl = (post['actorUrl'] ?? '').toString();
+    final uri = Uri.tryParse(actorUrl);
+    if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty || (uri.hasPort && uri.port != 443)) return;
+    final actorPosts = _federatedPosts.where((item) => item['actorUrl'] == actorUrl).toList();
+    var busy = false;
+    String? message;
+    String? error;
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text((post['author'] ?? post['handle'] ?? 'Fediverse member').toString(), style: Theme.of(context).textTheme.titleLarge),
+            Text((post['handle'] ?? uri.host).toString(), style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 6),
+            SelectableText(actorUrl, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: busy ? null : () async {
+                setSheetState(() { busy = true; error = null; message = null; });
+                try {
+                  await widget.api.followFederatedActor(actorUrl);
+                  setSheetState(() => message = 'Follow request sent. This remains a remote identity.');
+                } catch (e) {
+                  setSheetState(() => error = e.toString());
+                } finally {
+                  setSheetState(() => busy = false);
+                }
+              },
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: Text(busy ? 'Sending…' : 'Follow on Fediverse'),
+            ),
+            if (message != null) Text(message!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+            if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            const SizedBox(height: 8),
+            Text('Recent public posts · ${actorPosts.length}', style: Theme.of(context).textTheme.titleMedium),
+            ...actorPosts.take(4).map((item) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text((item['title'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text((item['published'] ?? '').toString()),
+              onTap: () {
+                final url = Uri.tryParse((item['url'] ?? '').toString());
+                if (url != null && url.scheme == 'https') launchUrl(url, mode: LaunchMode.externalApplication);
+              },
+            )),
+            TextButton(onPressed: () => launchUrl(uri, mode: LaunchMode.externalApplication), child: const Text('Open canonical remote profile ↗')),
+          ]),
+        ),
+      )),
+    );
+  }
+
   Widget _postCard(Map<String, dynamic> entry) {
     String atom(Map? value) => (value?['\$t'] ?? '').toString();
     final title = atom(entry['title'] is Map ? entry['title'] as Map : null);
