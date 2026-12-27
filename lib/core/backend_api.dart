@@ -25,7 +25,7 @@ class PrivateMediaAccess {
   Map<String, String> get headers => {'Authorization': authorization};
 }
 
-class BackendApi implements BloggerVideoSocialApi {
+class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   BackendApi({
     required this.baseUri,
     required this.getAccessToken,
@@ -1103,6 +1103,72 @@ class BackendApi implements BloggerVideoSocialApi {
 
   Future<Map<String, dynamic>> createPostReply(String postId, String content) =>
       _socialApi.createPostComment(postId, content);
+
+  @override
+  Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 60, int offset = 0}) =>
+      _request(
+        'GET',
+        baseUri.resolve('/api/federation/discovery?limit=${limit.clamp(1, 100)}&offset=${offset.clamp(0, 50000)}'),
+      );
+
+  @override
+  Future<Map<String, dynamic>> setFederatedInteraction({
+    required String objectId,
+    required String type,
+    required bool active,
+  }) {
+    final uri = Uri.tryParse(objectId.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment ||
+        !const {'Like', 'Announce'}.contains(type)) {
+      throw ArgumentError('A canonical HTTPS object ID and Like or Announce type are required.');
+    }
+    return _request(
+      active ? 'POST' : 'DELETE',
+      baseUri.resolve('/api/federation/interactions'),
+      body: {'objectId': uri.toString(), 'type': type},
+      includeDeleteBody: !active,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> setFederatedFollow({
+    required String actorUrl,
+    required bool following,
+  }) {
+    final uri = Uri.tryParse(actorUrl.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+      throw ArgumentError.value(actorUrl, 'actorUrl', 'Use a canonical HTTPS ActivityPub actor URI');
+    }
+    return _request(
+      following ? 'POST' : 'DELETE',
+      baseUri.resolve('/api/federation/follow'),
+      body: {'actorUrl': uri.toString()},
+      includeDeleteBody: !following,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> replyToFederatedPost({
+    required String objectId,
+    required String content,
+  }) {
+    final uri = Uri.tryParse(objectId.trim());
+    final text = content.trim();
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment) {
+      throw ArgumentError.value(objectId, 'objectId', 'Use a canonical HTTPS ActivityPub object ID');
+    }
+    if (text.isEmpty || text.length > 5000) {
+      throw ArgumentError.value(content, 'content', 'Reply must contain 1–5000 characters');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/federation/replies'),
+      body: {'objectId': uri.toString(), 'content': text},
+    );
+  }
 
   @override
   Future<Map<String, dynamic>> getPublicVideos({
