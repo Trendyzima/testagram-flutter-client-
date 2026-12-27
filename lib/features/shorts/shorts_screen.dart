@@ -124,6 +124,14 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
       final raw = data['posts'];
       final rows = raw is List ? raw : const <dynamic>[];
       final videos = ShortsFeedPolicy.parsePosts(rows);
+      // ActivityPub rows in the authenticated home feed are selected from
+      // accepted outbound follows; preserve that follow state if the gateway
+      // omits the redundant boolean on an individual object.
+      for (final item in videos) {
+        if (item.isActivityPub && item.post['is_following'] == null) {
+          item.post['is_following'] = true;
+        }
+      }
       final summaries = await Future.wait(videos.map((item) async {
         // Federated object IDs are remote HTTPS identities, not local UUIDs.
         // Their signed interaction state arrives with the remote feed object.
@@ -645,7 +653,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
                   icon: Icons.repeat_rounded,
                   active: item.isReposted,
                   count: item.reposts,
-                  tooltip: 'Boost',
+                  tooltip: _isActivityPub(item) ? 'Boost' : 'Repost',
                   busy: _busyActions.contains('${item.postId}:repost'),
                   onTap: () => _toggleRepost(item),
                 ),
