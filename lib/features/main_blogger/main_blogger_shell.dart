@@ -879,7 +879,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           setCardState(() {
             if (type == 'Like') {
               liked = active;
-              likeCount = (likeCount + (active ? 1 : -1)).clamp(0, 1 << 30);
+              likeCount = (likeCount + (active ? 1 : -1)).clamp(0, 1 << 30).toInt();
             } else {
               boosted = active;
             }
