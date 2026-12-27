@@ -154,6 +154,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   Future<Map<String, dynamic>> followFederatedActor(String actorUrl) =>
       _request('POST', '/api/federation/follow', body: {'actorUrl': actorUrl});
 
+  @override
   Future<Map<String, dynamic>> setFederatedInteraction({
     required String objectId,
     required String type,
