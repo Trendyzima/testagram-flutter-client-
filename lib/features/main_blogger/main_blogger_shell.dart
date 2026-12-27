@@ -854,6 +854,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   }
 
   Widget _federatedPostCard(Map<String, dynamic> post) {
+    var liked = post['liked'] == true;
+    var boosted = post['boosted'] == true;
+    var likeCount = int.tryParse((post['likes'] ?? 0).toString()) ?? 0;
+    var busy = false;
     return StatefulBuilder(builder: (context, setCardState) {
       final actorUrl = (post['actorUrl'] ?? '').toString();
       final actor = Uri.tryParse(actorUrl);
@@ -867,10 +871,6 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       final attachments = post['attachments'] is List
           ? (post['attachments'] as List).whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList()
           : <Map<String, dynamic>>[];
-      var liked = post['liked'] == true;
-      var boosted = post['boosted'] == true;
-      var likeCount = int.tryParse((post['likes'] ?? 0).toString()) ?? 0;
-      var busy = false;
       Future<void> interact(String type, bool active) async {
         if (busy || objectId.isEmpty) return;
         setCardState(() => busy = true);
