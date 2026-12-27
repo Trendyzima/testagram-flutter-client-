@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/backend_api.dart';
 import '../posts/post_detail_screen.dart';
+import 'blogger_video_creator_screen.dart';
 import 'shorts_feed_policy.dart';
 
 class ShortsScreen extends StatefulWidget {
@@ -387,6 +388,15 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
     ));
   }
 
+  Future<void> _openBloggerVideoCreator() async {
+    final refresh = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => BloggerVideoCreatorScreen(api: widget.api),
+      ),
+    );
+    if (refresh == true && mounted) await _load(reset: true);
+  }
+
   Future<void> _likeOnDoubleTap(ShortsFeedItem item) async {
     if (item.post['is_liked'] != true) await _toggleLike(item);
   }
@@ -503,6 +513,11 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
                 label: 'Following',
                 selected: _followingOnly,
                 onTap: () => _selectFeed(true),
+              ),
+              IconButton(
+                tooltip: 'Create a video with your Blogger blog',
+                onPressed: _openBloggerVideoCreator,
+                icon: const Icon(Icons.add_box_outlined, color: Colors.white),
               ),
               IconButton(
                 tooltip: 'Refresh videos',
