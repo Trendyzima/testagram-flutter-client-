@@ -77,8 +77,8 @@ void main() {
     ]);
     expect(requests.first.url.queryParameters, {'limit': '60', 'offset': '60'});
     expect(requests.map((request) => request.method), ['GET', 'POST', 'DELETE', 'POST', 'POST']);
-    expect(requests.skip(1).every((request) =>
-      request.headers['authorization']?.startsWith('Bearer ') == true), isTrue);
+    expect(requests.skip(1).every((request) => request.headers.entries.any((entry) =>
+      entry.key.toLowerCase() == 'authorization' && entry.value.startsWith('Bearer '))), isTrue);
     expect(jsonDecode(requests[2].body), {
       'objectId': 'https://remote.example/objects/video-1',
       'type': 'Announce',
