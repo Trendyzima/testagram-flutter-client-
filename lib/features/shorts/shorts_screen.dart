@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/backend_api.dart';
+import '../federation/remote_post_detail_screen.dart';
 import '../posts/post_detail_screen.dart';
 import 'blogger_video_creator_screen.dart';
 import 'shorts_feed_policy.dart';
@@ -297,6 +298,22 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
     await _ensurePlayer(index);
   }
 
+  bool _isActivityPub(ShortsFeedItem item) =>
+      (item.post['origin'] ?? '').toString().toLowerCase() == 'activitypub';
+
+  String _remoteObjectId(ShortsFeedItem item) =>
+      (item.post['object_id'] ?? item.post['canonical_uri'] ?? item.postId).toString().trim();
+
+  String _remoteActorUrl(ShortsFeedItem item) {
+    final author = item.post['author'];
+    final authorMap = author is Map ? author : const <String, dynamic>{};
+    final source = authorMap['source_identity'];
+    final sourceMap = source is Map ? source : const <String, dynamic>{};
+    return (item.post['actor_url'] ?? authorMap['actor_url'] ?? sourceMap['actor_url'] ?? '')
+        .toString()
+        .trim();
+  }
+
   Future<void> _runAction(
     ShortsFeedItem item,
     String action,
@@ -307,16 +324,21 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
     setState(() {});
     try {
       await request();
-      final summary = _data(await widget.api.getPostInteractionSummary(item.postId));
       if (!mounted) return;
-      setState(() {
-        item.post['is_liked'] = summary['is_liked'] == true;
-        item.post['is_reposted'] = summary['is_reposted'] == true;
-        item.post['is_bookmarked'] = summary['is_bookmarked'] == true;
-        item.post['likes_count'] = summary['likes'] ?? item.post['likes_count'];
-        item.post['replies_count'] = summary['replies'] ?? item.post['replies_count'];
-        item.post['reposts_count'] = summary['reposts'] ?? item.post['reposts_count'];
-      });
+      if (!_isActivityPub(item)) {
+        final summary = _data(await widget.api.getPostInteractionSummary(item.postId));
+        if (!mounted) return;
+        setState(() {
+          item.post['is_liked'] = summary['is_liked'] == true;
+          item.post['is_reposted'] = summary['is_reposted'] == true;
+          item.post['is_bookmarked'] = summary['is_bookmarked'] == true;
+          item.post['likes_count'] = summary['likes'] ?? item.post['likes_count'];
+          item.post['replies_count'] = summary['replies'] ?? item.post['replies_count'];
+          item.post['reposts_count'] = summary['reposts'] ?? item.post['reposts_count'];
+        });
+      } else {
+        setState(() {});
+      }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -333,7 +355,21 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
         item,
         'like',
         () async {
-          if (item.post['is_liked'] == true) {
+          if (_isActivityPub(item)) {
+            final wasLiked = item.isLiked;
+            final result = await widget.api.setRemoteFederatedInteraction(
+              objectId: _remoteObjectId(item),
+              type: 'Like',
+              active: !wasLiked,
+            );
+            final active = result['active'] is bool ? result['active'] as bool : !wasLiked;
+            item.post['liked'] = active;
+            item.post['is_liked'] = active;
+            if (active != wasLiked) {
+              item.post['likes'] = (item.likes + (active ? 1 : -1)).clamp(0, 1 << 30).toInt();
+              item.post['likes_count'] = item.post['likes'];
+            }
+          } else if (item.isLiked) {
             await widget.api.removePostReaction(item.postId);
           } else {
             await widget.api.reactToPost(item.postId);
@@ -345,7 +381,21 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
         item,
         'repost',
         () async {
-          if (item.post['is_reposted'] == true) {
+          if (_isActivityPub(item)) {
+            final wasBoosted = item.isReposted;
+            final result = await widget.api.setRemoteFederatedInteraction(
+              objectId: _remoteObjectId(item),
+              type: 'Announce',
+              active: !wasBoosted,
+            );
+            final active = result['active'] is bool ? result['active'] as bool : !wasBoosted;
+            item.post['boosted'] = active;
+            item.post['is_reposted'] = active;
+            if (active != wasBoosted) {
+              item.post['reposts'] = (item.reposts + (active ? 1 : -1)).clamp(0, 1 << 30).toInt();
+              item.post['reposts_count'] = item.post['reposts'];
+            }
+          } else if (item.isReposted) {
             await widget.api.removePostRepost(item.postId);
           } else {
             await widget.api.repostPost(item.postId);
@@ -353,19 +403,37 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
         },
       );
 
-  Future<void> _toggleBookmark(ShortsFeedItem item) => _runAction(
-        item,
-        'bookmark',
-        () async {
-          if (item.post['is_bookmarked'] == true) {
-            await widget.api.removePostBookmark(item.postId);
-          } else {
-            await widget.api.bookmarkPost(item.postId);
-          }
-        },
-      );
+  Future<void> _toggleBookmark(ShortsFeedItem item) async {
+    if (item.isFederated) return;
+    await _runAction(
+      item,
+      'bookmark',
+      () async {
+        if (item.post['is_bookmarked'] == true) {
+          await widget.api.removePostBookmark(item.postId);
+        } else {
+          await widget.api.bookmarkPost(item.postId);
+        }
+      },
+    );
+  }
 
   Future<void> _toggleFollow(ShortsFeedItem item) async {
+    if (_isActivityPub(item)) {
+      final actorUrl = _remoteActorUrl(item);
+      if (actorUrl.isEmpty) return;
+      await _runAction(item, 'follow', () async {
+        final follow = !(item.isFollowing || item.isFollowPending);
+        final result = await widget.api.setRemoteActivityPubFollow(
+          actorUrl: actorUrl,
+          following: follow,
+        );
+        item.post['is_following'] = result['following'] == true;
+        item.post['follow_pending'] = follow && result['pending'] == true;
+      });
+      return;
+    }
+    if (item.isFederated) return;
     final author = item.post['author'];
     final userId = (item.post['user_id'] ??
             (author is Map ? author['id'] : null) ??
@@ -384,7 +452,9 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
 
   void _openPost(ShortsFeedItem item) {
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => PostDetailScreen(api: widget.api, postId: item.postId),
+      builder: (_) => item.isFederated
+          ? RemotePostDetailScreen(api: widget.api, post: item.post)
+          : PostDetailScreen(api: widget.api, postId: item.postId),
     ));
   }
 
@@ -398,7 +468,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
   }
 
   Future<void> _likeOnDoubleTap(ShortsFeedItem item) async {
-    if (item.post['is_liked'] != true) await _toggleLike(item);
+    if (!item.isLiked && (!item.isFederated || _isActivityPub(item))) await _toggleLike(item);
   }
 
   Future<void> _shareVideo(ShortsFeedItem item) async {
