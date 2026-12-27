@@ -17,11 +17,17 @@ class ShortsFeedItem {
   final String avatarUrl;
   final String caption;
   bool get isFollowing => post['is_following'] == true;
+  bool get isFollowPending => post['follow_pending'] == true;
+  bool get isLiked => post['is_liked'] == true || post['liked'] == true;
+  bool get isReposted => post['is_reposted'] == true || post['boosted'] == true;
+  bool get isFederated => const {'activitypub', 'atproto', 'bluesky'}.contains(
+        (post['origin'] ?? '').toString().toLowerCase(),
+      );
 
-  String get postId => (post['id'] ?? '').toString();
-  int get likes => _count(post['likes_count']);
-  int get replies => _count(post['replies_count']);
-  int get reposts => _count(post['reposts_count']);
+  String get postId => (post['id'] ?? post['object_id'] ?? post['canonical_uri'] ?? '').toString();
+  int get likes => _count(post['likes_count'] ?? post['likes']);
+  int get replies => _count(post['replies_count'] ?? post['replies']);
+  int get reposts => _count(post['reposts_count'] ?? post['reposts'] ?? post['boosts']);
 
   static int _count(dynamic value) {
     if (value is int) return value < 0 ? 0 : value;
