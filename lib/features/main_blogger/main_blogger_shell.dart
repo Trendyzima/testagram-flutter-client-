@@ -911,7 +911,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       child: TextButton.icon(
         onPressed: () => launchUrl(uri!, mode: LaunchMode.externalApplication),
         icon: Icon(mime.startsWith('video/') ? Icons.play_circle_outline : Icons.attach_file),
-        label: Text('Open original ' + (type.isEmpty ? 'media' : type) + ' attachment'),
+        label: Text('Open original ${type.isEmpty ? 'media' : type} attachment'),
       ),
     );
   }
@@ -953,7 +953,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             if (message != null) Text(message!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
             if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: 8),
-            Text('Recent public posts · ' + actorPosts.length.toString(), style: Theme.of(context).textTheme.titleMedium),
+            Text('Recent public posts · ${actorPosts.length}', style: Theme.of(context).textTheme.titleMedium),
             ...actorPosts.take(4).map((item) => ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text((item['title'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
