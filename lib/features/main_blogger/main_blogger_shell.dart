@@ -868,6 +868,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       final postUrl = (post['url'] ?? '').toString();
       final postUri = Uri.tryParse(postUrl);
       final objectId = (post['objectId'] ?? '').toString();
+      final objectUri = Uri.tryParse(objectId);
+      final safeObject = _isSafeFederationUri(objectUri);
       final attachments = post['attachments'] is List
           ? (post['attachments'] as List).whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList()
           : <Map<String, dynamic>>[];
@@ -928,7 +930,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                 label: Text(boosted ? 'Boosted' : 'Boost'),
               ),
               TextButton.icon(
-                onPressed: objectId.isEmpty ? null : () => _replyToFederatedPost(post),
+                onPressed: safeObject ? () => _replyToFederatedPost(post) : null,
                 icon: const Icon(Icons.reply_rounded, size: 18),
                 label: Text('Reply ${post['replies'] ?? 0}'),
               ),
