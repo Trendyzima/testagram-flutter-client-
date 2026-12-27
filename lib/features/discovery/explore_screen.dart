@@ -511,6 +511,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             MaterialPageRoute<void>(
                               builder: (_) => isRemote
                                   ? RemotePostDetailScreen(
+                                      api: widget.api,
                                       post: Map<String, dynamic>.from(post),
                                     )
                                   : PostDetailScreen(
