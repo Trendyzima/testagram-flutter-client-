@@ -21,7 +21,7 @@ class MainBloggerApiException implements Exception {
 /// This deliberately does not call the unrelated native social API routes in
 /// the legacy BackendApi. Main owns Google identity, connected Blogger blogs,
 /// publishing, canonical posts and media reconciliation.
-class MainBloggerApi implements BloggerVideoSocialApi {
+class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   static const int directMail2BloggerImageMaxBytes = 3 * 1024 * 1024;
   static const int bloggerEditorImageMaxBytes = 15 * 1024 * 1024;
 
@@ -108,6 +108,44 @@ class MainBloggerApi implements BloggerVideoSocialApi {
         'limit': '${limit.clamp(1, 40)}',
         'offset': '${offset.clamp(0, 50000)}',
       });
+
+  @override
+  Future<Map<String, dynamic>> setFederatedFollow({
+    required String actorUrl,
+    required bool following,
+  }) {
+    final uri = Uri.tryParse(actorUrl.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+      throw ArgumentError.value(actorUrl, 'actorUrl', 'Use a canonical HTTPS ActivityPub actor URI');
+    }
+    return _request(
+      following ? 'POST' : 'DELETE',
+      '/api/federation/follow',
+      body: {'actorUrl': uri.toString()},
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> replyToFederatedPost({
+    required String objectId,
+    required String content,
+  }) {
+    final uri = Uri.tryParse(objectId.trim());
+    final text = content.trim();
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment) {
+      throw ArgumentError.value(objectId, 'objectId', 'Use a canonical HTTPS ActivityPub object ID');
+    }
+    if (text.isEmpty || text.length > 5000) {
+      throw ArgumentError.value(content, 'content', 'Reply must contain 1–5000 characters');
+    }
+    return _request(
+      'POST',
+      '/api/federation/replies',
+      body: {'objectId': uri.toString(), 'content': text},
+    );
+  }
 
   Future<Map<String, dynamic>> getFederationSettings() =>
       _request('GET', '/api/federation/settings');
