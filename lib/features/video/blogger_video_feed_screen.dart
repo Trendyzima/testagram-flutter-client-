@@ -857,6 +857,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     final objectId = widget.post.objectId ?? widget.post.postKey;
     if (federation == null || objectId.isEmpty) return;
     final controller = TextEditingController();
+    final messenger = ScaffoldMessenger.maybeOf(context);
     var sending = false;
     try {
       await showModalBottomSheet<void>(
@@ -903,9 +904,11 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
                           if (!mounted) return;
                           setState(() => _commentCount += 1);
                           if (sheetContext.mounted) Navigator.of(sheetContext).pop();
-                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                            const SnackBar(content: Text('Reply queued for signed federation delivery.')),
-                          );
+                          if (messenger?.mounted == true) {
+                            messenger!.showSnackBar(
+                              const SnackBar(content: Text('Reply queued for signed federation delivery.')),
+                            );
+                          }
                         } catch (error) {
                           refreshSheet(() => sending = false);
                           if (sheetContext.mounted) {
