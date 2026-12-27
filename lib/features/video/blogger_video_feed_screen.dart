@@ -529,7 +529,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
       : _error != null && _posts.isEmpty
         ? _empty(_error!, retry: true)
         : _posts.isEmpty
-          ? _empty('No public Blogger videos are ready yet.', retry: true)
+          ? _empty('No Blogger or followed Fediverse videos are ready yet.', retry: true)
           : Stack(
               fit: StackFit.expand,
               children: [
@@ -1125,7 +1125,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
                   ),
                   TextButton(
                     onPressed: _openPost,
-                    child: const Text('Open Blogger post'),
+                    child: Text(widget.post.isFederated ? 'Open original post' : 'Open Blogger post'),
                   ),
                 ],
               ),
@@ -1232,6 +1232,17 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Text(
+                widget.post.isFederated ? 'FEDIVERSE · ACTIVITYPUB' : 'BLOGGER',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                  shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                ),
+              ),
+              const SizedBox(height: 5),
               Row(children: [
                 const Icon(Icons.person_rounded, color: Colors.white70, size: 17),
                 const SizedBox(width: 6),
