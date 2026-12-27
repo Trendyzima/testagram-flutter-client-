@@ -394,6 +394,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   bool _loadingMore = false;
   bool _hasMore = true;
   int _nextStartIndex = 1;
+  int _nextFederatedOffset = 0;
   String? _error;
   final Map<String, Map<String, dynamic>> _engagementByPostKey = {};
 
@@ -413,14 +414,15 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   }
 
   Future<void> _load() async {
-    setState(() { _loading = true; _loadingMore = false; _hasMore = true; _nextStartIndex = 1; _error = null; _engagementByPostKey.clear(); });
+    setState(() { _loading = true; _loadingMore = false; _hasMore = true; _nextStartIndex = 1; _nextFederatedOffset = 0; _error = null; _engagementByPostKey.clear(); });
     try {
-      final page = await _client.loadVideoPage(startIndex: 1);
+      final page = await _client.loadVideoPage(startIndex: 1, federatedOffset: 0);
       if (!mounted) return;
       setState(() {
         _posts = page.posts;
         _active = 0;
         _nextStartIndex = page.nextStartIndex;
+        _nextFederatedOffset = page.nextFederatedOffset;
         _hasMore = page.hasMore;
         _loading = false;
       });
@@ -435,13 +437,17 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
     if (_loading || _loadingMore || !_hasMore) return;
     setState(() => _loadingMore = true);
     try {
-      final page = await _client.loadVideoPage(startIndex: _nextStartIndex);
+      final page = await _client.loadVideoPage(
+        startIndex: _nextStartIndex,
+        federatedOffset: _nextFederatedOffset,
+      );
       if (!mounted) return;
       final known = _posts.map((post) => post.postKey).toSet();
       final newPosts = page.posts.where((post) => known.add(post.postKey)).toList(growable: false);
       setState(() {
         _posts.addAll(newPosts);
         _nextStartIndex = page.nextStartIndex;
+        _nextFederatedOffset = page.nextFederatedOffset;
         _hasMore = page.hasMore;
         _loadingMore = false;
       });
@@ -458,22 +464,37 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
       : int.tryParse(value?.toString() ?? '') ?? 0;
 
   Future<void> _loadEngagementFor(List<BloggerVideoPost> posts) async {
-    final keys = posts.map((post) => post.postKey).toSet().toList(growable: false);
+    final snapshots = <String, Map<String, dynamic>>{};
+    final bloggerPosts = posts.where((post) => !post.isFederated).toList(growable: false);
+    for (final post in posts.where((post) => post.isFederated)) {
+      snapshots[post.postKey] = {
+        'liked': post.liked,
+        'likeCount': post.likes,
+        'commentCount': post.replies,
+        'reposted': post.boosted,
+        'repostCount': post.reposts,
+      };
+    }
+    if (snapshots.isNotEmpty && mounted) {
+      setState(() => _engagementByPostKey.addAll(snapshots));
+    }
+    final keys = bloggerPosts.map((post) => post.postKey).toSet().toList(growable: false);
     if (keys.isEmpty) return;
     try {
-      // One bounded batch per feed page avoids an authenticated request per card.
+      // Blogger engagement stays batched; ActivityPub state is supplied by
+      // the signed federation discovery response and never sent to Blogger APIs.
       final payload = await widget.api.getFeedEngagement(keys);
       final raw = payload['data'];
       final data = raw is Map ? Map<String, dynamic>.from(raw) : payload;
       final reactions = data['reactions'];
       final comments = data['comments'];
       final reposts = data['reposts'];
-      final snapshots = <String, Map<String, dynamic>>{};
+      final bloggerSnapshots = <String, Map<String, dynamic>>{};
       for (final key in keys) {
         final reaction = reactions is Map ? reactions[key] : null;
         final commentCount = comments is Map ? comments[key] : null;
         final repost = reposts is Map ? reposts[key] : null;
-        snapshots[key] = {
+        bloggerSnapshots[key] = {
           'liked': reaction is Map && reaction['liked'] == true,
           'likeCount': reaction is Map ? _engagementCount(reaction['count']) : 0,
           'commentCount': _engagementCount(commentCount),
@@ -482,7 +503,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
         };
       }
       if (!mounted) return;
-      setState(() => _engagementByPostKey.addAll(snapshots));
+      setState(() => _engagementByPostKey.addAll(bloggerSnapshots));
     } catch (_) {
       // Video playback must not wait for optional engagement hydration.
     }
