@@ -841,15 +841,15 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
 
   bool _isSafeFederationUri(Uri? uri) {
     if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty ||
-        uri.hasFragment || (uri.hasPort && uri.port != 443)) return false;
+        uri.hasFragment || (uri.hasPort && uri.port != 443)) { return false; }
     final host = uri.host.toLowerCase();
     if (host.isEmpty || !host.contains('.') || host.endsWith('.') ||
         host == 'localhost' || host.endsWith('.localhost') ||
         host.endsWith('.local') || host.endsWith('.internal') ||
         host.endsWith('.test') || host.endsWith('.invalid') ||
-        host.endsWith('.onion')) return false;
+        host.endsWith('.onion')) { return false; }
     if (RegExp(r'^\\d{1,3}(\\.\\d{1,3}){3}$').hasMatch(host) ||
-        host.contains(':') || host.startsWith('[')) return false;
+        host.contains(':') || host.startsWith('[')) { return false; }
     return true;
   }
 
@@ -885,9 +885,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             }
           });
         } catch (error) {
-          if (mounted) ScaffoldMessenger.of(this.context).showSnackBar(
-            SnackBar(content: Text('Federated action failed: $error')),
-          );
+          if (mounted) {
+            ScaffoldMessenger.of(this.context).showSnackBar(
+              SnackBar(content: Text('Federated action failed: $error')),
+            );
+          }
         } finally {
           setCardState(() => busy = false);
         }
