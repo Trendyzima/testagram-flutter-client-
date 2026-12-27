@@ -159,13 +159,16 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     required String type,
     required bool active,
   }) {
-    if (objectId.isEmpty || !const {'Like', 'Announce'}.contains(type)) {
-      throw ArgumentError('A remote object ID and Like or Announce type are required.');
+    final uri = Uri.tryParse(objectId.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment || uri.hasPort ||
+        !const {'Like', 'Announce'}.contains(type)) {
+      throw ArgumentError('A canonical HTTPS object ID and Like or Announce type are required.');
     }
     return _request(
       active ? 'POST' : 'DELETE',
       '/api/federation/interactions',
-      body: {'objectId': objectId, 'type': type},
+      body: {'objectId': uri.toString(), 'type': type},
     );
   }
 
