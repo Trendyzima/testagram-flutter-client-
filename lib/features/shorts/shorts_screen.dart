@@ -439,7 +439,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
           const Text('No short videos yet', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
           const SizedBox(height: 6),
           const Text(
-            'Publish a public MP4 or WebM clip to start the feed.',
+            'Publish a public MP4 or WebM clip on your own Blogger blog to start the feed.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.white70),
           ),
@@ -447,6 +447,12 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
             const SizedBox(height: 12),
             TextButton(onPressed: _load, child: const Text('Load more')),
           ],
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _openBloggerVideoCreator,
+            icon: const Icon(Icons.add_box_outlined),
+            label: const Text('Create a video'),
+          ),
         ],
       ),
     );
