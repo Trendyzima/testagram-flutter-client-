@@ -609,7 +609,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
           bottom: 28,
           child: _VideoCaption(
             item: item,
-            onFollow: () => _toggleFollow(item),
+            onFollow: item.isFederated && !_isActivityPub(item) ? null : () => _toggleFollow(item),
           ),
         ),
         Positioned(
@@ -618,15 +618,17 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _ShortAction(
-                icon: Icons.favorite_rounded,
-                active: item.post['is_liked'] == true,
-                count: item.likes,
-                tooltip: 'Like',
-                busy: _busyActions.contains('${item.postId}:like'),
-                onTap: () => _toggleLike(item),
-              ),
-              const SizedBox(height: 14),
+              if (!item.isFederated || _isActivityPub(item)) ...[
+                _ShortAction(
+                  icon: Icons.favorite_rounded,
+                  active: item.isLiked,
+                  count: item.likes,
+                  tooltip: 'Like',
+                  busy: _busyActions.contains('${item.postId}:like'),
+                  onTap: () => _toggleLike(item),
+                ),
+                const SizedBox(height: 14),
+              ],
               _ShortAction(
                 icon: Icons.mode_comment_rounded,
                 count: item.replies,
@@ -634,23 +636,27 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
                 onTap: () => _openPost(item),
               ),
               const SizedBox(height: 14),
-              _ShortAction(
-                icon: Icons.repeat_rounded,
-                active: item.post['is_reposted'] == true,
-                count: item.reposts,
-                tooltip: 'Repost',
-                busy: _busyActions.contains('${item.postId}:repost'),
-                onTap: () => _toggleRepost(item),
-              ),
-              const SizedBox(height: 14),
-              _ShortAction(
-                icon: Icons.bookmark_rounded,
-                active: item.post['is_bookmarked'] == true,
-                tooltip: 'Save',
-                busy: _busyActions.contains('${item.postId}:bookmark'),
-                onTap: () => _toggleBookmark(item),
-              ),
-              const SizedBox(height: 14),
+              if (!item.isFederated || _isActivityPub(item)) ...[
+                _ShortAction(
+                  icon: Icons.repeat_rounded,
+                  active: item.isReposted,
+                  count: item.reposts,
+                  tooltip: 'Boost',
+                  busy: _busyActions.contains('${item.postId}:repost'),
+                  onTap: () => _toggleRepost(item),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (!item.isFederated) ...[
+                _ShortAction(
+                  icon: Icons.bookmark_rounded,
+                  active: item.post['is_bookmarked'] == true,
+                  tooltip: 'Save',
+                  busy: _busyActions.contains('${item.postId}:bookmark'),
+                  onTap: () => _toggleBookmark(item),
+                ),
+                const SizedBox(height: 14),
+              ],
               _ShortAction(
                 icon: Icons.share_rounded,
                 tooltip: 'Share',
@@ -726,7 +732,7 @@ class _FeedChoice extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -787,7 +793,10 @@ class _VideoCaption extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                     minimumSize: const Size(0, 28),
                   ),
-                  child: Text(item.isFollowing ? 'Following' : 'Follow', style: const TextStyle(fontSize: 11)),
+                  child: Text(
+                    item.isFollowPending ? 'Requested' : item.isFollowing ? 'Following' : 'Follow',
+                    style: const TextStyle(fontSize: 11),
+                  ),
                 ),
               ],
             ],
