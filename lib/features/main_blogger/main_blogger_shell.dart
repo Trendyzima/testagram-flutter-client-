@@ -868,6 +868,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       final postUrl = (post['url'] ?? '').toString();
       final postUri = Uri.tryParse(postUrl);
       final objectId = (post['objectId'] ?? '').toString();
+      final objectUri = Uri.tryParse(objectId);
+      final safeObject = _isSafeFederationUri(objectUri);
       final attachments = post['attachments'] is List
           ? (post['attachments'] as List).whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList()
           : <Map<String, dynamic>>[];
@@ -927,6 +929,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                 icon: Icon(boosted ? Icons.repeat_on : Icons.repeat, size: 18),
                 label: Text(boosted ? 'Boosted' : 'Boost'),
               ),
+              TextButton.icon(
+                onPressed: safeObject ? () => _replyToFederatedPost(post) : null,
+                icon: const Icon(Icons.reply_rounded, size: 18),
+                label: Text('Reply ${post['replies'] ?? 0}'),
+              ),
               TextButton(onPressed: safeActor ? () => _showFederatedProfile(post) : null, child: const Text('Profile')),
               TextButton.icon(
                 onPressed: _isSafeFederationUri(postUri) ? () => launchUrl(postUri!, mode: LaunchMode.externalApplication) : null,
@@ -964,12 +971,92 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     );
   }
 
+  Future<void> _replyToFederatedPost(Map<String, dynamic> post) async {
+    final objectId = (post['objectId'] ?? '').toString();
+    final objectUri = Uri.tryParse(objectId);
+    if (objectUri == null || !_isSafeFederationUri(objectUri)) return;
+    final controller = TextEditingController();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    var sending = false;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (context, refreshSheet) => SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Reply to Fediverse post', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: controller,
+                    onChanged: (_) => refreshSheet(() {}),
+                    maxLength: 5000,
+                    minLines: 2,
+                    maxLines: 5,
+                    decoration: const InputDecoration(
+                      hintText: 'Write a public reply…',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: sending || controller.text.trim().isEmpty ? null : () async {
+                        refreshSheet(() => sending = true);
+                        try {
+                          await widget.api.replyToFederatedPost(
+                            objectId: objectUri.toString(),
+                            content: controller.text,
+                          );
+                          if (!mounted) return;
+                          setState(() {
+                            final count = int.tryParse((post['replies'] ?? 0).toString()) ?? 0;
+                            post['replies'] = count + 1;
+                          });
+                          if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                          if (messenger?.mounted == true) {
+                            messenger!.showSnackBar(
+                              const SnackBar(content: Text('Reply queued for signed federation delivery.')),
+                            );
+                          }
+                        } catch (error) {
+                          refreshSheet(() => sending = false);
+                          if (sheetContext.mounted) {
+                            ScaffoldMessenger.maybeOf(sheetContext)?.showSnackBar(
+                              SnackBar(content: Text('Reply failed: $error')),
+                            );
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.send_rounded),
+                      label: Text(sending ? 'Sending…' : 'Send reply'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
   Future<void> _showFederatedProfile(Map<String, dynamic> post) async {
     final actorUrl = (post['actorUrl'] ?? '').toString();
     final uri = Uri.tryParse(actorUrl);
     if (!_isSafeFederationUri(uri)) return;
     final actorPosts = _federatedPosts.where((item) => item['actorUrl'] == actorUrl).toList();
     var busy = false;
+    var following = post['personalized'] == true;
+    var followPending = post['follow_pending'] == true;
     String? message;
     String? error;
     await showModalBottomSheet<void>(
@@ -985,18 +1072,28 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: busy ? null : () async {
+                final follow = !(following || followPending);
                 setSheetState(() { busy = true; error = null; message = null; });
                 try {
-                  await widget.api.followFederatedActor(actorUrl);
-                  setSheetState(() => message = 'Follow request sent. This remains a remote identity.');
+                  final result = await widget.api.setFederatedFollow(
+                    actorUrl: actorUrl,
+                    following: follow,
+                  );
+                  setSheetState(() {
+                    following = result['following'] == true;
+                    followPending = follow && result['pending'] == true;
+                    message = followPending
+                        ? 'Follow request sent; the remote server must accept it.'
+                        : following ? 'You follow this remote actor.' : 'Remote follow removed.';
+                  });
                 } catch (e) {
                   setSheetState(() => error = e.toString());
                 } finally {
                   setSheetState(() => busy = false);
                 }
               },
-              icon: const Icon(Icons.person_add_alt_1_rounded),
-              label: Text(busy ? 'Sending…' : 'Follow on Fediverse'),
+              icon: Icon(following ? Icons.person_remove_alt_1_rounded : Icons.person_add_alt_1_rounded),
+              label: Text(busy ? 'Updating…' : followPending ? 'Requested · Cancel' : following ? 'Following · Unfollow' : 'Follow on Fediverse'),
             ),
             if (message != null) Text(message!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
             if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),

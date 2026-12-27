@@ -9,7 +9,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: BloggerVideoFeedScreen(api: api)));
     await tester.pumpAndSettle();
 
-    expect(find.text('No public Blogger videos are ready yet.'), findsOneWidget);
+    expect(find.text('No Blogger or followed Fediverse videos are ready yet.'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -46,6 +46,104 @@ void main() {
     expect(api.lastMaxResults, 30);
     expect(api.lastStartIndex, 1);
     client.close();
+  });
+
+  test('merges playable ActivityPub videos with Blogger videos in published order', () async {
+    final api = _FakeFederatedBloggerVideoApi(
+      feed: {
+        'feed': {
+          'entry': [
+            {
+              'provider': 'blogger',
+              'id': {r'$t': 'https://creator.blogspot.com/video.html'},
+              'title': {r'$t': 'Blogger clip'},
+              'published': {r'$t': '2026-12-26T10:00:00Z'},
+              'link': [{'rel': 'alternate', 'href': 'https://creator.blogspot.com/video.html'}],
+            },
+          ],
+        },
+      },
+      discovery: {
+        'posts': [
+          {
+            'id': 'https://remote.example/objects/video-1',
+            'objectId': 'https://remote.example/objects/video-1',
+            'url': 'https://remote.example/@alex/video-1',
+            'actorUrl': 'https://remote.example/users/alex',
+            'title': 'A Fediverse video',
+            'author': 'Alex',
+            'handle': '@alex@remote.example',
+            'published': '2026-12-27T10:00:00Z',
+            'personalized': true,
+            'liked': true,
+            'boosted': false,
+            'likes': 12,
+            'replies': 3,
+            'reposts': 4,
+            'attachments': [
+              {
+                'type': 'Video',
+                'url': 'https://media.remote.example/video.mp4',
+                'mediaType': 'video/mp4',
+              },
+            ],
+          },
+          {
+            'id': 'https://remote.example/objects/image-1',
+            'objectId': 'https://remote.example/objects/image-1',
+            'attachments': [
+              {
+                'type': 'Image',
+                'url': 'https://media.remote.example/image.jpg',
+                'mediaType': 'image/jpeg',
+              },
+            ],
+          },
+        ],
+        'hasMore': true,
+        'nextOffset': 60,
+      },
+    );
+    final page = await BloggerVideoFeedClient(api).loadVideoPage();
+
+    expect(page.posts, hasLength(2));
+    expect(page.posts.first.isFederated, isTrue);
+    expect(page.posts.first.postKey, 'https://remote.example/objects/video-1');
+    expect(page.posts.first.videoUrl, 'https://media.remote.example/video.mp4');
+    expect(page.posts.first.actorUrl, 'https://remote.example/users/alex');
+    expect(page.posts.first.liked, isTrue);
+    expect(page.posts.first.following, isTrue);
+    expect(page.posts.first.likes, 12);
+    expect(page.posts.first.replies, 3);
+    expect(page.posts.first.reposts, 4);
+    expect(page.posts.last.origin, 'blogger');
+    expect(page.hasMore, isTrue);
+    expect(page.nextFederatedOffset, 60);
+    expect(api.lastFederatedLimit, 60);
+    expect(api.lastFederatedOffset, 0);
+  });
+
+  test('resolves direct HTTPS ActivityPub media without routing it through Blogger resolver', () {
+    final api = _FakeFederatedBloggerVideoApi();
+    final client = BloggerVideoFeedClient(api);
+    final post = BloggerVideoPost.fromFederated({
+      'id': 'https://remote.example/objects/video-2',
+      'objectId': 'https://remote.example/objects/video-2',
+      'url': 'https://remote.example/@alex/video-2',
+      'actorUrl': 'https://remote.example/users/alex',
+      'attachments': [
+        {
+          'type': 'Video',
+          'url': 'https://media.remote.example/video.webm',
+          'mediaType': 'video/webm',
+        },
+      ],
+    })!;
+
+    final playback = client.resolveFederated(post);
+    expect(playback.mode, BloggerPlaybackMode.remoteNative);
+    expect(playback.url.toString(), 'https://media.remote.example/video.webm');
+    expect(api.resolvedPostKey, isNull);
   });
 
   test('requests later Blogger Reels pages using the Main public-video offset', () async {
@@ -209,3 +307,42 @@ class _FakeBloggerVideoApi implements BloggerVideoSocialApi {
   @override
   Future<Map<String, dynamic>> createPostComment(String postKey, String body) async => {};
 }
+
+class _FakeFederatedBloggerVideoApi extends _FakeBloggerVideoApi
+    implements FederatedVideoSocialApi {
+  _FakeFederatedBloggerVideoApi({
+    super.feed,
+    this.discovery = const {'posts': [], 'hasMore': false, 'nextOffset': 0},
+  });
+
+  final Map<String, dynamic> discovery;
+  int? lastFederatedLimit;
+  int? lastFederatedOffset;
+
+  @override
+  Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 60, int offset = 0}) async {
+    lastFederatedLimit = limit;
+    lastFederatedOffset = offset;
+    return discovery;
+  }
+
+  @override
+  Future<Map<String, dynamic>> setFederatedInteraction({
+    required String objectId,
+    required String type,
+    required bool active,
+  }) async => {'active': active};
+
+  @override
+  Future<Map<String, dynamic>> setFederatedFollow({
+    required String actorUrl,
+    required bool following,
+  }) async => {'following': following};
+
+  @override
+  Future<Map<String, dynamic>> replyToFederatedPost({
+    required String objectId,
+    required String content,
+  }) async => {'published': true};
+}
+

@@ -21,7 +21,7 @@ class MainBloggerApiException implements Exception {
 /// This deliberately does not call the unrelated native social API routes in
 /// the legacy BackendApi. Main owns Google identity, connected Blogger blogs,
 /// publishing, canonical posts and media reconciliation.
-class MainBloggerApi implements BloggerVideoSocialApi {
+class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   static const int directMail2BloggerImageMaxBytes = 3 * 1024 * 1024;
   static const int bloggerEditorImageMaxBytes = 15 * 1024 * 1024;
 
@@ -103,11 +103,50 @@ class MainBloggerApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> getMe() =>
       _request('GET', '/api/me');
 
-  Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 20, int offset = 0}) =>
+  @override
+  Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 60, int offset = 0}) =>
       _request('GET', '/api/federation/discovery', query: {
-        'limit': '${limit.clamp(1, 40)}',
+        'limit': '${limit.clamp(1, 100)}',
         'offset': '${offset.clamp(0, 50000)}',
       });
+
+  @override
+  Future<Map<String, dynamic>> setFederatedFollow({
+    required String actorUrl,
+    required bool following,
+  }) {
+    final uri = Uri.tryParse(actorUrl.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+      throw ArgumentError.value(actorUrl, 'actorUrl', 'Use a canonical HTTPS ActivityPub actor URI');
+    }
+    return _request(
+      following ? 'POST' : 'DELETE',
+      '/api/federation/follow',
+      body: {'actorUrl': uri.toString()},
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> replyToFederatedPost({
+    required String objectId,
+    required String content,
+  }) {
+    final uri = Uri.tryParse(objectId.trim());
+    final text = content.trim();
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment) {
+      throw ArgumentError.value(objectId, 'objectId', 'Use a canonical HTTPS ActivityPub object ID');
+    }
+    if (text.isEmpty || text.length > 5000) {
+      throw ArgumentError.value(content, 'content', 'Reply must contain 1–5000 characters');
+    }
+    return _request(
+      'POST',
+      '/api/federation/replies',
+      body: {'objectId': uri.toString(), 'content': text},
+    );
+  }
 
   Future<Map<String, dynamic>> getFederationSettings() =>
       _request('GET', '/api/federation/settings');
@@ -115,18 +154,22 @@ class MainBloggerApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> followFederatedActor(String actorUrl) =>
       _request('POST', '/api/federation/follow', body: {'actorUrl': actorUrl});
 
+  @override
   Future<Map<String, dynamic>> setFederatedInteraction({
     required String objectId,
     required String type,
     required bool active,
   }) {
-    if (objectId.isEmpty || !const {'Like', 'Announce'}.contains(type)) {
-      throw ArgumentError('A remote object ID and Like or Announce type are required.');
+    final uri = Uri.tryParse(objectId.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment || uri.hasPort ||
+        !const {'Like', 'Announce'}.contains(type)) {
+      throw ArgumentError('A canonical HTTPS object ID and Like or Announce type are required.');
     }
     return _request(
       active ? 'POST' : 'DELETE',
       '/api/federation/interactions',
-      body: {'objectId': objectId, 'type': type},
+      body: {'objectId': uri.toString(), 'type': type},
     );
   }
 

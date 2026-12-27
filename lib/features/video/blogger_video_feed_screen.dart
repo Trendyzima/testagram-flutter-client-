@@ -9,13 +9,47 @@ import '../../core/blogger_video_social_api.dart';
 import 'blogger_native_player.dart';
 
 class BloggerVideoPost {
-  const BloggerVideoPost({required this.postKey, required this.title,
-    required this.author, this.description = '', this.thumbnailUrl});
+  const BloggerVideoPost({
+    required this.postKey,
+    required this.title,
+    required this.author,
+    this.description = '',
+    this.thumbnailUrl,
+    this.origin = 'blogger',
+    this.videoUrl,
+    this.objectId,
+    this.actorUrl,
+    this.canonicalUrl,
+    this.publishedAt,
+    this.mediaType,
+    this.liked = false,
+    this.boosted = false,
+    this.following = false,
+    this.likes = 0,
+    this.replies = 0,
+    this.reposts = 0,
+  });
+
   final String postKey;
   final String title;
   final String author;
   final String description;
   final String? thumbnailUrl;
+  final String origin;
+  final String? videoUrl;
+  final String? objectId;
+  final String? actorUrl;
+  final String? canonicalUrl;
+  final String? publishedAt;
+  final String? mediaType;
+  final bool liked;
+  final bool boosted;
+  final bool following;
+  final int likes;
+  final int replies;
+  final int reposts;
+
+  bool get isFederated => origin == 'activitypub';
 
   static String _text(dynamic value) =>
       value is Map ? (value[r'$t'] ?? '').toString() : (value?.toString() ?? '');
@@ -51,11 +85,62 @@ class BloggerVideoPost {
       author: author.trim().isEmpty ? 'Testagram creator' : author.trim(),
       description: content,
       thumbnailUrl: thumb is Map ? thumb['url']?.toString() : null,
+      publishedAt: _text(row['published'] ?? row['updated']),
+    );
+  }
+
+  static BloggerVideoPost? fromFederated(Map<String, dynamic> row) {
+    final rawAttachments = row['attachments'];
+    if (rawAttachments is! List) return null;
+    Map<String, dynamic>? video;
+    for (final value in rawAttachments) {
+      if (value is! Map) continue;
+      final candidate = Map<String, dynamic>.from(value);
+      final type = (candidate['type'] ?? '').toString().toLowerCase();
+      final mediaType = (candidate['mediaType'] ?? '').toString().toLowerCase();
+      if (type == 'video' || mediaType.startsWith('video/')) {
+        final uri = Uri.tryParse((candidate['url'] ?? '').toString());
+        if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+            uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment) {
+          video = candidate;
+          break;
+        }
+      }
+    }
+    if (video == null) return null;
+    final objectId = (row['objectId'] ?? row['id'] ?? '').toString().trim();
+    final canonicalUrl = (row['url'] ?? '').toString().trim();
+    final postKey = objectId.isNotEmpty ? objectId : canonicalUrl;
+    if (postKey.isEmpty) return null;
+    final actorUrl = (row['actorUrl'] ?? '').toString().trim();
+    final title = (row['title'] ?? '').toString().trim();
+    final author = (row['author'] ?? row['handle'] ?? 'Fediverse creator').toString().trim();
+    int count(dynamic value) => value is num
+        ? value.toInt()
+        : int.tryParse(value?.toString() ?? '') ?? 0;
+    return BloggerVideoPost(
+      postKey: postKey,
+      title: title.isEmpty ? 'Federated video' : title,
+      author: author.isEmpty ? 'Fediverse creator' : author,
+      description: title,
+      origin: 'activitypub',
+      videoUrl: video['url'].toString(),
+      objectId: objectId.isEmpty ? postKey : objectId,
+      actorUrl: actorUrl,
+      canonicalUrl: canonicalUrl.isEmpty ? postKey : canonicalUrl,
+      publishedAt: row['published']?.toString(),
+      mediaType: video['mediaType']?.toString(),
+      liked: row['liked'] == true,
+      boosted: row['boosted'] == true,
+      following: row['personalized'] == true,
+      likes: count(row['likes']),
+      replies: count(row['replies']),
+      reposts: count(row['reposts']),
     );
   }
 }
 
-enum BloggerPlaybackMode { native, bloggerNative }
+enum BloggerPlaybackMode { native, remoteNative, bloggerNative }
 
 class BloggerPlayback {
   const BloggerPlayback(this.url, this.mode);
@@ -69,12 +154,18 @@ class BloggerVideoPage {
     required this.rawEntryCount,
     required this.nextStartIndex,
     required this.hasMore,
+    this.nextFederatedOffset = 0,
+    this.hasMoreFederated = false,
+    this.sourceWarning,
   });
 
   final List<BloggerVideoPost> posts;
   final int rawEntryCount;
   final int nextStartIndex;
   final bool hasMore;
+  final int nextFederatedOffset;
+  final bool hasMoreFederated;
+  final String? sourceWarning;
 }
 
 class BloggerVideoFeedClient {
@@ -84,43 +175,122 @@ class BloggerVideoFeedClient {
   Future<List<BloggerVideoPost>> loadVideos({int startIndex = 1}) async =>
       (await loadVideoPage(startIndex: startIndex)).posts;
 
-  Future<BloggerVideoPage> loadVideoPage({int startIndex = 1}) async {
+  FederatedVideoSocialApi? get federationApi =>
+      api is FederatedVideoSocialApi ? api as FederatedVideoSocialApi : null;
+
+  Future<BloggerVideoPage> loadVideoPage({
+    int startIndex = 1,
+    int federatedOffset = 0,
+  }) async {
     if (startIndex < 1) {
       throw ArgumentError.value(startIndex, 'startIndex', 'Must be positive');
     }
-    final decoded = await api.getPublicVideos(
-      maxResults: 30,
-      startIndex: startIndex,
-    );
-    if (decoded['feed'] is! Map) {
-      throw const FormatException('Invalid Main Blogger video feed');
+    if (federatedOffset < 0) {
+      throw ArgumentError.value(federatedOffset, 'federatedOffset', 'Must not be negative');
     }
-    final feed = decoded['feed'] as Map;
-    final entries = feed['entry'];
-    final rawCount = entries is List ? entries.length : 0;
-    final totalValue = feed[r'openSearch$totalResults'];
-    final totalText = totalValue is Map
-        ? (totalValue[r'$t'] ?? '').toString()
-        : totalValue?.toString() ?? '';
-    final total = int.tryParse(totalText);
-    final nextStartIndex = startIndex + rawCount;
-    final hasMore = rawCount > 0 &&
-        (total != null ? nextStartIndex <= total : rawCount >= 30);
-    final posts = entries is List
-        ? entries.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
-            .where((row) => (row['provider'] ?? 'blogger') == 'blogger')
-            .map(BloggerVideoPost.fromAtom)
-            .where((post) {
-              final uri = Uri.tryParse(post.postKey);
-              return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
-                  uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment;
-            }).toList(growable: false)
-        : const <BloggerVideoPost>[];
+
+    Object? bloggerError;
+    Map<String, dynamic>? decoded;
+    try {
+      decoded = await api.getPublicVideos(maxResults: 30, startIndex: startIndex);
+      if (decoded['feed'] is! Map) {
+        throw const FormatException('Invalid Main Blogger video feed');
+      }
+    } catch (error) {
+      bloggerError = error;
+    }
+
+    var rawCount = 0;
+    var nextStartIndex = startIndex;
+    var hasMoreBlogger = false;
+    var bloggerPosts = <BloggerVideoPost>[];
+    if (decoded != null && decoded['feed'] is Map) {
+      final feed = decoded['feed'] as Map;
+      final entries = feed['entry'];
+      rawCount = entries is List ? entries.length : 0;
+      final totalValue = feed[r'openSearch$totalResults'];
+      final totalText = totalValue is Map
+          ? (totalValue[r'$t'] ?? '').toString()
+          : totalValue?.toString() ?? '';
+      final total = int.tryParse(totalText);
+      nextStartIndex = startIndex + rawCount;
+      hasMoreBlogger = rawCount > 0 &&
+          (total != null ? nextStartIndex <= total : rawCount >= 30);
+      bloggerPosts = entries is List
+          ? entries.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
+              .where((row) => (row['provider'] ?? 'blogger') == 'blogger')
+              .map(BloggerVideoPost.fromAtom)
+              .where((post) {
+                final uri = Uri.tryParse(post.postKey);
+                return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+                    uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment;
+              }).toList(growable: false)
+          : <BloggerVideoPost>[];
+    }
+
+    var nextFederatedOffset = federatedOffset;
+    var hasMoreFederated = false;
+    var federatedPosts = <BloggerVideoPost>[];
+    Object? federatedError;
+    final discoveryApi = federationApi;
+    if (discoveryApi != null) {
+      try {
+        final response = await discoveryApi.getFederatedDiscovery(
+          limit: 60,
+          offset: federatedOffset,
+        );
+        final rawData = response['data'];
+        final discovery = rawData is Map
+            ? Map<String, dynamic>.from(rawData)
+            : response;
+        final rawPosts = discovery['posts'];
+        final rows = rawPosts is List
+            ? rawPosts.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
+            : const <Map<String, dynamic>>[];
+        federatedPosts = rows
+            .map(BloggerVideoPost.fromFederated)
+            .whereType<BloggerVideoPost>()
+            .toList(growable: false);
+        hasMoreFederated = discovery['hasMore'] == true;
+        final next = discovery['nextOffset'];
+        nextFederatedOffset = next is num
+            ? next.toInt()
+            : federatedOffset + (rawPosts is List ? rawPosts.length : 0);
+      } catch (error) {
+        federatedError = error;
+      }
+    }
+
+    if (bloggerError != null && (discoveryApi == null || federatedError != null)) {
+      throw StateError('Blogger and Fediverse video sources are unavailable: $bloggerError; $federatedError');
+    }
+
+    final unique = <String, BloggerVideoPost>{};
+    for (final post in [...bloggerPosts, ...federatedPosts]) {
+      unique.putIfAbsent(post.postKey, () => post);
+    }
+    final posts = unique.values.toList(growable: false)
+      ..sort((a, b) {
+        final aTime = DateTime.tryParse(a.publishedAt ?? '')?.millisecondsSinceEpoch ?? 0;
+        final bTime = DateTime.tryParse(b.publishedAt ?? '')?.millisecondsSinceEpoch ?? 0;
+        return bTime.compareTo(aTime);
+      });
+
+    String? sourceWarning;
+    if (bloggerError != null) {
+      sourceWarning = 'Blogger videos are temporarily unavailable; showing followed Fediverse videos.';
+    } else if (federatedError != null) {
+      sourceWarning = 'Fediverse discovery is temporarily unavailable; showing Blogger videos.';
+    }
+
     return BloggerVideoPage(
       posts: posts,
       rawEntryCount: rawCount,
       nextStartIndex: nextStartIndex,
-      hasMore: hasMore,
+      hasMore: hasMoreBlogger || hasMoreFederated,
+      nextFederatedOffset: nextFederatedOffset,
+      hasMoreFederated: hasMoreFederated,
+      sourceWarning: sourceWarning,
     );
   }
 
@@ -145,6 +315,18 @@ class BloggerVideoFeedClient {
       return BloggerPlayback(player, BloggerPlaybackMode.bloggerNative);
     }
     throw const FormatException('Unsupported or untrusted Blogger playback mode');
+  }
+
+  BloggerPlayback resolveFederated(BloggerVideoPost post) {
+    if (!post.isFederated || post.videoUrl == null) {
+      throw const FormatException('Remote video reference is unavailable');
+    }
+    final uri = Uri.tryParse(post.videoUrl!);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasPort || uri.hasFragment) {
+      throw const FormatException('Invalid remote video URL');
+    }
+    return BloggerPlayback(uri, BloggerPlaybackMode.remoteNative);
   }
 
   static bool isDirectBloggerUrl(Uri uri) {
@@ -242,6 +424,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   bool _loadingMore = false;
   bool _hasMore = true;
   int _nextStartIndex = 1;
+  int _nextFederatedOffset = 0;
   String? _error;
   final Map<String, Map<String, dynamic>> _engagementByPostKey = {};
 
@@ -261,15 +444,17 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
   }
 
   Future<void> _load() async {
-    setState(() { _loading = true; _loadingMore = false; _hasMore = true; _nextStartIndex = 1; _error = null; _engagementByPostKey.clear(); });
+    setState(() { _loading = true; _loadingMore = false; _hasMore = true; _nextStartIndex = 1; _nextFederatedOffset = 0; _error = null; _engagementByPostKey.clear(); });
     try {
-      final page = await _client.loadVideoPage(startIndex: 1);
+      final page = await _client.loadVideoPage(startIndex: 1, federatedOffset: 0);
       if (!mounted) return;
       setState(() {
         _posts = page.posts;
         _active = 0;
         _nextStartIndex = page.nextStartIndex;
+        _nextFederatedOffset = page.nextFederatedOffset;
         _hasMore = page.hasMore;
+        _error = page.sourceWarning;
         _loading = false;
       });
       _loadEngagementFor(page.posts);
@@ -283,14 +468,19 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
     if (_loading || _loadingMore || !_hasMore) return;
     setState(() => _loadingMore = true);
     try {
-      final page = await _client.loadVideoPage(startIndex: _nextStartIndex);
+      final page = await _client.loadVideoPage(
+        startIndex: _nextStartIndex,
+        federatedOffset: _nextFederatedOffset,
+      );
       if (!mounted) return;
       final known = _posts.map((post) => post.postKey).toSet();
       final newPosts = page.posts.where((post) => known.add(post.postKey)).toList(growable: false);
       setState(() {
         _posts.addAll(newPosts);
         _nextStartIndex = page.nextStartIndex;
+        _nextFederatedOffset = page.nextFederatedOffset;
         _hasMore = page.hasMore;
+        _error = page.sourceWarning;
         _loadingMore = false;
       });
       if (newPosts.isNotEmpty) _loadEngagementFor(newPosts);
@@ -306,22 +496,37 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
       : int.tryParse(value?.toString() ?? '') ?? 0;
 
   Future<void> _loadEngagementFor(List<BloggerVideoPost> posts) async {
-    final keys = posts.map((post) => post.postKey).toSet().toList(growable: false);
+    final snapshots = <String, Map<String, dynamic>>{};
+    final bloggerPosts = posts.where((post) => !post.isFederated).toList(growable: false);
+    for (final post in posts.where((post) => post.isFederated)) {
+      snapshots[post.postKey] = {
+        'liked': post.liked,
+        'likeCount': post.likes,
+        'commentCount': post.replies,
+        'reposted': post.boosted,
+        'repostCount': post.reposts,
+      };
+    }
+    if (snapshots.isNotEmpty && mounted) {
+      setState(() => _engagementByPostKey.addAll(snapshots));
+    }
+    final keys = bloggerPosts.map((post) => post.postKey).toSet().toList(growable: false);
     if (keys.isEmpty) return;
     try {
-      // One bounded batch per feed page avoids an authenticated request per card.
+      // Blogger engagement stays batched; ActivityPub state is supplied by
+      // the signed federation discovery response and never sent to Blogger APIs.
       final payload = await widget.api.getFeedEngagement(keys);
       final raw = payload['data'];
       final data = raw is Map ? Map<String, dynamic>.from(raw) : payload;
       final reactions = data['reactions'];
       final comments = data['comments'];
       final reposts = data['reposts'];
-      final snapshots = <String, Map<String, dynamic>>{};
+      final bloggerSnapshots = <String, Map<String, dynamic>>{};
       for (final key in keys) {
         final reaction = reactions is Map ? reactions[key] : null;
         final commentCount = comments is Map ? comments[key] : null;
         final repost = reposts is Map ? reposts[key] : null;
-        snapshots[key] = {
+        bloggerSnapshots[key] = {
           'liked': reaction is Map && reaction['liked'] == true,
           'likeCount': reaction is Map ? _engagementCount(reaction['count']) : 0,
           'commentCount': _engagementCount(commentCount),
@@ -330,7 +535,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
         };
       }
       if (!mounted) return;
-      setState(() => _engagementByPostKey.addAll(snapshots));
+      setState(() => _engagementByPostKey.addAll(bloggerSnapshots));
     } catch (_) {
       // Video playback must not wait for optional engagement hydration.
     }
@@ -356,7 +561,7 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
       : _error != null && _posts.isEmpty
         ? _empty(_error!, retry: true)
         : _posts.isEmpty
-          ? _empty('No public Blogger videos are ready yet.', retry: true)
+          ? _empty('No Blogger or followed Fediverse videos are ready yet.', retry: true)
           : Stack(
               fit: StackFit.expand,
               children: [
@@ -380,6 +585,26 @@ class _BloggerVideoFeedScreenState extends State<BloggerVideoFeedScreen> {
                     active: widget.isActive && index == _active,
                   ),
                 ),
+                if (_error != null && _posts.isNotEmpty)
+                  Positioned(
+                    top: 58,
+                    left: 16,
+                    right: 16,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC17191F),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(color: Colors.white70, fontSize: 11),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   top: 8,
                   left: 16,
@@ -458,6 +683,9 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   bool _reposted = false;
   bool _busyLike = false;
   bool _busyRepost = false;
+  bool _following = false;
+  bool _followPending = false;
+  bool _busyFollow = false;
   bool _engagementChangedLocally = false;
   int _likeCount = 0;
   int _commentCount = 0;
@@ -467,11 +695,12 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _liked = widget.engagement['liked'] == true;
-    _likeCount = _count(widget.engagement['likeCount']);
-    _commentCount = _count(widget.engagement['commentCount']);
-    _reposted = widget.engagement['reposted'] == true;
-    _repostCount = _count(widget.engagement['repostCount']);
+    _liked = widget.engagement['liked'] == true || widget.post.liked;
+    _likeCount = _count(widget.engagement['likeCount'] ?? widget.post.likes);
+    _commentCount = _count(widget.engagement['commentCount'] ?? widget.post.replies);
+    _reposted = widget.engagement['reposted'] == true || widget.post.boosted;
+    _repostCount = _count(widget.engagement['repostCount'] ?? widget.post.reposts);
+    _following = widget.post.following;
     if (widget.active) _start();
   }
 
@@ -493,7 +722,8 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     }
     if (oldWidget.active != widget.active) {
       if (widget.active) {
-        if (_playback?.mode == BloggerPlaybackMode.native) {
+        if (_playback?.mode == BloggerPlaybackMode.native ||
+            _playback?.mode == BloggerPlaybackMode.remoteNative) {
           _player?.play();
         } else {
           _start();
@@ -515,7 +745,8 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
         _web?.loadRequest(Uri.parse('about:blank'));
       }
     } else if (widget.active) {
-      if (_playback?.mode == BloggerPlaybackMode.native) {
+      if (_playback?.mode == BloggerPlaybackMode.native ||
+          _playback?.mode == BloggerPlaybackMode.remoteNative) {
         _player?.play();
       } else {
         _start();
@@ -548,7 +779,13 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _engagementChangedLocally = true;
     setState(() { _busyLike = true; _liked = next; _likeCount += next ? 1 : -1; if (_likeCount < 0) _likeCount = 0; });
     try {
-      final result = _data(await widget.api.setPostLiked(widget.post.postKey, liked: next));
+      final result = widget.post.isFederated
+          ? _data(await widget.client.federationApi!.setFederatedInteraction(
+              objectId: widget.post.objectId ?? widget.post.postKey,
+              type: 'Like',
+              active: next,
+            ))
+          : _data(await widget.api.setPostLiked(widget.post.postKey, liked: next));
       if (!mounted) return;
       if (result.containsKey('count')) setState(() => _likeCount = _count(result['count']));
     } catch (error) {
@@ -568,7 +805,13 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _engagementChangedLocally = true;
     setState(() { _busyRepost = true; _reposted = next; _repostCount += next ? 1 : -1; if (_repostCount < 0) _repostCount = 0; });
     try {
-      final result = _data(await widget.api.setPostReposted(widget.post.postKey, reposted: next));
+      final result = widget.post.isFederated
+          ? _data(await widget.client.federationApi!.setFederatedInteraction(
+              objectId: widget.post.objectId ?? widget.post.postKey,
+              type: 'Announce',
+              active: next,
+            ))
+          : _data(await widget.api.setPostReposted(widget.post.postKey, reposted: next));
       if (!mounted) return;
       if (result.containsKey('count')) setState(() => _repostCount = _count(result['count']));
     } catch (error) {
@@ -582,7 +825,119 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     }
   }
 
+  Future<void> _toggleFollow() async {
+    final federation = widget.client.federationApi;
+    final actorUrl = widget.post.actorUrl ?? '';
+    if (!widget.post.isFederated || federation == null || actorUrl.isEmpty || _busyFollow) return;
+    final follow = !(_following || _followPending);
+    setState(() => _busyFollow = true);
+    try {
+      final result = _data(await federation.setFederatedFollow(
+        actorUrl: actorUrl,
+        following: follow,
+      ));
+      if (!mounted) return;
+      setState(() {
+        _following = result['following'] == true;
+        _followPending = follow && result['pending'] == true;
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('Could not update remote follow: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyFollow = false);
+    }
+  }
+
+  Future<void> _showFederatedReplyComposer() async {
+    final federation = widget.client.federationApi;
+    final objectId = widget.post.objectId ?? widget.post.postKey;
+    if (federation == null || objectId.isEmpty) return;
+    final controller = TextEditingController();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    var sending = false;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF17191F),
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (context, refreshSheet) => SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Reply to remote conversation · $_commentCount',
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 10),
+                  const Text('Your reply will be signed and delivered to the originating ActivityPub instance.',
+                    style: TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    onChanged: (_) => refreshSheet(() {}),
+                    maxLength: 5000,
+                    minLines: 2,
+                    maxLines: 5,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      hintText: 'Write a public reply…',
+                      hintStyle: TextStyle(color: Colors.white54),
+                      counterStyle: TextStyle(color: Colors.white38),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: sending || controller.text.trim().isEmpty ? null : () async {
+                        refreshSheet(() => sending = true);
+                        try {
+                          await federation.replyToFederatedPost(
+                            objectId: objectId,
+                            content: controller.text,
+                          );
+                          if (!mounted) return;
+                          setState(() => _commentCount += 1);
+                          if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                          if (messenger?.mounted == true) {
+                            messenger!.showSnackBar(
+                              const SnackBar(content: Text('Reply queued for signed federation delivery.')),
+                            );
+                          }
+                        } catch (error) {
+                          refreshSheet(() => sending = false);
+                          if (sheetContext.mounted) {
+                            ScaffoldMessenger.maybeOf(sheetContext)?.showSnackBar(
+                              SnackBar(content: Text('Reply could not be sent: $error')),
+                            );
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.send_rounded),
+                      label: Text(sending ? 'Sending…' : 'Send reply'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
   Future<void> _showComments() async {
+    if (widget.post.isFederated) {
+      await _showFederatedReplyComposer();
+      return;
+    }
     final controller = TextEditingController();
     var sending = false;
     try {
@@ -681,10 +1036,16 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _resolving = true;
     setState(() { _loading = true; _failed = false; _error = null; });
     try {
-      final playback = await widget.client.resolve(widget.post.postKey);
+      final BloggerPlayback playback;
+      if (widget.post.isFederated) {
+        playback = widget.client.resolveFederated(widget.post);
+      } else {
+        playback = await widget.client.resolve(widget.post.postKey);
+      }
       if (!mounted || !widget.active) return;
       _playback = playback;
-      if (playback.mode == BloggerPlaybackMode.native) {
+      if (playback.mode == BloggerPlaybackMode.native ||
+          playback.mode == BloggerPlaybackMode.remoteNative) {
         final player = VideoPlayerController.networkUrl(playback.url);
         _player = player;
         await player.initialize();
@@ -738,7 +1099,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   }
 
   Future<void> _openPost() async {
-    final uri = Uri.tryParse(widget.post.postKey);
+    final uri = Uri.tryParse(widget.post.canonicalUrl ?? widget.post.postKey);
     if (uri != null && uri.scheme == 'https') {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -759,10 +1120,10 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   }
 
   Future<void> _copyPostLink() async {
-    await Clipboard.setData(ClipboardData(text: widget.post.postKey));
+    await Clipboard.setData(ClipboardData(text: widget.post.canonicalUrl ?? widget.post.postKey));
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('Blogger video link copied')),
+      const SnackBar(content: Text('Video link copied')),
     );
   }
 
@@ -811,7 +1172,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(Icons.error_outline, color: Colors.white70, size: 42),
-                  Text(_error ?? 'Blogger video unavailable',
+                  Text(_error ?? 'Video unavailable',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white)),
                   const SizedBox(height: 12),
@@ -822,7 +1183,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
                   ),
                   TextButton(
                     onPressed: _openPost,
-                    child: const Text('Open Blogger post'),
+                    child: Text(widget.post.isFederated ? 'Open original post' : 'Open Blogger post'),
                   ),
                 ],
               ),
@@ -881,7 +1242,15 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
                   style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900),
                 ),
               ),
-              const SizedBox(height: 18),
+              if (widget.post.isFederated && (widget.post.actorUrl ?? '').isNotEmpty) ...[
+                _BloggerVideoRailAction(
+                  icon: _following ? Icons.person_remove_alt_1_rounded : Icons.person_add_alt_1_rounded,
+                  label: _followPending ? 'Requested' : _following ? 'Following' : 'Follow',
+                  color: _following ? Colors.lightGreenAccent : Colors.white,
+                  onTap: _busyFollow ? () {} : _toggleFollow,
+                ),
+                const SizedBox(height: 18),
+              ],
               _BloggerVideoRailAction(
                 icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                 label: _likeCount == 0 ? 'Like' : '$_likeCount',
@@ -921,6 +1290,17 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Text(
+                widget.post.isFederated ? 'FEDIVERSE · ACTIVITYPUB' : 'BLOGGER',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                  shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                ),
+              ),
+              const SizedBox(height: 5),
               Row(children: [
                 const Icon(Icons.person_rounded, color: Colors.white70, size: 17),
                 const SizedBox(width: 6),
