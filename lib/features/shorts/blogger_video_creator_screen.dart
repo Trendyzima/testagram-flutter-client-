@@ -47,18 +47,21 @@ class _BloggerVideoCreatorScreenState extends State<BloggerVideoCreatorScreen> {
 
   Future<void> _openBlog(Map<String, dynamic> blog) async {
     final blogId = (blog['blog_id'] ?? blog['blogId'] ?? '').toString();
-    final uri = BloggerVideoCreatorPolicy.editorUri(blogId);
     try {
+      final uri = BloggerVideoCreatorPolicy.editorUri(blogId);
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Blogger could not be opened on this device.')),
-        );
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(opened
+              ? 'Blogger opened. Publish your video there, then return to refresh Shorts.'
+              : 'Blogger could not be opened on this device.'),
+        ),
+      );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Blogger could not be opened on this device.')),
+        const SnackBar(content: Text('This connected Blogger blog could not be opened.')),
       );
     }
   }
