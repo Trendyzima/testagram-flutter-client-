@@ -140,7 +140,7 @@ class BloggerVideoPost {
   }
 }
 
-enum BloggerPlaybackMode { native, bloggerNative }
+enum BloggerPlaybackMode { native, remoteNative, bloggerNative }
 
 class BloggerPlayback {
   const BloggerPlayback(this.url, this.mode);
@@ -154,12 +154,16 @@ class BloggerVideoPage {
     required this.rawEntryCount,
     required this.nextStartIndex,
     required this.hasMore,
+    this.nextFederatedOffset = 0,
+    this.hasMoreFederated = false,
   });
 
   final List<BloggerVideoPost> posts;
   final int rawEntryCount;
   final int nextStartIndex;
   final bool hasMore;
+  final int nextFederatedOffset;
+  final bool hasMoreFederated;
 }
 
 class BloggerVideoFeedClient {
@@ -169,14 +173,21 @@ class BloggerVideoFeedClient {
   Future<List<BloggerVideoPost>> loadVideos({int startIndex = 1}) async =>
       (await loadVideoPage(startIndex: startIndex)).posts;
 
-  Future<BloggerVideoPage> loadVideoPage({int startIndex = 1}) async {
+  FederatedVideoSocialApi? get federationApi =>
+      api is FederatedVideoSocialApi ? api as FederatedVideoSocialApi : null;
+
+  Future<BloggerVideoPage> loadVideoPage({
+    int startIndex = 1,
+    int federatedOffset = 0,
+  }) async {
     if (startIndex < 1) {
       throw ArgumentError.value(startIndex, 'startIndex', 'Must be positive');
     }
-    final decoded = await api.getPublicVideos(
-      maxResults: 30,
-      startIndex: startIndex,
-    );
+    if (federatedOffset < 0) {
+      throw ArgumentError.value(federatedOffset, 'federatedOffset', 'Must not be negative');
+    }
+
+    final decoded = await api.getPublicVideos(maxResults: 30, startIndex: startIndex);
     if (decoded['feed'] is! Map) {
       throw const FormatException('Invalid Main Blogger video feed');
     }
@@ -189,9 +200,9 @@ class BloggerVideoFeedClient {
         : totalValue?.toString() ?? '';
     final total = int.tryParse(totalText);
     final nextStartIndex = startIndex + rawCount;
-    final hasMore = rawCount > 0 &&
+    final hasMoreBlogger = rawCount > 0 &&
         (total != null ? nextStartIndex <= total : rawCount >= 30);
-    final posts = entries is List
+    final bloggerPosts = entries is List
         ? entries.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
             .where((row) => (row['provider'] ?? 'blogger') == 'blogger')
             .map(BloggerVideoPost.fromAtom)
@@ -201,11 +212,55 @@ class BloggerVideoFeedClient {
                   uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment;
             }).toList(growable: false)
         : const <BloggerVideoPost>[];
+
+    var nextFederatedOffset = federatedOffset;
+    var hasMoreFederated = false;
+    var federatedPosts = <BloggerVideoPost>[];
+    final discoveryApi = federationApi;
+    if (discoveryApi != null) {
+      try {
+        final discovery = await discoveryApi.getFederatedDiscovery(
+          limit: 60,
+          offset: federatedOffset,
+        );
+        final rawPosts = discovery['posts'];
+        final rows = rawPosts is List
+            ? rawPosts.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
+            : const <Map<String, dynamic>>[];
+        federatedPosts = rows
+            .map(BloggerVideoPost.fromFederated)
+            .whereType<BloggerVideoPost>()
+            .toList(growable: false);
+        hasMoreFederated = discovery['hasMore'] == true;
+        final next = discovery['nextOffset'];
+        nextFederatedOffset = next is num
+            ? next.toInt()
+            : federatedOffset + (rawPosts is List ? rawPosts.length : 0);
+      } catch (_) {
+        // Keep Blogger playback available if remote discovery is temporarily
+        // rate-limited or the remote instance set is unavailable.
+        hasMoreFederated = false;
+      }
+    }
+
+    final unique = <String, BloggerVideoPost>{};
+    for (final post in [...bloggerPosts, ...federatedPosts]) {
+      unique.putIfAbsent(post.postKey, () => post);
+    }
+    final posts = unique.values.toList(growable: false)
+      ..sort((a, b) {
+        final aTime = DateTime.tryParse(a.publishedAt ?? '')?.millisecondsSinceEpoch ?? 0;
+        final bTime = DateTime.tryParse(b.publishedAt ?? '')?.millisecondsSinceEpoch ?? 0;
+        return bTime.compareTo(aTime);
+      });
+
     return BloggerVideoPage(
       posts: posts,
       rawEntryCount: rawCount,
       nextStartIndex: nextStartIndex,
-      hasMore: hasMore,
+      hasMore: hasMoreBlogger || hasMoreFederated,
+      nextFederatedOffset: nextFederatedOffset,
+      hasMoreFederated: hasMoreFederated,
     );
   }
 
@@ -230,6 +285,18 @@ class BloggerVideoFeedClient {
       return BloggerPlayback(player, BloggerPlaybackMode.bloggerNative);
     }
     throw const FormatException('Unsupported or untrusted Blogger playback mode');
+  }
+
+  BloggerPlayback resolveFederated(BloggerVideoPost post) {
+    if (!post.isFederated || post.videoUrl == null) {
+      throw const FormatException('Remote video reference is unavailable');
+    }
+    final uri = Uri.tryParse(post.videoUrl!);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasPort || uri.hasFragment) {
+      throw const FormatException('Invalid remote video URL');
+    }
+    return BloggerPlayback(uri, BloggerPlaybackMode.remoteNative);
   }
 
   static bool isDirectBloggerUrl(Uri uri) {
