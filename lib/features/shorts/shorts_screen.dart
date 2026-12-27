@@ -298,8 +298,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
     await _ensurePlayer(index);
   }
 
-  bool _isActivityPub(ShortsFeedItem item) =>
-      (item.post['origin'] ?? '').toString().toLowerCase() == 'activitypub';
+  bool _isActivityPub(ShortsFeedItem item) => item.isActivityPub;
 
   String _remoteObjectId(ShortsFeedItem item) =>
       (item.post['object_id'] ?? item.post['canonical_uri'] ?? item.postId).toString().trim();
@@ -609,7 +608,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
           bottom: 28,
           child: _VideoCaption(
             item: item,
-            onFollow: item.isFederated && !_isActivityPub(item) ? null : () => _toggleFollow(item),
+            onFollow: item.isFederated && (!_isActivityPub(item) || _remoteActorUrl(item).isEmpty) ? null : () => _toggleFollow(item),
           ),
         ),
         Positioned(
