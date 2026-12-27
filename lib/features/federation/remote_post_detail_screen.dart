@@ -61,7 +61,8 @@ class _RemotePostDetailScreenState extends State<RemotePostDetailScreen> {
       .toString()
       .trim();
 
-  bool get _canInteract => _isActivityPub && _objectId.isNotEmpty && _actorUrl.isNotEmpty;
+  bool get _canInteract => _isActivityPub && _objectId.isNotEmpty;
+  bool get _canFollow => _isActivityPub && _actorUrl.isNotEmpty;
 
   String get _sourceLabel => switch (_origin) {
         'activitypub' => 'Fediverse · ActivityPub',
@@ -244,7 +245,7 @@ class _RemotePostDetailScreenState extends State<RemotePostDetailScreen> {
                   ),
                 ),
               ),
-              if (_canInteract)
+              if (_canFollow)
                 OutlinedButton.icon(
                   onPressed: _busyFollow ? null : _toggleFollow,
                   icon: Icon(_following ? Icons.person_remove_alt_1_rounded : Icons.person_add_alt_1_rounded),
