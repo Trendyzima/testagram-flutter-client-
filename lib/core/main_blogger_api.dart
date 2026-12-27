@@ -115,6 +115,21 @@ class MainBloggerApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> followFederatedActor(String actorUrl) =>
       _request('POST', '/api/federation/follow', body: {'actorUrl': actorUrl});
 
+  Future<Map<String, dynamic>> setFederatedInteraction({
+    required String objectId,
+    required String type,
+    required bool active,
+  }) {
+    if (objectId.isEmpty || !const {'Like', 'Announce'}.contains(type)) {
+      throw ArgumentError('A remote object ID and Like or Announce type are required.');
+    }
+    return _request(
+      active ? 'POST' : 'DELETE',
+      '/api/federation/interactions',
+      body: {'objectId': objectId, 'type': type},
+    );
+  }
+
   Future<Map<String, dynamic>> getPublicFeed({int maxResults = 40, int startIndex = 1}) =>
       _request(
         'GET',
