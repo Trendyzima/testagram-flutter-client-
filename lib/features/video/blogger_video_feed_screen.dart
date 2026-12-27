@@ -156,6 +156,7 @@ class BloggerVideoPage {
     required this.hasMore,
     this.nextFederatedOffset = 0,
     this.hasMoreFederated = false,
+    this.sourceWarning,
   });
 
   final List<BloggerVideoPost> posts;
@@ -164,6 +165,7 @@ class BloggerVideoPage {
   final bool hasMore;
   final int nextFederatedOffset;
   final bool hasMoreFederated;
+  final String? sourceWarning;
 }
 
 class BloggerVideoFeedClient {
@@ -187,35 +189,49 @@ class BloggerVideoFeedClient {
       throw ArgumentError.value(federatedOffset, 'federatedOffset', 'Must not be negative');
     }
 
-    final decoded = await api.getPublicVideos(maxResults: 30, startIndex: startIndex);
-    if (decoded['feed'] is! Map) {
-      throw const FormatException('Invalid Main Blogger video feed');
+    Object? bloggerError;
+    Map<String, dynamic>? decoded;
+    try {
+      decoded = await api.getPublicVideos(maxResults: 30, startIndex: startIndex);
+      if (decoded['feed'] is! Map) {
+        throw const FormatException('Invalid Main Blogger video feed');
+      }
+    } catch (error) {
+      bloggerError = error;
     }
-    final feed = decoded['feed'] as Map;
-    final entries = feed['entry'];
-    final rawCount = entries is List ? entries.length : 0;
-    final totalValue = feed[r'openSearch$totalResults'];
-    final totalText = totalValue is Map
-        ? (totalValue[r'$t'] ?? '').toString()
-        : totalValue?.toString() ?? '';
-    final total = int.tryParse(totalText);
-    final nextStartIndex = startIndex + rawCount;
-    final hasMoreBlogger = rawCount > 0 &&
-        (total != null ? nextStartIndex <= total : rawCount >= 30);
-    final bloggerPosts = entries is List
-        ? entries.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
-            .where((row) => (row['provider'] ?? 'blogger') == 'blogger')
-            .map(BloggerVideoPost.fromAtom)
-            .where((post) {
-              final uri = Uri.tryParse(post.postKey);
-              return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
-                  uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment;
-            }).toList(growable: false)
-        : const <BloggerVideoPost>[];
+
+    var rawCount = 0;
+    var nextStartIndex = startIndex;
+    var hasMoreBlogger = false;
+    var bloggerPosts = <BloggerVideoPost>[];
+    if (decoded != null && decoded['feed'] is Map) {
+      final feed = decoded['feed'] as Map;
+      final entries = feed['entry'];
+      rawCount = entries is List ? entries.length : 0;
+      final totalValue = feed[r'openSearch$totalResults'];
+      final totalText = totalValue is Map
+          ? (totalValue[r'$t'] ?? '').toString()
+          : totalValue?.toString() ?? '';
+      final total = int.tryParse(totalText);
+      nextStartIndex = startIndex + rawCount;
+      hasMoreBlogger = rawCount > 0 &&
+          (total != null ? nextStartIndex <= total : rawCount >= 30);
+      bloggerPosts = entries is List
+          ? entries.whereType<Map>().map((row) => Map<String, dynamic>.from(row))
+              .where((row) => (row['provider'] ?? 'blogger') == 'blogger')
+              .map(BloggerVideoPost.fromAtom)
+              .where((post) {
+                final uri = Uri.tryParse(post.postKey);
+                return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+                    uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment;
+              }).toList(growable: false)
+          : <BloggerVideoPost>[];
+    }
 
     var nextFederatedOffset = federatedOffset;
     var hasMoreFederated = false;
     var federatedPosts = <BloggerVideoPost>[];
+    Object? federatedError;
     final discoveryApi = federationApi;
     if (discoveryApi != null) {
       try {
@@ -240,11 +256,13 @@ class BloggerVideoFeedClient {
         nextFederatedOffset = next is num
             ? next.toInt()
             : federatedOffset + (rawPosts is List ? rawPosts.length : 0);
-      } catch (_) {
-        // Keep Blogger playback available if remote discovery is temporarily
-        // rate-limited or the remote instance set is unavailable.
-        hasMoreFederated = false;
+      } catch (error) {
+        federatedError = error;
       }
+    }
+
+    if (bloggerError != null && (discoveryApi == null || federatedError != null)) {
+      throw StateError('Blogger and Fediverse video sources are unavailable: $bloggerError; $federatedError');
     }
 
     final unique = <String, BloggerVideoPost>{};
@@ -258,6 +276,13 @@ class BloggerVideoFeedClient {
         return bTime.compareTo(aTime);
       });
 
+    String? sourceWarning;
+    if (bloggerError != null) {
+      sourceWarning = 'Blogger videos are temporarily unavailable; showing followed Fediverse videos.';
+    } else if (federatedError != null) {
+      sourceWarning = 'Fediverse discovery is temporarily unavailable; showing Blogger videos.';
+    }
+
     return BloggerVideoPage(
       posts: posts,
       rawEntryCount: rawCount,
@@ -265,6 +290,7 @@ class BloggerVideoFeedClient {
       hasMore: hasMoreBlogger || hasMoreFederated,
       nextFederatedOffset: nextFederatedOffset,
       hasMoreFederated: hasMoreFederated,
+      sourceWarning: sourceWarning,
     );
   }
 
