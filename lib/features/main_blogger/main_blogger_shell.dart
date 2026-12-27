@@ -972,7 +972,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   Future<void> _replyToFederatedPost(Map<String, dynamic> post) async {
     final objectId = (post['objectId'] ?? '').toString();
     final objectUri = Uri.tryParse(objectId);
-    if (!_isSafeFederationUri(objectUri)) return;
+    if (objectUri == null || !_isSafeFederationUri(objectUri)) return;
     final controller = TextEditingController();
     final messenger = ScaffoldMessenger.maybeOf(context);
     var sending = false;
