@@ -1877,6 +1877,74 @@ class BackendApi implements BloggerVideoSocialApi {
     return _request('DELETE', baseUri.resolve('/api/federation/subscriptions/$id'));
   }
 
+  /// Sends or undoes an ActivityPub Like/Announce for a followed public object.
+  /// The Main federation service validates accepted-follow state and signs delivery.
+  Future<Map<String, dynamic>> setRemoteFederatedInteraction({
+    required String objectId,
+    required String type,
+    required bool active,
+  }) {
+    final normalizedType = type.trim();
+    final normalizedObjectId = objectId.trim();
+    final uri = Uri.tryParse(normalizedObjectId);
+    if (!const {'Like', 'Announce'}.contains(normalizedType)) {
+      throw ArgumentError.value(type, 'type', 'Remote interaction must be Like or Announce');
+    }
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment || normalizedObjectId.length > 2048) {
+      throw ArgumentError.value(objectId, 'objectId', 'Use a canonical HTTPS ActivityPub object ID');
+    }
+    return _request(
+      active ? 'POST' : 'DELETE',
+      baseUri.resolve('/api/federation/interactions'),
+      body: {'objectId': normalizedObjectId, 'type': normalizedType},
+      includeDeleteBody: !active,
+    );
+  }
+
+  /// Publishes a public reply to a followed ActivityPub object.
+  /// The Backend queues signed delivery; remote replies are never written as local posts.
+  Future<Map<String, dynamic>> replyToRemoteFederatedPost({
+    required String objectId,
+    required String content,
+  }) {
+    final normalizedObjectId = objectId.trim();
+    final normalizedContent = content.trim();
+    final uri = Uri.tryParse(normalizedObjectId);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment || normalizedObjectId.length > 2048) {
+      throw ArgumentError.value(objectId, 'objectId', 'Use a canonical HTTPS ActivityPub object ID');
+    }
+    if (normalizedContent.isEmpty || normalizedContent.length > 5000) {
+      throw ArgumentError.value(content, 'content', 'Reply must contain 1–5000 characters');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/federation/replies'),
+      body: {'objectId': normalizedObjectId, 'content': normalizedContent},
+    );
+  }
+
+  /// Follows or unfollows a canonical ActivityPub actor URI using signed Follow/Undo.
+  Future<Map<String, dynamic>> setRemoteActivityPubFollow({
+    required String actorUrl,
+    required bool following,
+  }) {
+    final normalizedActorUrl = actorUrl.trim();
+    final uri = Uri.tryParse(normalizedActorUrl);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment ||
+        normalizedActorUrl.length > 2048) {
+      throw ArgumentError.value(actorUrl, 'actorUrl', 'Use a canonical HTTPS ActivityPub actor URI');
+    }
+    return _request(
+      following ? 'POST' : 'DELETE',
+      baseUri.resolve('/api/federation/follow'),
+      body: {'actorUrl': normalizedActorUrl},
+      includeDeleteBody: !following,
+    );
+  }
+
   /// Reads the authenticated user's wallet from the native Backend ledger.
   Future<Map<String, dynamic>> getWalletBalance({String currency = 'KES'}) =>
       callCapability('testagram.wallet.balance', input: {'currency': currency});
