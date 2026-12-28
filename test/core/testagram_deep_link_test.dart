@@ -228,6 +228,26 @@ void main() {
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/wallet')), 6);
     });
 
+
+    test('accepts canonical Main hash deep links and opens the owning tab', () {
+      const id = '123e4567-e89b-42d3-a456-426614174000';
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://blueski.top/#/post?key=https%3A%2F%2Fcreator.blogspot.com%2Fpost.html')), 0);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://www.blueski.top/#/profile?userId=$id')), 6);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://blueski.top/#/pages?slug=builders')), 1);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://blueski.top/#/questions?questionId=question-123')), 1);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://blueski.top/#/messages')), 5);
+    });
+
+    test('rejects hash routes from untrusted origins and malformed fragments', () {
+      expect(TestagramDeepLink.parse('https://evil.example/#/messages'), isNull);
+      expect(TestagramDeepLink.parse('https://blueski.top/#//evil.example'), isNull);
+      expect(TestagramDeepLink.parse('https://blueski.top/?redirect=x#/messages'), isNull);
+    });
     test('rejects malformed and untrusted links without changing the destination', () {
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('https://evil.example/messages')), isNull);
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/unknown-route')), isNull);
