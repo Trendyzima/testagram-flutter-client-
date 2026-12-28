@@ -209,6 +209,9 @@ void main() {
         'video': 3, 'videos': 3, 'watch': 3, 'live': 3, 'shorts': 3, 'media': 3,
         'notifications': 4, 'follow-requests': 4,
         'messages': 5, 'inbox': 5, 'calls': 5,
+        'mentions': 4, 'video-history': 3, 'posts': 0, 'people': 1,
+        'trending': 1, 'about': 6, 'moderation': 6, 'marketplace': 1,
+        'monetization': 6, 'feeds': 1, 'curation': 1, 'desk': 1,
         'profile': 6, 'settings': 6, 'creator': 6, 'compose': 7,
       };
       for (final entry in expected.entries) {
@@ -229,6 +232,20 @@ void main() {
     });
 
 
+
+    test('accepts every current Main web route as a native owning-tab destination', () {
+      const routes = <String>[
+        'home', 'mentions', 'post', 'videos', 'video-history', 'posts',
+        'hashtags', 'search', 'explore', 'notifications', 'messages',
+        'profile', 'saved', 'people', 'trending', 'media', 'settings',
+        'about', 'pages', 'communities', 'questions', 'moderation',
+        'marketplace', 'monetization', 'feeds', 'curation', 'federation', 'desk',
+      ];
+      for (final route in routes) {
+        final link = TestagramDeepLink.parse('https://blueski.top/#/$route');
+        expect(mainBloggerTabForDeepLink(link), isNotNull, reason: route);
+      }
+    });
     test('accepts canonical Main hash deep links and opens the owning tab', () {
       const id = '123e4567-e89b-42d3-a456-426614174000';
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
