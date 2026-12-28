@@ -11,6 +11,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/main_blogger_api.dart';
+import '../../core/testagram_deep_link.dart';
+import 'main_blogger_navigation.dart';
 import '../video/blogger_video_feed_screen.dart';
 import 'profile_avatar_studio.dart';
 
@@ -19,10 +21,12 @@ class MainBloggerShell extends StatefulWidget {
     super.key,
     required this.api,
     required this.onSignOut,
+    this.initialDeepLink = '/',
   });
 
   final MainBloggerApi api;
   final Future<void> Function() onSignOut;
+  final String initialDeepLink;
 
   @override
   State<MainBloggerShell> createState() => _MainBloggerShellState();
@@ -80,6 +84,17 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
 
   bool _isBloggerCallback(Uri uri) =>
       uri.scheme == 'testagram' && uri.host == 'oauth' && uri.path == '/blogger/callback';
+
+  void _handleIncomingLink(Uri uri) {
+    if (_isBloggerCallback(uri)) {
+      unawaited(_consumeBloggerCallback(uri));
+      return;
+    }
+    final tab = mainBloggerTabForDeepLink(TestagramDeepLink.parse(uri.toString()));
+    if (tab != null && mounted && tab != _tab) {
+      setState(() => _tab = tab);
+    }
+  }
 
   Future<void> _consumeBloggerCallback(Uri callback) async {
     if (!_isBloggerCallback(callback) || _handlingBloggerCallback || _lastHandledBloggerCallback == callback.toString()) return;
@@ -170,8 +185,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final initialTab = mainBloggerTabForDeepLink(TestagramDeepLink.parse(widget.initialDeepLink));
+    if (initialTab != null) _tab = initialTab;
     if (!kIsWeb) {
-      _bloggerLinkSubscription = AppLinks().uriLinkStream.listen((uri) => unawaited(_consumeBloggerCallback(uri)), onError: (_) {});
+      _bloggerLinkSubscription = AppLinks().uriLinkStream.listen(_handleIncomingLink, onError: (_) {});
       unawaited(_consumeInitialBloggerLink());
     }
     _load();
