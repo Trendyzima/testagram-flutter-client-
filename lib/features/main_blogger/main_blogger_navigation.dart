@@ -8,12 +8,12 @@ int? mainBloggerTabForDeepLink(TestagramDeepLink? link) {
   switch (link.kind) {
     case TestagramDeepLinkKind.destination:
       return switch (link.destination) {
-        'home' || 'following' || 'for-you' || 'for_you' || 'latest' || 'history' => 0,
+        'home' || 'following' || 'for-you' || 'for_you' || 'latest' || 'history' || 'saved' || 'post' => 0,
         'explore' || 'discover' || 'communities' || 'lists' || 'bookmarks' ||
         'knowledge' || 'ask' || 'polls' || 'spaces' || 'audio-spaces' ||
-        'federated' || 'federation' || 'topics' || 'hashtags' => 1,
+        'federated' || 'federation' || 'topics' || 'hashtags' || 'pages' || 'questions' || 'thread' => 1,
         'search' => 2,
-        'video' || 'videos' || 'watch' || 'live' || 'shorts' || 'media' => 3,
+        'video' || 'videos' || 'watch' || 'live' || 'shorts' || 'media' || 'channel' => 3,
         'notifications' || 'follow-requests' => 4,
         'messages' || 'inbox' || 'calls' => 5,
         'profile' || 'settings' || 'creator' => 6,
