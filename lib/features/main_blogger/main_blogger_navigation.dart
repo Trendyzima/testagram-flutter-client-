@@ -8,15 +8,15 @@ int? mainBloggerTabForDeepLink(TestagramDeepLink? link) {
   switch (link.kind) {
     case TestagramDeepLinkKind.destination:
       return switch (link.destination) {
-        'home' || 'following' || 'for-you' || 'for_you' || 'latest' || 'history' || 'saved' || 'post' => 0,
-        'explore' || 'discover' || 'communities' || 'lists' || 'bookmarks' ||
+        'home' || 'following' || 'for-you' || 'for_you' || 'latest' || 'history' || 'saved' || 'post' || 'posts' => 0,
+        'explore' || 'discover' || 'communities' || 'lists' || 'bookmarks' || 'people' || 'trending' || 'marketplace' || 'feeds' || 'curation' || 'desk' ||
         'knowledge' || 'ask' || 'polls' || 'spaces' || 'audio-spaces' ||
         'federated' || 'federation' || 'topics' || 'hashtags' || 'pages' || 'questions' || 'thread' => 1,
         'search' => 2,
-        'video' || 'videos' || 'watch' || 'live' || 'shorts' || 'media' || 'channel' => 3,
-        'notifications' || 'follow-requests' => 4,
+        'video' || 'videos' || 'watch' || 'live' || 'shorts' || 'media' || 'channel' || 'video-history' => 3,
+        'notifications' || 'follow-requests' || 'mentions' => 4,
         'messages' || 'inbox' || 'calls' => 5,
-        'profile' || 'settings' || 'creator' => 6,
+        'profile' || 'settings' || 'creator' || 'about' || 'moderation' || 'monetization' => 6,
         'compose' => 7,
         _ => null,
       };
