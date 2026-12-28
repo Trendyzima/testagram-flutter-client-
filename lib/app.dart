@@ -436,7 +436,7 @@ class _AuthGateState extends State<AuthGate> {
       );
     }
     if (_mainApi != null) {
-      return MainBloggerShell(api: _mainApi!, onSignOut: _signOut);
+      return MainBloggerShell(api: _mainApi!, onSignOut: _signOut, initialDeepLink: _pendingDeepLink);
     }
     return MainShell(
       api: _api!,
