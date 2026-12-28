@@ -54,7 +54,9 @@ class TestagramDeepLink {
     // native shell opens the owning top-level surface, while resource access
     // is still resolved and authorized by Main after navigation.
     if (uri.hasFragment) {
-      if (!isWeb || uri.hasQuery || !uri.fragment.startsWith('/')) return null;
+      if (!isWeb || uri.hasQuery || !uri.fragment.startsWith('/')) {
+        return null;
+      }
       final nested = Uri.tryParse(uri.fragment);
       if (nested == null || nested.hasFragment || nested.host.isNotEmpty ||
           nested.path.isEmpty || nested.path.startsWith('//')) return null;
