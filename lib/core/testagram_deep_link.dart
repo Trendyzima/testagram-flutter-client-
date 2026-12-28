@@ -31,7 +31,7 @@ class TestagramDeepLink {
     'home', 'explore', 'search', 'notifications', 'communities', 'messages', 'inbox',
     'lists', 'bookmarks', 'settings', 'knowledge', 'ask', 'video', 'shorts', 'threads',
     'polls', 'calls', 'spaces', 'audio-spaces', 'follow-requests', 'history', 'creator', 'hashtags', 'topics', 'compose',
-    'following', 'for-you', 'for_you', 'latest', 'media', 'discover', 'questions', 'videos', 'watch', 'live', 'federated', 'federation', 'profile',
+    'following', 'for-you', 'for_you', 'latest', 'media', 'discover', 'questions', 'pages', 'saved', 'post', 'thread', 'channel', 'videos', 'watch', 'live', 'federated', 'federation', 'profile',
   };
 
   static final RegExp _username = RegExp(r'^[A-Za-z0-9_.]{2,30}$');
@@ -44,11 +44,23 @@ class TestagramDeepLink {
     final value = raw.trim();
     if (value.isEmpty || value.length > 2048) return null;
     final uri = Uri.tryParse(value);
-    if (uri == null || uri.hasFragment || uri.hasQuery || uri.userInfo.isNotEmpty) return null;
+    if (uri == null || uri.userInfo.isNotEmpty) return null;
 
     final isWeb = uri.scheme == 'https' &&
         const {'blueski.top', 'www.blueski.top'}.contains(uri.host.toLowerCase()) &&
         uri.port == 443;
+    // Main's public web app uses allow-listed hash routes. Accept only hashes
+    // on the canonical Blueski hosts and discard query payloads here: the
+    // native shell opens the owning top-level surface, while resource access
+    // is still resolved and authorized by Main after navigation.
+    if (uri.hasFragment) {
+      if (!isWeb || uri.hasQuery || !uri.fragment.startsWith('/')) return null;
+      final nested = Uri.tryParse(uri.fragment);
+      if (nested == null || nested.hasFragment || nested.host.isNotEmpty ||
+          nested.path.isEmpty || nested.path.startsWith('//')) return null;
+      return parse(nested.path);
+    }
+    if (uri.hasQuery) return null;
     final isCustom = uri.scheme == 'testagram' &&
         uri.port == 0 &&
         uri.userInfo.isEmpty;
