@@ -60,7 +60,9 @@ class TestagramDeepLink {
       }
       final nested = Uri.tryParse(uri.fragment);
       if (nested == null || nested.hasFragment || nested.host.isNotEmpty ||
-          nested.path.isEmpty || nested.path.startsWith('//')) return null;
+          nested.path.isEmpty || nested.path.startsWith('//')) {
+        return null;
+      }
       return parse(nested.path);
     }
     if (uri.hasQuery) return null;
