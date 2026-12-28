@@ -32,6 +32,7 @@ class TestagramDeepLink {
     'lists', 'bookmarks', 'settings', 'knowledge', 'ask', 'video', 'shorts', 'threads',
     'polls', 'calls', 'spaces', 'audio-spaces', 'follow-requests', 'history', 'creator', 'hashtags', 'topics', 'compose',
     'following', 'for-you', 'for_you', 'latest', 'media', 'discover', 'questions', 'pages', 'saved', 'post', 'thread', 'channel', 'videos', 'watch', 'live', 'federated', 'federation', 'profile',
+    'mentions', 'video-history', 'posts', 'people', 'trending', 'about', 'moderation', 'marketplace', 'monetization', 'feeds', 'curation', 'desk',
   };
 
   static final RegExp _username = RegExp(r'^[A-Za-z0-9_.]{2,30}$');
