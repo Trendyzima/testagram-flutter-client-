@@ -592,4 +592,98 @@ void main() {
     api.close();
   });
 
+
+  test('calls the contracted Main Federation discovery endpoint with bounded pagination and auth', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'posts': [], 'nextOffset': null}), 200);
+      }),
+    );
+
+    await api.getFederatedDiscovery(limit: 500, offset: -3);
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/federation/discovery');
+    expect(captured.url.queryParameters, {'limit': '100', 'offset': '0'});
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    api.close();
+  });
+
+  test('uses the same Main Federation follow and reply contracts as the Worker', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'queued': true}), 202);
+      }),
+    );
+
+    await api.setFederatedFollow(
+      actorUrl: 'https://remote.example/users/creator',
+      following: true,
+    );
+    await api.setFederatedFollow(
+      actorUrl: 'https://remote.example/users/creator',
+      following: false,
+    );
+    await api.replyToFederatedPost(
+      objectId: 'https://remote.example/posts/123',
+      content: 'A federated reply',
+    );
+
+    expect(requests.map((request) => request.method).toList(), ['POST', 'DELETE', 'POST']);
+    expect(requests.map((request) => request.url.path).toSet(), {
+      '/api/federation/follow',
+      '/api/federation/replies',
+    });
+    expect(jsonDecode(requests[0].body), {'actorUrl': 'https://remote.example/users/creator'});
+    expect(jsonDecode(requests[2].body), {
+      'objectId': 'https://remote.example/posts/123',
+      'content': 'A federated reply',
+    });
+    expect(requests.every((request) => request.headers['authorization']?.startsWith('Bearer ') ?? false), isTrue);
+    api.close();
+  });
+
+  test('rejects invalid remote actor and reply targets before sending a request', () async {
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async => http.Response('{}', 200)),
+    );
+
+    expect(
+      () => api.setFederatedFollow(actorUrl: 'http://remote.example/users/a', following: true),
+      throwsArgumentError,
+    );
+    expect(
+      () => api.replyToFederatedPost(objectId: 'https://remote.example/posts/1', content: '   '),
+      throwsArgumentError,
+    );
+    api.close();
+  });
+
+  test('preserves Main authorization and conflict status codes for Federation failures', () async {
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async => http.Response(
+        jsonEncode({'error': 'Federation must be enabled on a public profile'}),
+        409,
+      )),
+    );
+
+    await expectLater(
+      api.getFederationSettings(),
+      throwsA(isA<MainBloggerApiException>().having((error) => error.statusCode, 'statusCode', 409)),
+    );
+    api.close();
+  });
+
+
 }
