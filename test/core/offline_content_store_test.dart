@@ -196,6 +196,37 @@ void main() {
     store.dispose();
   });
 
+  test('saved media remains readable from local storage without a network client', () async {
+    final client = _FixedClient(_media([0, 1, 2, 3, 4, 5]));
+    final store = OfflineContentStore(
+      directoryProvider: () async => tempDirectory,
+      client: client,
+      deviceBudgetBytes: 32,
+      itemLimitBytes: 16,
+    );
+    const url = 'https://media.example.com/airplane-mode.mp4';
+    final savedPath = await store.savePublicMedia(accountId: 'member-offline', url: url);
+    store.dispose();
+
+    // Once saved, playback lookup and byte reads are local-only. No HTTP
+    // client remains available, modelling the airplane-mode playback path.
+    final offlineStore = OfflineContentStore(
+      directoryProvider: () async => tempDirectory,
+      client: _FixedClient(http.StreamedResponse(const Stream<List<int>>.empty(), 503)),
+      deviceBudgetBytes: 32,
+      itemLimitBytes: 16,
+    );
+    final resolvedPath = await offlineStore.findSavedPath(
+      accountId: 'member-offline', url: url,
+    );
+    expect(resolvedPath, savedPath);
+    expect(await File(resolvedPath!).readAsBytes(), [0, 1, 2, 3, 4, 5]);
+    expect(await offlineStore.findSavedPath(
+      accountId: 'different-account', url: url,
+    ), isNull);
+    offlineStore.dispose();
+  });
+
   test('reconciles missing and orphaned media before reporting usage', () async {
     final store = OfflineContentStore(
       directoryProvider: () async => tempDirectory,
