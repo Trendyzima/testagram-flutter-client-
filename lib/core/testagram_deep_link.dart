@@ -31,7 +31,7 @@ class TestagramDeepLink {
     'home', 'explore', 'news', 'sports', 'search', 'notifications', 'communities', 'messages', 'inbox',
     'lists', 'bookmarks', 'settings', 'knowledge', 'ask', 'video', 'shorts', 'threads',
     'polls', 'calls', 'spaces', 'audio-spaces', 'follow-requests', 'history', 'creator', 'hashtags', 'topics', 'compose',
-    'following', 'for-you', 'for_you', 'latest', 'media', 'discover', 'questions', 'pages', 'saved', 'post', 'thread', 'channel', 'videos', 'watch', 'live', 'federated', 'federation', 'profile',
+    'following', 'for-you', 'for_you', 'latest', 'media', 'discover', 'questions', 'events', 'pages', 'saved', 'post', 'thread', 'channel', 'videos', 'watch', 'live', 'federated', 'federation', 'profile',
     'mentions', 'video-history', 'posts', 'people', 'trending', 'about', 'moderation', 'marketplace', 'monetization', 'feeds', 'curation', 'desk',
   };
 
