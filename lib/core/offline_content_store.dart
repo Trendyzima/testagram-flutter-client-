@@ -156,7 +156,12 @@ class OfflineContentStore {
   bool _isPublicHttps(Uri uri) {
     // DNS permits a fully-qualified trailing dot. Normalize it before local-host
     // checks so localhost. and router.local. cannot bypass the suffix guards.
-    final host = uri.host.toLowerCase().replaceAll(RegExp(r'\\.+        uri.hasFragment || InternetAddress.tryParse(host) != null) {
+    var host = uri.host.toLowerCase();
+    while (host.endsWith('.')) {
+      host = host.substring(0, host.length - 1);
+    }
+    if (uri.scheme != 'https' || host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.hasFragment || InternetAddress.tryParse(host) != null) {
       return false;
     }
     const blockedSuffixes = <String>[
