@@ -64,7 +64,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
           title: const Text('Create a people list'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: name, autofocus: true, maxLength: 60,
+              TextField(controller: name, autofocus: true, maxLength: 60, onChanged: (_) => setDialogState(() {}),
                 decoration: const InputDecoration(labelText: 'List name', hintText: 'e.g. East African tech voices')),
               const SizedBox(height: 10),
               TextField(controller: description, maxLength: 240, maxLines: 3,
@@ -123,7 +123,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
               final response = await widget.api.searchMembers(query.text.trim());
               final raw = response['members'];
               setDialogState(() {
-                results = _rows(raw);
+                results = _rows(raw).take(15).toList();
                 searching = false;
               });
             } catch (error) {
@@ -270,7 +270,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
             try {
               final response = await widget.api.searchMembers(search.text.trim());
               setDialogState(() {
-                results = _rows(response['members']);
+                results = _rows(response['members']).take(15).toList();
                 searching = false;
               });
             } catch (error) {
@@ -285,7 +285,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
               width: 460,
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  TextField(controller: name, autofocus: true, maxLength: 60,
+                  TextField(controller: name, autofocus: true, maxLength: 60, onChanged: (_) => setDialogState(() {}),
                     decoration: const InputDecoration(labelText: 'Pack name', hintText: 'e.g. Kenya’s next builders')),
                   const SizedBox(height: 8),
                   TextField(controller: description, maxLength: 240, maxLines: 2,
