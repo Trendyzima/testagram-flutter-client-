@@ -62,7 +62,7 @@ void main() {
       (widget) => widget is TextField && widget.decoration?.labelText == 'Add a word or phrase',
     );
     await tester.enterText(keywordField, 'breaking news');
-    await tester.tap(find.text('Mute keyword'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(requests.any((request) =>
         request.method == 'POST' &&
