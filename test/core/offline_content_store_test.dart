@@ -101,7 +101,7 @@ void main() {
       {
         'key': List.filled(64, 'b').join(),
         'account': List.filled(64, 'a').join(),
-        'file': List.filled(64, 'b').join() + '..' + String.fromCharCode(92) + 'victim.mp4',
+        'file': '${List.filled(64, "b").join()}..${String.fromCharCode(92)}victim.mp4',
         'bytes': 4,
         'contentType': 'video/mp4',
         'savedAt': 1,
