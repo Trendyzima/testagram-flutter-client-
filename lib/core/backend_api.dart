@@ -720,6 +720,27 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     return _request('GET', baseUri.resolve('/api/social/moderation/appeals/${Uri.encodeComponent(id)}'));
   }
 
+  Future<Map<String, dynamic>> createModerationAppeal({
+    required String actionId,
+    required String reason,
+  }) {
+    final id = actionId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(actionId, 'actionId', 'Invalid moderation action UUID');
+    if (reason.trim().runes.length < 8 || reason.trim().runes.length > 2000) {
+      throw ArgumentError.value(reason, 'reason', 'Appeal reason must contain 8 to 2000 characters');
+    }
+    return _request('POST', baseUri.resolve('/api/social/moderation/appeals'), body: {
+      'action_id': id,
+      'reason': reason.trim(),
+    });
+  }
+
+  Future<Map<String, dynamic>> getModerationAppealStatus(String appealId) {
+    final id = appealId.trim().toLowerCase();
+    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(appealId, 'appealId', 'Invalid moderation appeal UUID');
+    return _request('GET', baseUri.resolve('/api/social/moderation/appeals/${Uri.encodeComponent(id)}'));
+  }
+
   Future<Map<String, dynamic>> getThreads({int limit = 20, String? cursor, String tab = 'for-you'}) =>
       _request('GET', baseUri.resolve('/api/threads').replace(queryParameters: {
         'tab': tab,
@@ -1164,6 +1185,39 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
 
   Future<Map<String, dynamic>> removePostRepost(String postId) =>
       _socialApi.setPostReposted(postId, reposted: false);
+
+  /// Reports a video/post through Main's canonical moderation intake.
+  /// The caller supplies the canonical post URL when available, not a media URL.
+  Future<Map<String, dynamic>> reportContent({
+    required String targetType,
+    required String targetKey,
+    required String reason,
+    String details = '',
+  }) {
+    const allowedTypes = {'post', 'comment', 'profile', 'message', 'question', 'answer', 'community', 'page'};
+    final type = targetType.trim();
+    final key = targetKey.trim();
+    final cleanReason = reason.trim();
+    final cleanDetails = details.trim();
+    if (!allowedTypes.contains(type)) {
+      throw ArgumentError.value(targetType, 'targetType', 'Unsupported report target type');
+    }
+    if (key.isEmpty || key.length > 2048) {
+      throw ArgumentError.value(targetKey, 'targetKey', 'A valid report target is required');
+    }
+    if (cleanReason.isEmpty || cleanReason.length > 80) {
+      throw ArgumentError.value(reason, 'reason', 'A report reason of 1–80 characters is required');
+    }
+    if (cleanDetails.length > 1000) {
+      throw ArgumentError.value(details, 'details', 'Report details must be 1,000 characters or fewer');
+    }
+    return _request('POST', baseUri.resolve('/api/reports'), body: {
+      'targetType': type,
+      'targetKey': key,
+      'reason': cleanReason,
+      'details': cleanDetails,
+    });
+  }
 
   Future<Map<String, dynamic>> bookmarkPost(String postId) =>
       _request('POST', baseUri.resolve('/api/bookmarks'), body: {'postKey': postId});
