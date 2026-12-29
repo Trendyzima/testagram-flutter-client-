@@ -9,7 +9,7 @@ int? mainBloggerTabForDeepLink(TestagramDeepLink? link) {
     case TestagramDeepLinkKind.destination:
       return switch (link.destination) {
         'home' || 'following' || 'for-you' || 'for_you' || 'latest' || 'history' || 'saved' || 'post' || 'posts' || 'stories' => 0,
-        'explore' || 'news' || 'sports' || 'discover' || 'communities' || 'bookmarks' || 'people' || 'trending' || 'marketplace' || 'feeds' || 'desk' => 1,
+        'explore' || 'news' || 'sports' || 'discover' || 'communities' || 'events' || 'bookmarks' || 'people' || 'trending' || 'marketplace' || 'feeds' || 'desk' => 1,
         'knowledge' || 'ask' || 'questions' => 7,
         'lists' || 'curation' => 8,
         'polls' || 'spaces' || 'audio-spaces' ||
