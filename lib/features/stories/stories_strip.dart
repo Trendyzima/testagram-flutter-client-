@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../core/backend_api.dart';
 
@@ -25,7 +26,6 @@ class _StoriesStripState extends State<StoriesStrip> {
   }
 
   Future<void> _load() async {
-    if (_busy) return;
     setState(() { _loading = true; _error = null; });
     try {
       final profile = _payload(await widget.api.getMyProfile());
@@ -159,13 +159,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                             errorBuilder: (_, __, ___) => const Text('Story media could not be loaded.')),
                         ),
                       if (media != null && mime.startsWith('video/'))
-                        Container(
-                          height: 140,
-                          alignment: Alignment.center,
-                          color: Colors.black,
-                          child: const Text('Video Story · Open web viewer to play',
-                              style: TextStyle(color: Colors.white)),
-                        ),
+                        _StoryVideoPlayer(uri: media),
                       if ((story['body'] ?? '').toString().trim().isNotEmpty) ...[
                         const SizedBox(height: 12),
                         SelectableText((story['body'] ?? '').toString()),
@@ -374,4 +368,73 @@ class _StoryBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+class _StoryVideoPlayer extends StatefulWidget {
+  const _StoryVideoPlayer({required this.uri});
+  final Uri uri;
+
+  @override
+  State<_StoryVideoPlayer> createState() => _StoryVideoPlayerState();
+}
+
+class _StoryVideoPlayerState extends State<_StoryVideoPlayer> {
+  late final VideoPlayerController _controller;
+  Future<void>? _initialization;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(widget.uri);
+    _initialization = _controller.initialize().then((_) {
+      _controller.setLooping(true);
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<void>(
+        future: _initialization,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('This video Story could not be played on this device.'),
+            );
+          }
+          if (snapshot.connectionState != ConnectionState.done || !_controller.value.isInitialized) {
+            return const SizedBox(
+              height: 180,
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return Column(
+            children: [
+              AspectRatio(
+                aspectRatio: _controller.value.aspectRatio,
+                child: VideoPlayer(_controller),
+              ),
+              IconButton(
+                tooltip: _controller.value.isPlaying ? 'Pause Story' : 'Play Story',
+                onPressed: () {
+                  setState(() {
+                    if (_controller.value.isPlaying) {
+                      _controller.pause();
+                    } else {
+                      _controller.play();
+                    }
+                  });
+                },
+                icon: Icon(_controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
+              ),
+            ],
+          );
+        },
+      );
 }
