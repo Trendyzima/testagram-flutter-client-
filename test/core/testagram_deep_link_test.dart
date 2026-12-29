@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:testagram/core/testagram_deep_link.dart';
+import 'package:testagram/features/main_blogger/main_blogger_navigation.dart';
 
 void main() {
   group('Testagram deep links', () {
@@ -196,4 +197,79 @@ void main() {
       expect(TestagramDeepLink.parse('/${List.filled(2049, 'a').join()}'), isNull);
     });
   });
+
+  group('Main-authenticated Flutter shell deep-link destinations', () {
+    test('maps supported top-level destinations to visible shell tabs', () {
+      const expected = <String, int>{
+        'home': 0, 'following': 0, 'for-you': 0, 'latest': 0, 'history': 0,
+        'explore': 1, 'discover': 1, 'communities': 1, 'lists': 1,
+        'bookmarks': 1, 'knowledge': 1, 'ask': 1, 'polls': 1,
+        'spaces': 1, 'audio-spaces': 1, 'federated': 1, 'federation': 1,
+        'topics': 1, 'hashtags': 1, 'search': 2,
+        'video': 3, 'videos': 3, 'watch': 3, 'live': 3, 'shorts': 3, 'media': 3,
+        'notifications': 4, 'follow-requests': 4,
+        'messages': 5, 'inbox': 5, 'calls': 5,
+        'mentions': 4, 'video-history': 3, 'posts': 0, 'people': 1,
+        'trending': 1, 'about': 6, 'moderation': 6, 'marketplace': 1,
+        'monetization': 6, 'feeds': 1, 'curation': 1, 'desk': 1,
+        'profile': 6, 'settings': 6, 'creator': 6, 'compose': 7,
+      };
+      for (final entry in expected.entries) {
+        expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/${entry.key}')),
+            entry.value, reason: entry.key);
+      }
+    });
+
+    test('maps validated entity links to their owning shell tab', () {
+      const id = '123e4567-e89b-42d3-a456-426614174000';
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/@member_one')), 6);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/profile/$id')), 6);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/post/$id')), 0);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/threads/$id')), 1);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/channel/$id')), 3);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/tags/KenyaTech')), 1);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/wallet')), 6);
+    });
+
+
+
+    test('accepts every current Main web route as a native owning-tab destination', () {
+      const routes = <String>[
+        'home', 'mentions', 'post', 'videos', 'video-history', 'posts',
+        'hashtags', 'search', 'explore', 'notifications', 'messages',
+        'profile', 'saved', 'people', 'trending', 'media', 'settings',
+        'about', 'pages', 'communities', 'questions', 'moderation',
+        'marketplace', 'monetization', 'feeds', 'curation', 'federation', 'desk',
+      ];
+      for (final route in routes) {
+        final link = TestagramDeepLink.parse('https://blueski.top/#/$route');
+        expect(mainBloggerTabForDeepLink(link), isNotNull, reason: route);
+      }
+    });
+    test('accepts canonical Main hash deep links and opens the owning tab', () {
+      const id = '123e4567-e89b-42d3-a456-426614174000';
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://blueski.top/#/post?key=https%3A%2F%2Fcreator.blogspot.com%2Fpost.html')), 0);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://www.blueski.top/#/profile?userId=$id')), 6);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://blueski.top/#/pages?slug=builders')), 1);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://blueski.top/#/questions?questionId=question-123')), 1);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
+        'https://blueski.top/#/messages')), 5);
+    });
+
+    test('rejects hash routes from untrusted origins and malformed fragments', () {
+      expect(TestagramDeepLink.parse('https://evil.example/#/messages'), isNull);
+      expect(TestagramDeepLink.parse('https://blueski.top/#//evil.example'), isNull);
+      expect(TestagramDeepLink.parse('https://blueski.top/?redirect=x#/messages'), isNull);
+    });
+    test('rejects malformed and untrusted links without changing the destination', () {
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('https://evil.example/messages')), isNull);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/unknown-route')), isNull);
+      expect(mainBloggerTabForDeepLink(null), isNull);
+    });
+  });
+
 }
