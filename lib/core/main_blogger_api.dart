@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:testagram_api/testagram_api.dart';
 
 import 'blogger_video_social_api.dart';
+import 'knowledge_hub_api.dart';
 
 class MainBloggerApiException implements Exception {
   const MainBloggerApiException(this.message, {this.statusCode});
@@ -21,7 +22,7 @@ class MainBloggerApiException implements Exception {
 /// This deliberately does not call the unrelated native social API routes in
 /// the legacy BackendApi. Main owns Google identity, connected Blogger blogs,
 /// publishing, canonical posts and media reconciliation.
-class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
+class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, KnowledgeHubApi {
   static const int directMail2BloggerImageMaxBytes = 3 * 1024 * 1024;
   static const int bloggerEditorImageMaxBytes = 15 * 1024 * 1024;
 
