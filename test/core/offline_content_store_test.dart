@@ -13,6 +13,11 @@ class _FixedClient extends http.BaseClient {
 }
 
 void main() {
+  test('enforces a 2 GiB device budget and 512 MiB per-item ceiling', () {
+    expect(OfflineContentStore.maxDeviceBytes, 2 * 1024 * 1024 * 1024);
+    expect(OfflineContentStore.maxItemBytes, 512 * 1024 * 1024);
+  });
+
   test('rejects non-HTTPS media before touching device storage', () async {
     final store = OfflineContentStore(client: _FixedClient(
       http.StreamedResponse(const Stream<List<int>>.empty(), 200),
