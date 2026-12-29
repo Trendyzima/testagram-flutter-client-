@@ -18,14 +18,14 @@ void main() {
       getAccessToken: ({bool forceRefresh = false}) async => token,
       client: MockClient((request) async {
         requests.add(request);
-        if (request.url.path == '/api/stories') {
+        if (request.url.path == '/api/stories' && request.method == 'GET') {
           return http.Response(jsonEncode({'stories': [], 'expiresInHours': 24}), 200);
-        }
-        if (request.url.path == '/api/media') {
-          return http.Response(jsonEncode({'media': []}), 200);
         }
         if (request.url.path == '/api/stories' && request.method == 'POST') {
           return http.Response(jsonEncode({'created': true, 'story': {'id': 'story_123'}}), 201);
+        }
+        if (request.url.path == '/api/media') {
+          return http.Response(jsonEncode({'media': []}), 200);
         }
         return http.Response('{}', 404);
       }),
