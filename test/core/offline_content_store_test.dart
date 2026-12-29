@@ -89,9 +89,19 @@ void main() {
     final index = File('${root.path}/index-v1.json');
     await index.writeAsString(jsonEncode([
       {
-        'key': 'b' * 64,
-        'account': 'a' * 64,
+        'key': List.filled(64, 'b').join(),
+        'account': List.filled(64, 'a').join(),
         'file': '../victim.mp4',
+        'bytes': 4,
+        'contentType': 'video/mp4',
+        'savedAt': 1,
+        'lastAccessed': 1,
+        'url': 'https://media.example.com/victim.mp4',
+      },
+      {
+        'key': List.filled(64, 'b').join(),
+        'account': List.filled(64, 'a').join(),
+        'file': List.filled(64, 'b').join() + '..' + String.fromCharCode(92) + 'victim.mp4',
         'bytes': 4,
         'contentType': 'video/mp4',
         'savedAt': 1,
@@ -107,6 +117,7 @@ void main() {
     expect(await victim.exists(), isTrue);
     store.dispose();
   });
+
   test('rejects empty account scope', () async {
     final store = OfflineContentStore(
       directoryProvider: () async => tempDirectory,
