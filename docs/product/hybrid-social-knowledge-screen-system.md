@@ -74,7 +74,7 @@ At medium widths collapse the left rail to icons and hide the right rail. At mob
 ### 7. Lists and custom feeds
 - Status: the native Lists & Starter Packs workspace is implemented in PR #313 and uses Main-owned `/api/curation`, `/api/lists` and `/api/starter-packs` routes.
 - Members can create private/public lists, search and add members, remove members and delete owned lists. Public/private visibility and blocked-account checks remain server-enforced.
-- Starter packs support member selection, public/private visibility and idempotent follow reconciliation. Following a pack never grants access to private profiles or feeds.
+- Starter packs support member selection, up to three custom feeds, public/private visibility and idempotent follow reconciliation. Public packs can recommend public feeds; private packs can also include feeds owned by the creator. Following a pack never grants access to private profiles or feeds.
 - Custom feeds remain a separate capability with their own rules and ranking controls; do not merge their data model into people lists.
 - Chronological ordering must be available and clearly labeled.
 - Feed settings and lane context explain whether results are ranked or chronological. The Main response's `ranking_mode` is authoritative: `algorithm` means the Algorithm supplied the ordering; `chronological` means Main returned chronological fallback/order. Do not infer successful ranking from the selected lane name.
