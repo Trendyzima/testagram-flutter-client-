@@ -63,7 +63,7 @@ void main() {
 
     expect(find.text('Research'), findsOneWidget);
     expect(find.textContaining('Saved sources'), findsOneWidget);
-    expect(find.textContaining('Private'), findsOneWidget);
+    expect(find.textContaining('0 saved posts · Private'), findsOneWidget);
     expect(requests.any((request) =>
       request.method == 'POST' &&
       request.url.path == '/api/bookmark-collections'), isTrue);
