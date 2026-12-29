@@ -153,6 +153,7 @@ void main() {
     await tester.tap(find.byTooltip('Select member').first);
     await tester.tap(find.byTooltip('Select member').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Kenya tech').last);
     await tester.tap(find.text('Kenya tech').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create pack'));
