@@ -422,15 +422,16 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     String? mediaAssetId,
   }) {
     final text = body.trim();
-    if (text.length > 2000 || (text.isEmpty && (mediaAssetId == null || mediaAssetId.isEmpty))) {
+    if (text.length > 2000 ||
+        (text.isEmpty && (mediaAssetId == null || mediaAssetId.isEmpty))) {
       throw ArgumentError('A Story needs text or verified media, with text limited to 2,000 characters.');
     }
     if (!const {'public', 'followers'}.contains(audience)) {
       throw ArgumentError.value(audience, 'audience');
     }
-    if (mediaAssetId != null && mediaAssetId.isNotEmpty &&
+    if (mediaAssetId != null &&
+        mediaAssetId.isNotEmpty &&
         !RegExp(r'^med_[A-Za-z0-9_-]{12,80}
-  /// Searches the same Main-owned people, Blogger posts, communities, questions,
   /// pages, media and hashtags used by the Blueski web application.
   Future<Map<String, dynamic>> search(String query) =>
       _request(
@@ -561,7 +562,8 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     required String reaction,
   }) {
     final id = storyId.trim();
-    if (id.isEmpty || id.length > 128 ||
+    if (id.isEmpty ||
+        id.length > 128 ||
         !const {'heart', 'clap', 'laugh', 'fire'}.contains(reaction)) {
       throw ArgumentError('Choose a valid Story and reaction.');
     }
@@ -574,7 +576,6 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   Future<Map<String, dynamic>> deleteStory(String storyId) {
     final id = storyId.trim();
     if (!RegExp(r'^[A-Za-z0-9_-]{1,128}
-  /// Searches the same Main-owned people, Blogger posts, communities, questions,
   /// pages, media and hashtags used by the Blueski web application.
   Future<Map<String, dynamic>> search(String query) =>
       _request(
@@ -686,7 +687,6 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     }
     return _request('DELETE', '/api/stories/' + Uri.encodeComponent(id));
   }
-
 
   /// Searches the same Main-owned people, Blogger posts, communities, questions,
   /// pages, media and hashtags used by the Blueski web application.
