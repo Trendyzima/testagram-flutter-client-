@@ -1317,7 +1317,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     final thumbnail = post.thumbnailUrl;
     final canOpen = post.isFederated
         ? (post.videoUrl?.isNotEmpty ?? false)
-        : post.postKey.isNotEmpty;
+        : (!_offlineFeed && post.postKey.isNotEmpty);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -1352,7 +1352,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                   icon: _savingOfflineMedia.contains(post.postKey)
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.download_for_offline_outlined),
-                  label: Text(_savingOfflineMedia.contains(post.postKey) ? 'Saving…' : 'Save offline'),
+                  label: Text(_savingOfflineMedia.contains(post.postKey) ? 'Saving…' : (post.videoUrl == null ? 'Save preview' : 'Save offline')),
                 ),
                 TextButton.icon(
                 onPressed: !canOpen ? null : () async {
@@ -1383,7 +1383,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                   }
                 },
                 icon: const Icon(Icons.play_circle_outline_rounded),
-                label: Text(_offlineFeed ? 'Play saved video' : 'Play video'),
+                label: Text(_offlineFeed && !post.isFederated ? 'Provider video · online only' : (_offlineFeed ? 'Play saved video' : 'Play video')),
               ),
               ],
             ),
