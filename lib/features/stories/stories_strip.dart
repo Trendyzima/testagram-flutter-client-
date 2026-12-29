@@ -419,7 +419,8 @@ class _StoryViewerState extends State<_StoryViewer> {
   Future<void> _activate() async {
     final story = _story;
     final id = (story['id'] ?? '').toString();
-    if (!_isMine && id.isNotEmpty && _viewReceipts.add(id) && story['viewed'] != 1) {
+    final alreadyViewed = story['viewed'] == true || (story['viewed'] as num?)?.toInt() == 1;
+    if (!_isMine && id.isNotEmpty && _viewReceipts.add(id) && !alreadyViewed) {
       try {
         await widget.api.recordStoryView(id);
         story['viewed'] = 1;
