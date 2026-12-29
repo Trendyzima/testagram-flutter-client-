@@ -48,7 +48,7 @@ void main() {
       200,
       headers: const {
         'content-type': 'video/mp4',
-        'content-length': '${512 * 1024 * 1024 + 1}',
+        'content-length': '536870913',
       },
       contentLength: 512 * 1024 * 1024 + 1,
     ));
