@@ -12,7 +12,7 @@ class OfflineContentStore {
   OfflineContentStore({
     http.Client? client,
     this._directoryProvider,
-    this._indexWriter,
+    this.indexWriter,
     this.deviceBudgetBytes = maxDeviceBytes,
     this.itemLimitBytes = maxItemBytes,
   }) : _client = client ?? http.Client() {
@@ -23,7 +23,7 @@ class OfflineContentStore {
 
   final http.Client _client;
   final Future<Directory> Function()? _directoryProvider;
-  final Future<void> Function(File file, String content)? _indexWriter;
+  final Future<void> Function(File file, String content)? indexWriter;
   final int deviceBudgetBytes;
   final int itemLimitBytes;
   static const int maxDeviceBytes = 2 * 1024 * 1024 * 1024;
@@ -363,7 +363,7 @@ class OfflineContentStore {
   Future<void> _writeIndex(List<Map<String, dynamic>> rows) async {
     final file = await _indexFile();
     final content = jsonEncode(rows);
-    final writer = _indexWriter;
+    final writer = indexWriter;
     if (writer != null) {
       await writer(file, content);
       return;
