@@ -46,7 +46,10 @@ void main() {
     final client = _FixedClient(http.StreamedResponse(
       const Stream<List<int>>.empty(),
       200,
-      headers: const {'content-type': 'video/mp4'},
+      headers: const {
+        'content-type': 'video/mp4',
+        'content-length': '${512 * 1024 * 1024 + 1}',
+      },
       contentLength: 512 * 1024 * 1024 + 1,
     ));
     final store = OfflineContentStore(client: client);
