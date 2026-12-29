@@ -11,6 +11,12 @@ void main() {
       }
     });
 
+    test('routes list directory and list entity links to Lists and starter packs', () {
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://lists')), 8);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://curation')), 8);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('https://blueski.top/i/lists/123e4567-e89b-42d3-a456-426614174000')), 8);
+    });
+
     test('keeps the existing primary social destinations stable', () {
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://home')), 0);
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://explore')), 1);
