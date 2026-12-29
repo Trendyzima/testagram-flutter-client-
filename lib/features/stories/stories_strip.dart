@@ -94,7 +94,7 @@ class _StoriesStripState extends State<StoriesStrip> {
     final mine = groups[widget.accountUserId] ?? const <Map<String, dynamic>>[];
     final otherGroups = groups.entries.where((entry) => entry.key != widget.accountUserId).toList();
     return SizedBox(
-      height: 116,
+      height: 124,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
