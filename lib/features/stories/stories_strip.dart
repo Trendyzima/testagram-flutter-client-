@@ -3,680 +3,692 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../core/backend_api.dart';
+import '../../core/main_blogger_api.dart';
 
 class StoriesStrip extends StatefulWidget {
-  const StoriesStrip({super.key, required this.api});
-  final BackendApi api;
+  const StoriesStrip({
+    super.key,
+    required this.api,
+    required this.accountUserId,
+    this.privateProfile = false,
+  });
+
+  final MainBloggerApi api;
+  final String accountUserId;
+  final bool privateProfile;
 
   @override
   State<StoriesStrip> createState() => _StoriesStripState();
 }
 
 class _StoriesStripState extends State<StoriesStrip> {
-  List<Map<String, dynamic>> _stories = [];
-  String _accountId = '';
+  List<Map<String, dynamic>> _stories = const [];
   bool _loading = true;
-  bool _busy = false;
-  bool _archiveAvailable = false;
   String? _error;
-
-  Map<String, dynamic> _payload(Map<String, dynamic> value) {
-    final data = value['data'];
-    return data is Map ? Map<String, dynamic>.from(data) : value;
-  }
-
-  Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
-    try {
-      final profile = _payload(await widget.api.getMyProfile());
-      final response = _payload(await widget.api.getSocialStories(limit: 80));
-      var archiveAvailable = false;
-      try {
-        await widget.api.getSocialStoryArchive(limit: 1);
-        archiveAvailable = true;
-      } catch (_) {
-        archiveAvailable = false;
-      }
-      final rows = response['stories'];
-      if (!mounted) return;
-      setState(() {
-        _accountId = (profile['id'] ?? '').toString();
-        _archiveAvailable = archiveAvailable;
-        _stories = rows is List
-            ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
-            : <Map<String, dynamic>>[];
-        _loading = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() { _loading = false; _error = error.toString(); });
-    }
-  }
 
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    _load();
   }
 
-  Future<void> _create() async {
-    final controller = TextEditingController();
-    var audience = 'public';
-    var mediaAssetId = '';
-    var mediaAssets = <Map<String, dynamic>>[];
+  Future<void> _load() async {
+    if (mounted) setState(() { _loading = true; _error = null; });
     try {
-      final response = _payload(await widget.api.getOwnedBloggerMedia());
-      final rows = response['media'];
-      if (rows is List) {
-        mediaAssets = rows.whereType<Map>()
-            .map((row) => Map<String, dynamic>.from(row))
-            .where((asset) {
-          final id = (asset['id'] ?? '').toString();
-          final mime = (asset['mime_type'] ?? '').toString();
-          return id.startsWith('med_') &&
-              id.length >= 16 &&
-              id.length <= 84 &&
-              (mime.startsWith('image/') || mime.startsWith('video/'));
-        }).toList();
-      }
-    } catch (_) {
-      mediaAssets = [];
+      final response = await widget.api.getStories(limit: 80);
+      final raw = response['stories'];
+      final items = raw is List
+          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item))
+              .where((item) => (item['id'] ?? '').toString().isNotEmpty &&
+                  (item['expires_at'] ?? '').toString().isNotEmpty)
+              .toList()
+          : <Map<String, dynamic>>[];
+      if (mounted) setState(() => _stories = items);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
-    if (!mounted) {
-      controller.dispose();
-      return;
+  }
+
+  Map<String, List<Map<String, dynamic>>> get _groups {
+    final result = <String, List<Map<String, dynamic>>>{};
+    for (final story in _stories) {
+      final owner = (story['user_id'] ?? '').toString();
+      if (owner.isEmpty) continue;
+      result.putIfAbsent(owner, () => <Map<String, dynamic>>[]).add(story);
     }
-    final result = await showDialog<Map<String, String>>(
+    return result;
+  }
+
+  Future<void> _compose() async {
+    final created = await showModalBottomSheet<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Share a Story'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: controller,
-                autofocus: true,
-                maxLength: 2000,
-                maxLines: 5,
-                decoration: const InputDecoration(
-                  hintText: 'A moment worth sharing…',
-                  border: OutlineInputBorder(),
-                ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _StoryComposer(
+        api: widget.api,
+        privateProfile: widget.privateProfile,
+      ),
+    );
+    if (created == true) await _load();
+  }
+
+  Future<void> _open(List<Map<String, dynamic>> stories) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => _StoryViewer(
+        api: widget.api,
+        stories: stories,
+        accountUserId: widget.accountUserId,
+        onChanged: _load,
+      ),
+    ));
+    if (mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = _groups;
+    final mine = groups[widget.accountUserId] ?? const <Map<String, dynamic>>[];
+    final otherGroups = groups.entries.where((entry) => entry.key != widget.accountUserId).toList();
+    return SizedBox(
+      height: 124,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Expanded(child: Text('Stories', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+            if (_loading) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+            IconButton(
+              tooltip: 'Refresh Stories',
+              visualDensity: VisualDensity.compact,
+              onPressed: _loading ? null : _load,
+              icon: const Icon(Icons.refresh_rounded, size: 19),
+            ),
+          ]),
+          if (_error != null && _stories.isEmpty)
+            Expanded(child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _load,
+                icon: const Icon(Icons.cloud_off_outlined, size: 18),
+                label: const Text('Stories unavailable · Retry'),
               ),
-              DropdownButtonFormField<String>(
-                initialValue: audience,
-                decoration: const InputDecoration(labelText: 'Audience'),
-                items: const [
-                  DropdownMenuItem(value: 'public', child: Text('Public')),
-                  DropdownMenuItem(value: 'followers', child: Text('Followers')),
-                ],
-                onChanged: (value) => setDialogState(() {
-                  audience = value ?? 'public';
-                  if (audience == 'followers') mediaAssetId = '';
-                }),
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: mediaAssetId,
-                decoration: const InputDecoration(labelText: 'Blogger media (optional)'),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Text only')),
-                  for (final asset in mediaAssets)
-                    DropdownMenuItem(
-                      value: (asset['id'] ?? '').toString(),
-                      child: Text(_storyMediaLabel(asset)),
+            ))
+          else
+            Expanded(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  _StoryAvatar(
+                    title: 'Your Story',
+                    imageUrl: mine.isNotEmpty ? (mine.first['avatar_url'] ?? '').toString() : '',
+                    isOwn: true,
+                    hasStory: mine.isNotEmpty,
+                    onTap: mine.isEmpty ? _compose : () => _open(mine),
+                    onAdd: _compose,
+                  ),
+                  for (final entry in otherGroups)
+                    _StoryAvatar(
+                      title: (entry.value.first['display_name'] ?? 'Member').toString(),
+                      imageUrl: (entry.value.first['avatar_url'] ?? '').toString(),
+                      hasStory: true,
+                      onTap: () => _open(entry.value),
+                    ),
+                  if (otherGroups.isEmpty && mine.isEmpty && !_loading)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 8, top: 18),
+                      child: Text('Share a moment that disappears after 24 hours.'),
                     ),
                 ],
-                onChanged: audience == 'followers'
-                    ? null
-                    : (value) => setDialogState(() => mediaAssetId = value ?? ''),
               ),
-              if (audience == 'followers')
-                const Text(
-                  'Followers-only Stories are text-only because Blogger media URLs are publicly reachable.',
-                  style: TextStyle(fontSize: 12),
-                ),
-              const SizedBox(height: 8),
-              const Text('Stories expire automatically after 24 hours.',
-                  style: TextStyle(fontSize: 12)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StoryAvatar extends StatelessWidget {
+  const _StoryAvatar({
+    required this.title,
+    required this.imageUrl,
+    required this.hasStory,
+    required this.onTap,
+    this.isOwn = false,
+    this.onAdd,
+  });
+
+  final String title;
+  final String imageUrl;
+  final bool hasStory;
+  final bool isOwn;
+  final VoidCallback onTap;
+  final VoidCallback? onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 76,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: hasStory ? color.primary : color.outlineVariant,
+                        width: hasStory ? 2.4 : 1,
+                      ),
+                    ),
+                    child: CircleAvatar(
+                      radius: 25,
+                      backgroundColor: color.surfaceContainerHighest,
+                      backgroundImage: imageUrl.startsWith('https://') ? NetworkImage(imageUrl) : null,
+                      child: imageUrl.startsWith('https://')
+                          ? null
+                          : Icon(isOwn ? Icons.person_add_alt_1 : Icons.person_outline),
+                    ),
+                  ),
+                  if (onAdd != null)
+                    Positioned(
+                      right: -1,
+                      bottom: 0,
+                      child: GestureDetector(
+                      onTap: onAdd,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: color.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: color.surface, width: 2),
+                        ),
+                        child: const Icon(Icons.add, size: 16, color: Colors.white),
+                      ),
+                    ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
             ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                final text = controller.text.trim();
-                if (text.isNotEmpty || mediaAssetId.isNotEmpty) {
-                  Navigator.pop(dialogContext, {
-                    'body': text,
-                    'audience': audience,
-                    'mediaAssetId': mediaAssetId,
-                  });
-                }
-              },
-              child: const Text('Share'),
-            ),
-          ],
         ),
       ),
     );
-    controller.dispose();
-    if (result == null || !mounted) return;
-    setState(() => _busy = true);
+  }
+}
+
+class _StoryComposer extends StatefulWidget {
+  const _StoryComposer({required this.api, required this.privateProfile});
+  final MainBloggerApi api;
+  final bool privateProfile;
+
+  @override
+  State<_StoryComposer> createState() => _StoryComposerState();
+}
+
+class _StoryComposerState extends State<_StoryComposer> {
+  final _body = TextEditingController();
+  List<Map<String, dynamic>> _media = const [];
+  String _audience = 'public';
+  String _mediaId = '';
+  bool _loadingMedia = true;
+  bool _publishing = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.privateProfile) _audience = 'followers';
+    _loadMedia();
+  }
+
+  @override
+  void dispose() {
+    _body.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadMedia() async {
     try {
-      await widget.api.createSocialStory(
-        body: result['body'] ?? '',
-        audience: result['audience'] ?? 'public',
-        mediaAssetId: (result['mediaAssetId'] ?? '').isEmpty
-            ? null
-            : result['mediaAssetId'],
+      final response = await widget.api.getOwnedMedia();
+      final raw = response['media'];
+      final items = raw is List
+          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item))
+              .where((item) {
+                final mime = (item['mime_type'] ?? '').toString().toLowerCase();
+                return (mime.startsWith('image/') || mime.startsWith('video/')) &&
+                    (item['id'] ?? '').toString().startsWith('med_');
+              }).toList()
+          : <Map<String, dynamic>>[];
+      if (mounted) setState(() => _media = items);
+    } catch (_) {
+      if (mounted) setState(() => _media = const []);
+    } finally {
+      if (mounted) setState(() => _loadingMedia = false);
+    }
+  }
+
+  Future<void> _publish() async {
+    if (_publishing) return;
+    final text = _body.text.trim();
+    if (text.isEmpty && _mediaId.isEmpty) {
+      setState(() => _error = 'Write a moment or choose a verified photo/video.');
+      return;
+    }
+    setState(() { _publishing = true; _error = null; });
+    try {
+      await widget.api.createStory(
+        body: text,
+        audience: widget.privateProfile ? 'followers' : _audience,
+        mediaAssetId: _audience == 'followers' || widget.privateProfile ? null : _mediaId.isEmpty ? null : _mediaId,
       );
-      if (mounted) _message('Your Story is live for 24 hours.');
-      await _load();
+      if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) _message(error.toString());
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canAttach = _audience == 'public' && !widget.privateProfile;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.viewInsetsOf(context).bottom + 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Create a Story', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _body,
+            maxLength: 2000,
+            maxLines: 4,
+            minLines: 2,
+            decoration: const InputDecoration(
+              hintText: "What's happening right now?",
+              border: OutlineInputBorder(),
+            ),
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: widget.privateProfile ? 'followers' : _audience,
+            decoration: const InputDecoration(labelText: 'Audience'),
+            items: const [
+              DropdownMenuItem(value: 'public', child: Text('Everyone')),
+              DropdownMenuItem(value: 'followers', child: Text('Followers only')),
+            ],
+            onChanged: widget.privateProfile || _publishing ? null : (value) {
+              if (value == null) return;
+              setState(() { _audience = value; if (value == 'followers') _mediaId = ''; });
+            },
+          ),
+          const SizedBox(height: 8),
+          if (_loadingMedia)
+            const LinearProgressIndicator()
+          else
+            DropdownButtonFormField<String>(
+              initialValue: _mediaId.isEmpty ? null : _mediaId,
+              decoration: InputDecoration(
+                labelText: 'Optional Blogger photo/video',
+                helperText: canAttach
+                    ? 'Media remains on your own public Blogger blog.'
+                    : 'Followers-only and private-profile Stories are text-only.',
+              ),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('No media')),
+                for (final item in _media)
+                  DropdownMenuItem(
+                    value: item['id'].toString(),
+                    child: Text('${(item['mime_type'] ?? '').toString().startsWith('video/') ? 'Video' : 'Photo'} · ${(item['filename'] ?? item['id']).toString()}'),
+                  ),
+              ],
+              onChanged: !canAttach || _publishing ? null : (value) => setState(() => _mediaId = value ?? ''),
+            ),
+          if (_error != null) Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _publishing ? null : _publish,
+            icon: _publishing
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.send_rounded),
+            label: Text(_publishing ? 'Publishing…' : 'Share for 24 hours'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StoryViewer extends StatefulWidget {
+  const _StoryViewer({
+    required this.api,
+    required this.stories,
+    required this.accountUserId,
+    required this.onChanged,
+  });
+
+  final MainBloggerApi api;
+  final List<Map<String, dynamic>> stories;
+  final String accountUserId;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<_StoryViewer> createState() => _StoryViewerState();
+}
+
+class _StoryViewerState extends State<_StoryViewer> with WidgetsBindingObserver {
+  late int _index;
+  VideoPlayerController? _video;
+  bool _busy = false;
+  String? _error;
+  final Set<String> _viewReceipts = <String>{};
+  Timer? _expiryTicker;
+
+  Map<String, dynamic> get _story => widget.stories[_index];
+  String get _storyId => (_story['id'] ?? '').toString();
+  bool get _isMine => (_story['user_id'] ?? '').toString() == widget.accountUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = 0;
+    WidgetsBinding.instance.addObserver(this);
+    _expiryTicker = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+    _activate();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expiryTicker?.cancel();
+    _video?.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final video = _video;
+    if (video == null || !video.value.isInitialized) return;
+    if (state == AppLifecycleState.resumed) {
+      unawaited(video.play());
+    } else {
+      unawaited(video.pause());
+    }
+  }
+
+  Future<void> _activate() async {
+    final story = _story;
+    final id = (story['id'] ?? '').toString();
+    final alreadyViewed = story['viewed'] == true || (story['viewed'] as num?)?.toInt() == 1;
+    if (!_isMine && id.isNotEmpty && _viewReceipts.add(id) && !alreadyViewed) {
+      try {
+        await widget.api.recordStoryView(id);
+        story['viewed'] = 1;
+        story['viewer_count'] = ((story['viewer_count'] as num?)?.toInt() ?? 0) + 1;
+      } catch (_) {
+        // A receipt failure must not prevent a visible Story from being read.
+      }
+    }
+    await _prepareMedia();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _prepareMedia() async {
+    await _video?.dispose();
+    _video = null;
+    final mime = (_story['mime_type'] ?? '').toString().toLowerCase();
+    final mediaPath = (_story['media_url'] ?? '').toString();
+    if (!mime.startsWith('video/') || mediaPath.isEmpty) return;
+    final uri = widget.api.baseUri.resolve(mediaPath);
+    if (uri.scheme != 'https' || uri.host != widget.api.baseUri.host) return;
+    final controller = VideoPlayerController.networkUrl(uri);
+    _video = controller;
+    try {
+      await controller.initialize();
+      await controller.setLooping(true);
+      await controller.play();
+    } catch (_) {
+      await controller.dispose();
+      if (identical(_video, controller)) _video = null;
+    }
+  }
+
+  Future<void> _move(int offset) async {
+    final next = _index + offset;
+    if (next < 0 || next >= widget.stories.length) return;
+    setState(() { _index = next; _error = null; });
+    await _activate();
+  }
+
+  Future<void> _react(String reaction) async {
+    if (_busy || _isMine) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      await widget.api.reactToStory(storyId: _storyId, reaction: reaction);
+      final previous = (_story['my_reaction'] ?? '').toString();
+      _story['my_reaction'] = reaction;
+      if (previous.isEmpty) {
+        _story['reaction_count'] = ((_story['reaction_count'] as num?)?.toInt() ?? 0) + 1;
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  String _storyMediaLabel(Map<String, dynamic> asset) {
-    final mime = (asset['mime_type'] ?? '').toString();
-    final kind = mime.startsWith('video/') ? 'Video' : 'Photo';
-    final name = (asset['filename'] ?? asset['id'] ?? 'Media').toString();
-    return '$kind · $name';
-  }
-
-  Uri? _mediaUri(Map<String, dynamic> story) {
-    final raw = (story['media_url'] ?? '').toString().trim();
-    if (raw.isEmpty) return null;
-    final uri = widget.api.baseUri.resolve(raw);
-    return uri.scheme == 'https' ? uri : null;
-  }
-
-  Future<void> _open(Map<String, dynamic> summary) async {
-    final id = (summary['id'] ?? '').toString();
-    if (id.isEmpty) return;
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Story?'),
+        content: const Text('This removes the Story from Blueski. Your original Blogger media is not deleted.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _busy = true);
     try {
-      final detail = _payload(await widget.api.getSocialStory(id));
-      if (detail['story'] is! Map) throw const BackendApiException('This Story is no longer available.');
-      final story = Map<String, dynamic>.from(detail['story'] as Map);
-      final owner = (story['user_id'] ?? '') == _accountId;
-      if (!owner) await widget.api.recordSocialStoryView(id);
+      await widget.api.deleteStory(_storyId);
+      widget.stories.removeAt(_index);
+      await widget.onChanged();
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) {
-            final media = _mediaUri(story);
-            final mime = (story['mime_type'] ?? '').toString();
-            final activeReaction = (story['my_reaction'] ?? '').toString();
-            final viewerCount = story['viewer_count'] ?? 0;
-            return AlertDialog(
-              title: Text((story['display_name'] ?? 'Story').toString()),
-              content: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420, maxHeight: 480),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (media != null && mime.startsWith('image/'))
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.network(media.toString(),
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => const Text('Story media could not be loaded.')),
-                        ),
-                      if (media != null && mime.startsWith('video/'))
-                        _StoryVideoPlayer(uri: media),
-                      if ((story['body'] ?? '').toString().trim().isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        SelectableText((story['body'] ?? '').toString()),
-                      ],
-                    ],
-                  ),
-                ),
+      if (widget.stories.isEmpty) {
+        Navigator.of(context).pop();
+      } else {
+        setState(() => _index = _index.clamp(0, widget.stories.length - 1));
+        await _activate();
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _remaining() {
+    final expiry = DateTime.tryParse((_story['expires_at'] ?? '').toString());
+    if (expiry == null) return '24-hour Story';
+    final minutes = expiry.difference(DateTime.now()).inMinutes;
+    if (minutes <= 0) return 'Expiring';
+    if (minutes >= 60) return '${minutes ~/ 60}h left';
+    return '${minutes < 1 ? 1 : minutes}m left';
+  }
+
+  Widget _media() {
+    final path = (_story['media_url'] ?? '').toString();
+    final mime = (_story['mime_type'] ?? '').toString().toLowerCase();
+    if (path.isEmpty) return const SizedBox.shrink();
+    final uri = widget.api.baseUri.resolve(path);
+    if (uri.scheme != 'https' || uri.host != widget.api.baseUri.host) return const SizedBox.shrink();
+    if (mime.startsWith('video/')) {
+      final video = _video;
+      if (video == null || !video.value.isInitialized) {
+        return const Center(child: CircularProgressIndicator(color: Colors.white));
+      }
+      return AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video));
+    }
+    return Image.network(
+      uri.toString(),
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, color: Colors.white, size: 42)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (_story['display_name'] ?? 'Member').toString();
+    final body = (_story['body'] ?? '').toString();
+    final avatar = (_story['avatar_url'] ?? '').toString();
+    final reaction = (_story['my_reaction'] ?? '').toString();
+    final viewerCount = (_story['viewer_count'] as num?)?.toInt() ?? 0;
+    final reactionCount = (_story['reaction_count'] as num?)?.toInt() ?? 0;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 17,
+              backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+              child: avatar.startsWith('https://') ? null : const Icon(Icons.person_outline, size: 18),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+                  Text(_remaining(), style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                ],
               ),
-              actions: [
-                if (owner) ...[
-                  if (_archiveAvailable)
-                    TextButton(
-                      onPressed: _busy ? null : () async {
-                        await _archive(story);
-                        if (dialogContext.mounted) Navigator.pop(dialogContext);
-                      },
-                      child: const Text('Archive'),
-                    ),
-                  TextButton(
-                    onPressed: () async {
-                      Navigator.pop(dialogContext);
-                      await _viewers(story);
-                    },
-                    child: Text('Viewers ($viewerCount)'),
-                  ),
-                ] else
-                  for (final entry in const [('heart', '❤️'), ('clap', '👏'), ('laugh', '😂'), ('fire', '🔥')])
-                    IconButton(
-                      tooltip: entry.$1,
-                      onPressed: _busy ? null : () async {
-                        setState(() => _busy = true);
-                        try {
-                          if (activeReaction == entry.$1) {
-                            await widget.api.removeSocialStoryReaction(id);
-                            story['my_reaction'] = null;
-                          } else {
-                            await widget.api.reactToSocialStory(id, reaction: entry.$1);
-                            story['my_reaction'] = entry.$1;
-                          }
-                          if (dialogContext.mounted) setDialogState(() {});
-                        } catch (error) {
-                          if (mounted) _message(error.toString());
-                        } finally {
-                          if (mounted) setState(() => _busy = false);
-                        }
-                      },
-                      icon: Text(entry.$2, style: TextStyle(
-                        fontSize: 21,
-                        color: activeReaction == entry.$1 ? Theme.of(context).colorScheme.primary : null,
-                      )),
-                    ),
-                if (owner)
-                  TextButton(
-                    onPressed: _busy ? null : () async {
-                      final confirmed = await showDialog<bool>(
-                        context: dialogContext,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Delete Story?'),
-                          content: const Text('This Story will be removed for everyone.'),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
-                          ],
-                        ),
-                      );
-                      if (confirmed != true) return;
-                      try {
-                        await widget.api.deleteSocialStory(id);
-                        if (!dialogContext.mounted) return;
-                        Navigator.pop(dialogContext);
-                        await _load();
-                      } catch (error) {
-                        if (mounted) _message(error.toString());
-                      }
-                    },
-                    child: const Text('Delete'),
-                  ),
-                TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
-              ],
-            );
-          },
+            ),
+          ],
         ),
-      );
-    } catch (error) {
-      if (mounted) _message(error.toString());
-    }
-  }
-
-  Future<void> _archive(Map<String, dynamic> story) async {
-    final id = (story['id'] ?? '').toString();
-    if (id.isEmpty) return;
-    try {
-      await widget.api.archiveSocialStory(id);
-      if (mounted) _message('Story saved to your private archive.');
-    } catch (error) {
-      if (mounted) _message(error.toString());
-    }
-  }
-
-  Future<void> _showArchive() async {
-    final archived = <Map<String, dynamic>>[];
-    String? cursor;
-    var hasMore = true;
-    var loading = false;
-    var initialRequested = false;
-    String? error;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          Future<void> loadMore() async {
-            if (loading || !hasMore) return;
-            setSheetState(() { loading = true; error = null; });
-            try {
-              final response = _payload(await widget.api.getSocialStoryArchive(limit: 50, cursor: cursor));
-              final rows = response['stories'];
-              if (rows is List) {
-                archived.addAll(rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)));
-              }
-              final next = (response['next_cursor'] ?? '').toString();
-              cursor = next.isEmpty ? null : next;
-              hasMore = response['has_more'] == true && cursor != null;
-            } catch (cause) {
-              error = cause.toString();
-            } finally {
-              if (sheetContext.mounted) setSheetState(() => loading = false);
-            }
-          }
-
-          if (!initialRequested) {
-            initialRequested = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) => loadMore());
-          }
-
-          return SafeArea(
-            child: SizedBox(
-              height: MediaQuery.of(context).size.height * .72,
-              child: Column(
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text('Your Story archive', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text('Only you can see saved Stories after their 24-hour feed expiry.'),
-                  ),
-                  if (error != null) Padding(padding: const EdgeInsets.all(12), child: Text(error!)),
-                  Expanded(
-                    child: archived.isEmpty && !loading && error == null
-                        ? const Center(child: Text('Your archive is empty.'))
-                        : ListView(
-                            children: archived.map((story) => ListTile(
-                              title: Text((story['body'] ?? 'Photo or video Story').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
-                              subtitle: Text((story['archived_at'] ?? story['created_at'] ?? '').toString()),
-                              trailing: IconButton(
-                                tooltip: 'Remove from archive',
-                                icon: const Icon(Icons.archive_outlined),
-                                onPressed: () async {
-                                  try {
-                                    await widget.api.unarchiveSocialStory((story['id'] ?? '').toString());
-                                    archived.removeWhere((item) => item['id'] == story['id']);
-                                    if (sheetContext.mounted) setSheetState(() {});
-                                  } catch (cause) {
-                                    if (sheetContext.mounted) setSheetState(() => error = cause.toString());
-                                  }
-                                },
-                              ),
-                            )).toList(),
-                          ),
-                  ),
-                  if (loading) const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()),
-                  if (hasMore && !loading)
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: OutlinedButton(onPressed: loadMore, child: const Text('Load more')),
-                    ),
-                ],
-              ),
+        actions: [
+          if (_isMine)
+            IconButton(
+              tooltip: 'Delete Story',
+              onPressed: _busy ? null : _delete,
+              icon: const Icon(Icons.delete_outline),
             ),
-          );
-        },
+        ],
       ),
-    );
-  }
-
-  Future<void> _viewers(Map<String, dynamic> story) async {
-    final id = (story['id'] ?? '').toString();
-    if (id.isEmpty) return;
-    final viewers = <Map<String, dynamic>>[];
-    String? cursor;
-    var hasMore = true;
-    var loading = false;
-    var initialRequested = false;
-    String? error;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          Future<void> loadMore() async {
-            if (loading || !hasMore) return;
-            if (!sheetContext.mounted) return;
-            setSheetState(() { loading = true; error = null; });
-            try {
-              final response = _payload(await widget.api.getSocialStoryViewers(
-                storyId: id,
-                limit: 50,
-                cursor: cursor,
-              ));
-              final rows = response['viewers'];
-              final page = rows is List
-                  ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
-                  : <Map<String, dynamic>>[];
-              viewers.addAll(page);
-              final next = (response['next_cursor'] ?? '').toString();
-              cursor = next.isEmpty ? null : next;
-              hasMore = response['has_more'] == true && cursor != null;
-            } catch (cause) {
-              error = cause.toString();
-            } finally {
-              if (sheetContext.mounted) setSheetState(() => loading = false);
-            }
-          }
-
-          if (!initialRequested) {
-            initialRequested = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) => loadMore());
-          }
-
-          return SafeArea(
-            child: SizedBox(
-              height: MediaQuery.of(context).size.height * .72,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text('Story viewers', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                        ),
-                        Text(viewers.length.toString()),
-                      ],
-                    ),
-                  ),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(error!),
-                    ),
-                  Expanded(
-                    child: viewers.isEmpty && !loading && error == null
-                        ? const Center(child: Text('No viewers yet.'))
-                        : ListView(
-                            children: viewers.map((viewer) => ListTile(
-                              leading: CircleAvatar(
-                                child: Text(((viewer['display_name'] ?? 'M').toString()).substring(0, 1).toUpperCase()),
-                              ),
-                              title: Text((viewer['display_name'] ?? 'Member').toString()),
-                              subtitle: Text((viewer['handle'] ?? '').toString()),
-                              trailing: Text((viewer['viewed_at'] ?? '').toString(), style: const TextStyle(fontSize: 10)),
-                            )).toList(),
-                          ),
-                  ),
-                  if (loading)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: CircularProgressIndicator(),
-                    ),
-                  if (hasMore && !loading)
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: OutlinedButton(
-                        onPressed: loadMore,
-                        child: const Text('Load more viewers'),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _message(String value) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 112,
-      child: _loading
-          ? const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))
-          : _error != null
-              ? ListTile(
-                  leading: const Icon(Icons.error_outline),
-                  title: const Text('Stories unavailable'),
-                  subtitle: Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  trailing: IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
-                )
-              : ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  children: [
-                    _StoryBubble(label: 'Your story', isOwn: true, onTap: _busy ? null : _create),
-                    for (final story in _stories)
-                      _StoryBubble(
-                        label: (story['display_name'] ?? 'Member').toString(),
-                        imageUrl: (story['avatar_url'] ?? '').toString(),
-                        onTap: _busy ? null : () => _open(story),
-                      ),
-                    if (_archiveAvailable)
-                      TextButton.icon(
-                        onPressed: _busy ? null : _showArchive,
-                        icon: const Icon(Icons.archive_outlined),
-                        label: const Text('Archive'),
-                      ),
-                  ],
-                ),
-    );
-  }
-}
-
-class _StoryBubble extends StatelessWidget {
-  const _StoryBubble({required this.label, required this.onTap, this.imageUrl = '', this.isOwn = false});
-  final String label;
-  final String imageUrl;
-  final bool isOwn;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 76,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+      body: SafeArea(
         child: Column(
           children: [
-            Stack(
-              alignment: Alignment.bottomRight,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: colors.primary, width: isOwn ? 1 : 2.5),
-                  ),
-                  child: CircleAvatar(
-                    radius: 27,
-                    backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
-                    child: imageUrl.isEmpty ? Text(label.isEmpty ? 'M' : label.substring(0, 1).toUpperCase()) : null,
-                  ),
-                ),
-                if (isOwn)
-                  CircleAvatar(
-                    radius: 10,
-                    backgroundColor: colors.primary,
-                    child: Icon(Icons.add, size: 15, color: colors.onPrimary),
-                  ),
-              ],
+            LinearProgressIndicator(
+              value: (_index + 1) / widget.stories.length,
+              backgroundColor: Colors.white24,
+              color: Colors.white,
             ),
-            const SizedBox(height: 5),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall),
+            Expanded(
+              child: GestureDetector(
+                onTapUp: (details) {
+                  final width = MediaQuery.sizeOf(context).width;
+                  unawaited(_move(details.localPosition.dx < width / 2 ? -1 : 1));
+                },
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(child: _media()),
+                    if (body.isNotEmpty)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.fromLTRB(20, 40, 20, 22),
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.transparent, Colors.black87],
+                            ),
+                          ),
+                          child: Text(
+                            body,
+                            style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      left: 8,
+                      child: IconButton(
+                        onPressed: _index == 0 ? null : () => unawaited(_move(-1)),
+                        icon: const Icon(Icons.chevron_left, color: Colors.white, size: 34),
+                      ),
+                    ),
+                    Positioned(
+                      right: 8,
+                      child: IconButton(
+                        onPressed: _index >= widget.stories.length - 1 ? null : () => unawaited(_move(1)),
+                        icon: const Icon(Icons.chevron_right, color: Colors.white, size: 34),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
+              child: Row(
+                children: [
+                  Text('$viewerCount views', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  const SizedBox(width: 10),
+                  Text('$reactionCount reactions', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  const Spacer(),
+                  if (!_isMine)
+                    for (final item in const [
+                      ('heart', '❤️'),
+                      ('clap', '👏'),
+                      ('laugh', '😂'),
+                      ('fire', '🔥'),
+                    ])
+                      IconButton(
+                        tooltip: item.$1,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _busy ? null : () => _react(item.$1),
+                        icon: Text(
+                          item.$2,
+                          style: TextStyle(fontSize: 22, color: reaction == item.$1 ? Colors.amber : null),
+                        ),
+                      ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
   }
-}
-
-class _StoryVideoPlayer extends StatefulWidget {
-  const _StoryVideoPlayer({required this.uri});
-  final Uri uri;
-
-  @override
-  State<_StoryVideoPlayer> createState() => _StoryVideoPlayerState();
-}
-
-class _StoryVideoPlayerState extends State<_StoryVideoPlayer> {
-  late final VideoPlayerController _controller;
-  Future<void>? _initialization;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = VideoPlayerController.networkUrl(widget.uri);
-    _initialization = _controller.initialize().then((_) {
-      _controller.setLooping(true);
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<void>(
-        future: _initialization,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('This video Story could not be played on this device.'),
-            );
-          }
-          if (snapshot.connectionState != ConnectionState.done || !_controller.value.isInitialized) {
-            return const SizedBox(
-              height: 180,
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-          return Column(
-            children: [
-              AspectRatio(
-                aspectRatio: _controller.value.aspectRatio,
-                child: VideoPlayer(_controller),
-              ),
-              IconButton(
-                tooltip: _controller.value.isPlaying ? 'Pause Story' : 'Play Story',
-                onPressed: () {
-                  setState(() {
-                    if (_controller.value.isPlaying) {
-                      _controller.pause();
-                    } else {
-                      _controller.play();
-                    }
-                  });
-                },
-                icon: Icon(_controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
-              ),
-            ],
-          );
-        },
-      );
 }

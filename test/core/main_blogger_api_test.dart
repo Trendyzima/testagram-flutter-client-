@@ -686,4 +686,154 @@ void main() {
   });
 
 
+
+  test('reads Main Stories through the authenticated public Stories endpoint', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'stories': [{
+            'id': 'story_123',
+            'user_id': 'user-1',
+            'body': 'A moment',
+            'audience': 'public',
+            'expires_at': '2026-12-29 12:00:00',
+            'viewer_count': 2,
+            'reaction_count': 1,
+            'viewed': 0,
+          }],
+          'expiresInHours': 24,
+        }), 200);
+      }),
+    );
+    final response = await api.getStories(limit: 80);
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/stories');
+    expect(captured.url.queryParameters['limit'], '80');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(response['stories'].single['id'], 'story_123');
+    expect(response['expiresInHours'], 24);
+    api.close();
+  });
+
+  test('creates text or media Stories without allowing public Blogger media in follower-only Stories', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'created': true, 'story': {'id': 'story_123'}}), 201);
+      }),
+    );
+    await api.createStory(body: 'A moment', audience: 'public');
+    await api.createStory(
+      body: '',
+      audience: 'public',
+      mediaAssetId: 'med_123456789012345678901234',
+    );
+    expect(requests.map((request) => request.url.path), ['/api/stories', '/api/stories']);
+    final textBody = jsonDecode(requests[0].body) as Map<String, dynamic>;
+    expect(textBody, {'body': 'A moment', 'audience': 'public'});
+    final mediaBody = jsonDecode(requests[1].body) as Map<String, dynamic>;
+    expect(mediaBody, {'audience': 'public', 'mediaAssetId': 'med_123456789012345678901234'});
+    expect(
+      () => api.createStory(
+        body: '',
+        audience: 'followers',
+        mediaAssetId: 'med_123456789012345678901234',
+      ),
+      throwsArgumentError,
+    );
+    expect(requests.length, 2, reason: 'Invalid private media combinations must be rejected before network I/O.');
+    api.close();
+  });
+
+  test('records views, reacts to Stories and deletes only validated Story identifiers', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true}), 200);
+      }),
+    );
+    await api.recordStoryView('story_123');
+    await api.reactToStory(storyId: 'story_123', reaction: 'heart');
+    await api.deleteStory('story_123');
+    expect(requests.map((request) => request.method), ['POST', 'POST', 'DELETE']);
+    expect(requests.map((request) => request.url.path), [
+      '/api/stories/view',
+      '/api/stories/reaction',
+      '/api/stories/story_123',
+    ]);
+    expect(jsonDecode(requests[0].body), {'storyId': 'story_123'});
+    expect(jsonDecode(requests[1].body), {'storyId': 'story_123', 'reaction': 'heart'});
+    expect(requests.every((request) => request.headers['authorization']?.startsWith('Bearer ') ?? false), isTrue);
+    expect(() => api.reactToStory(storyId: 'story_123', reaction: 'unknown'), throwsArgumentError);
+    expect(() => api.deleteStory('../unsafe'), throwsArgumentError);
+    api.close();
+  });
+
+
+
+  test('reads private mute preferences and searches public members for mute management', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/mutes') {
+          return http.Response(jsonEncode({
+            'users': [{'id': 'member-2', 'display_name': 'Muted member'}],
+            'keywords': [{'keyword': 'spoilers'}],
+          }), 200);
+        }
+        return http.Response(jsonEncode({'members': [{'id': 'member-3', 'display_name': 'Search result'}]}), 200);
+      }),
+    );
+    final preferences = await api.getMutePreferences();
+    final members = await api.searchMembers('creator');
+    expect(requests[0].url.path, '/api/mutes');
+    expect(requests[0].headers['authorization'], startsWith('Bearer '));
+    expect(preferences['users'].single['id'], 'member-2');
+    expect(preferences['keywords'].single['keyword'], 'spoilers');
+    expect(requests[1].url.path, '/api/members');
+    expect(requests[1].url.queryParameters['q'], 'creator');
+    expect(members['members'].single['id'], 'member-3');
+    expect(() => api.searchMembers('x'), throwsArgumentError);
+    api.close();
+  });
+
+  test('adds and removes account and keyword mutes with validated payloads', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'muted': request.method == 'POST'}), 200);
+      }),
+    );
+    await api.setMutedMember(userId: 'member-2', muted: true);
+    await api.setMutedMember(userId: 'member-2', muted: false);
+    await api.setMutedKeyword(keyword: 'Spoilers', muted: true);
+    await api.setMutedKeyword(keyword: 'Spoilers', muted: false);
+    expect(requests.map((request) => request.method), ['POST', 'DELETE', 'POST', 'DELETE']);
+    expect(requests.map((request) => request.url.path), [
+      '/api/mutes', '/api/mutes', '/api/mutes/keywords', '/api/mutes/keywords',
+    ]);
+    expect(jsonDecode(requests[0].body), {'userId': 'member-2'});
+    expect(jsonDecode(requests[2].body), {'keyword': 'spoilers'});
+    expect(() => api.setMutedKeyword(keyword: 'x', muted: true), throwsArgumentError);
+    expect(() => api.setMutedMember(userId: '', muted: true), throwsArgumentError);
+    api.close();
+  });
+
+
 }

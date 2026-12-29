@@ -407,6 +407,71 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
         query: {if (blogId != null && blogId.isNotEmpty) 'blogId': blogId},
       );
 
+  /// Main-owned 24-hour Stories. Public media references remain on the
+  /// member's Blogger origin and are resolved through Main's media boundary.
+  Future<Map<String, dynamic>> getStories({int limit = 80}) {
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Story limit must be between 1 and 100');
+    }
+    return _request('GET', '/api/stories', query: {'limit': '$limit'});
+  }
+
+  Future<Map<String, dynamic>> createStory({
+    String body = '',
+    String audience = 'public',
+    String? mediaAssetId,
+  }) {
+    final text = body.trim();
+    if (text.length > 2000 || (text.isEmpty && (mediaAssetId == null || mediaAssetId.isEmpty))) {
+      throw ArgumentError('A Story needs text or verified media, with text limited to 2,000 characters.');
+    }
+    if (!const {'public', 'followers'}.contains(audience)) {
+      throw ArgumentError.value(audience, 'audience');
+    }
+    if (mediaAssetId != null && mediaAssetId.isNotEmpty &&
+        !RegExp(r'^med_[A-Za-z0-9_-]{12,80}$').hasMatch(mediaAssetId)) {
+      throw ArgumentError.value(mediaAssetId, 'mediaAssetId');
+    }
+    if (audience == 'followers' && mediaAssetId != null && mediaAssetId.isNotEmpty) {
+      throw ArgumentError('Followers-only Stories cannot attach publicly reachable Blogger media.');
+    }
+    return _request('POST', '/api/stories', body: {
+      if (text.isNotEmpty) 'body': text,
+      'audience': audience,
+      if (mediaAssetId != null && mediaAssetId.isNotEmpty) 'mediaAssetId': mediaAssetId,
+    });
+  }
+
+  Future<Map<String, dynamic>> recordStoryView(String storyId) {
+    final id = storyId.trim();
+    if (id.isEmpty || id.length > 128) throw ArgumentError.value(storyId, 'storyId');
+    return _request('POST', '/api/stories/view', body: {'storyId': id});
+  }
+
+  Future<Map<String, dynamic>> reactToStory({
+    required String storyId,
+    required String reaction,
+  }) {
+    final id = storyId.trim();
+    if (id.isEmpty || id.length > 128 ||
+        !const {'heart', 'clap', 'laugh', 'fire'}.contains(reaction)) {
+      throw ArgumentError('Choose a valid Story and reaction.');
+    }
+    return _request('POST', '/api/stories/reaction', body: {
+      'storyId': id,
+      'reaction': reaction,
+    });
+  }
+
+  Future<Map<String, dynamic>> deleteStory(String storyId) {
+    final id = storyId.trim();
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(id)) {
+      throw ArgumentError.value(storyId, 'storyId');
+    }
+    return _request('DELETE', '/api/stories/${Uri.encodeComponent(id)}');
+  }
+
+
   /// Searches the same Main-owned people, Blogger posts, communities, questions,
   /// pages, media and hashtags used by the Blueski web application.
   Future<Map<String, dynamic>> search(String query) =>
@@ -479,6 +544,44 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   /// Main-ranked member suggestions; privacy and block filtering stay server-side.
   Future<Map<String, dynamic>> getSuggestedMembers() =>
       _request('GET', '/api/members/suggested');
+
+  /// Search public member cards for the signed-in member's mute controls.
+  Future<Map<String, dynamic>> searchMembers(String query) {
+    final value = query.trim();
+    if (value.length < 2 || value.length > 80) {
+      throw ArgumentError.value(query, 'query', 'Member search must contain 2–80 characters.');
+    }
+    return _request('GET', '/api/members', query: {'q': value});
+  }
+
+  /// Read the authenticated member's private muted-account and keyword lists.
+  Future<Map<String, dynamic>> getMutePreferences() =>
+      _request('GET', '/api/mutes');
+
+  Future<Map<String, dynamic>> setMutedMember({
+    required String userId,
+    required bool muted,
+  }) {
+    final id = userId.trim();
+    if (id.isEmpty || id.length > 128) throw ArgumentError.value(userId, 'userId');
+    return _request(muted ? 'POST' : 'DELETE', '/api/mutes', body: {'userId': id});
+  }
+
+  Future<Map<String, dynamic>> setMutedKeyword({
+    required String keyword,
+    required bool muted,
+  }) {
+    final value = keyword.trim().toLowerCase();
+    if (value.length < 2 || value.length > 80) {
+      throw ArgumentError.value(keyword, 'keyword', 'Muted keywords must contain 2–80 characters.');
+    }
+    return _request(
+      muted ? 'POST' : 'DELETE',
+      '/api/mutes/keywords',
+      body: {'keyword': value},
+    );
+  }
+
 
   /// Reads metadata-only direct-message inbox. Message bodies are never returned.
   Future<Map<String, dynamic>> getMessageInbox() =>
