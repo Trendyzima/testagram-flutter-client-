@@ -881,7 +881,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   }) =>
       _request(
         following ? 'POST' : 'DELETE',
-        '/api/custom-feeds/' + Uri.encodeComponent(feedId) + '/follow',
+        '/api/custom-feeds/\${Uri.encodeComponent(feedId)}/follow',
         body: const {},
       );
 
