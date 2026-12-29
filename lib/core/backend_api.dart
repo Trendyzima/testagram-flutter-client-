@@ -231,6 +231,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     },
   };
 
+  @override
   Future<Map<String, dynamic>> getKnowledgeTopics({
     String? query,
     int limit = 30,
@@ -259,6 +260,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     };
   }
 
+  @override
   Future<Map<String, dynamic>> getKnowledgeTopic(String slug) async {
     final response = await getKnowledgeTopics(query: slug, limit: 100);
     final data = response['data'];
@@ -271,6 +273,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     return <String, dynamic>{'data': topic};
   }
 
+  @override
   Future<Map<String, dynamic>> followKnowledgeTopic(String slug) async {
     final topicResponse = await getKnowledgeTopic(slug);
     final topic = topicResponse['data'];
@@ -278,6 +281,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     return _request('POST', baseUri.resolve('/api/topics/follow'), body: {'topic': name});
   }
 
+  @override
   Future<Map<String, dynamic>> unfollowKnowledgeTopic(String slug) async {
     final topicResponse = await getKnowledgeTopic(slug);
     final topic = topicResponse['data'];
@@ -290,6 +294,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     );
   }
 
+  @override
   Future<Map<String, dynamic>> getKnowledgeQuestions({
     int limit = 20,
     String status = 'all',
@@ -325,6 +330,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     };
   }
 
+  @override
   Future<Map<String, dynamic>> createKnowledgeQuestion({
     required String title,
     String body = '',
@@ -349,6 +355,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     return <String, dynamic>{'data': response['question'] ?? response};
   }
 
+  @override
   Future<Map<String, dynamic>> getKnowledgeQuestion(String questionId) async {
     final questionResponse = await _request(
       'GET',
@@ -409,6 +416,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     return <String, dynamic>{'data': mapped};
   }
 
+  @override
   Future<Map<String, dynamic>> createKnowledgeAnswer({
     required String questionId,
     required String body,
@@ -421,6 +429,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
         extraHeaders: {'Idempotency-Key': idempotencyKey},
       );
 
+  @override
   Future<Map<String, dynamic>> acceptKnowledgeAnswer({
     required String questionId,
     required String answerId,
@@ -431,6 +440,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
         body: {'answerId': answerId},
       );
 
+  @override
   Future<Map<String, dynamic>> createKnowledgeAnswerCitation({
     required String answerId,
     required String url,
@@ -445,6 +455,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     excerpt: excerpt,
   );
 
+  @override
   Future<Map<String, dynamic>> deleteKnowledgeAnswerCitation({
     required String answerId,
     required String citationId,
