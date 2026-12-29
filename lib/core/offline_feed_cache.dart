@@ -222,7 +222,7 @@ class OfflineFeedCache {
 
   int _boundedCount(dynamic value) {
     final count = value is num ? value.toInt() : int.tryParse((value ?? '').toString()) ?? 0;
-    return count.clamp(0, 100000000);
+    return count.clamp(0, 100000000).toInt();
   }
 
   String _plainText(dynamic value, {int max = 3000}) =>
