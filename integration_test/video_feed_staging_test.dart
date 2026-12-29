@@ -57,6 +57,27 @@ void main() {
       final controller = active!;
       expect(controller.value.isInitialized, isTrue);
       expect(controller.value.isPlaying, isTrue);
+      expect(controller.value.volume, 0,
+          reason: 'The first active Reel must autoplay muted without a tap');
+
+      // Moving the feed off-screen must stop the current player; returning to
+      // the feed must resume the active item without requiring another tap.
+      await tester.pumpWidget(MaterialApp(
+        home: BloggerVideoFeedScreen(api: api, isActive: false),
+      ));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(controller.value.isPlaying, isFalse,
+          reason: 'Inactive Reels must not continue playing in the background');
+
+      await tester.pumpWidget(MaterialApp(
+        home: BloggerVideoFeedScreen(api: api, isActive: true),
+      ));
+      for (var attempt = 0; attempt < 20; attempt++) {
+        await tester.pump(const Duration(milliseconds: 250));
+        if (controller.value.isPlaying) break;
+      }
+      expect(controller.value.isPlaying, isTrue,
+          reason: 'Returning to Reels must resume muted playback automatically');
 
       await controller.seekTo(const Duration(seconds: 5));
       for (var attempt = 0; attempt < 20; attempt++) {
