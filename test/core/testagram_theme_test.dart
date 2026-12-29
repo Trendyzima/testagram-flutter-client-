@@ -21,6 +21,8 @@ void main() {
       final theme = TestagramTheme.dark();
 
       expect(theme.brightness, Brightness.dark);
+      expect(theme.textTheme.bodyMedium?.color, const Color(0xFFEDF4FF));
+      expect(theme.textTheme.bodySmall?.color, const Color(0xFFA8B9CF));
       expect(TestagramTheme.darkBackground, const Color(0xFF0B1422));
       expect(TestagramTheme.darkSurface, const Color(0xFF121F31));
       expect(TestagramTheme.blueDark, const Color(0xFF75BFFF));
