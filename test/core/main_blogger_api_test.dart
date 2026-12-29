@@ -835,5 +835,90 @@ void main() {
     api.close();
   });
 
+  test('routes Ask topics and question filters through the canonical Main Worker', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/topics') {
+          return http.Response(jsonEncode({
+            'topics': [
+              {'key': 'kenya-tech', 'name': 'Kenya Tech', 'count': 12, 'following': true},
+            ],
+          }), 200);
+        }
+        return http.Response(jsonEncode({
+          'questions': [
+            {
+              'id': 'question-1',
+              'title': 'How can Kenyan founders improve product discovery?',
+              'body': 'A practical discussion.',
+              'topics': 'Kenya Tech,Startups',
+              'answers': 4,
+              'upvotes': 9,
+              'created_at': '2026-12-29T10:00:00Z',
+              'user_id': 'member-1',
+              'username': 'builder',
+              'display_name': 'Builder',
+            },
+          ],
+          'hasMore': false,
+          'nextCursor': null,
+        }), 200);
+      }),
+    );
+
+    final topics = await api.getKnowledgeTopics(query: 'Kenya', limit: 50);
+    final questions = await api.getKnowledgeQuestions(status: 'unanswered', following: true, topicSlug: 'kenya-tech');
+    expect(requests[0].url.path, '/api/topics');
+    expect(requests[0].url.queryParameters['q'], 'Kenya');
+    expect((topics['data']['items'] as List).single['slug'], 'kenya-tech');
+    expect(requests[1].url.path, '/api/questions');
+    expect(requests[1].url.queryParameters['sort'], 'unanswered');
+    expect(requests[1].url.queryParameters['following'], 'true');
+    expect(requests[1].url.queryParameters['topic'], 'kenya tech');
+    final question = (questions['data']['items'] as List).single;
+    expect(question['author']['display_name'], 'Builder');
+    expect(question['topics'].length, 2);
+    api.close();
+  });
+
+  test('publishes a public Ask question with an idempotency key through Main', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'created': true,
+          'question': {'id': 'question-2', 'title': 'How do I build a resilient community?'},
+        }), 201);
+      }),
+    );
+    final result = await api.createKnowledgeQuestion(
+      title: 'How do I build a resilient community?',
+      body: 'Share practical approaches and lessons.',
+      topicSlugs: ['community-building'],
+      idempotencyKey: 'ask-mobile-test-001',
+    );
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/questions');
+    expect(captured.headers['idempotency-key'], 'ask-mobile-test-001');
+    expect(jsonDecode(captured.body)['topics'], 'community building');
+    expect(result['data']['id'], 'question-2');
+    expect(
+      () => api.createKnowledgeQuestion(
+        title: 'Private question',
+        visibility: 'private',
+        idempotencyKey: 'ask-mobile-test-002',
+      ),
+      throwsStateError,
+    );
+    api.close();
+  });
+
 
 }
