@@ -1961,18 +1961,18 @@ void main() {
   });
 
   group('social drafts, stories and moderation appeals', () {
-    test('uses native Backend authentication for private draft and story lifecycle', () async {
+    test('uses canonical Main Story endpoints and native authentication', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'native-social-token',
         client: MockClient((request) async {
           requests.add(request);
-          return http.Response(jsonEncode({'ok': true, 'data': {}}), 200);
+          return http.Response(jsonEncode({'ok': true, 'data': {}, 'story': {}, 'viewers': []}), 200);
         }),
       );
       const draftId = '123e4567-e89b-42d3-a456-426614174000';
-      const storyId = '223e4567-e89b-42d3-a456-426614174000';
+      const storyId = 'story_123';
       const actionId = '323e4567-e89b-42d3-a456-426614174000';
       const appealId = '423e4567-e89b-42d3-a456-426614174000';
 
@@ -1989,14 +1989,15 @@ void main() {
       await api.deleteSocialDraft(draftId);
       await api.getSocialStories();
       await api.createSocialStory(
-        clientStoryId: 'story-client-0001',
-        mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
-        caption: 'Story',
+        body: 'Story',
+        audience: 'public',
+        mediaAssetId: 'med_abcdefghijklm',
       );
       await api.getSocialStory(storyId);
       await api.recordSocialStoryView(storyId);
-      await api.reactToSocialStory(storyId, reaction: '🔥');
+      await api.reactToSocialStory(storyId, reaction: 'heart');
       await api.removeSocialStoryReaction(storyId);
+      await api.getSocialStoryViewers(storyId: storyId, limit: 25, cursor: 'viewer-cursor');
       await api.deleteSocialStory(storyId);
       await api.createModerationAppeal(actionId: actionId, reason: 'Please review this decision.');
       await api.getModerationAppealStatus(appealId);
@@ -2007,16 +2008,27 @@ void main() {
         'GET /api/social/drafts/$draftId',
         'PUT /api/social/drafts/$draftId',
         'DELETE /api/social/drafts/$draftId',
-        'GET /api/social/stories',
-        'POST /api/social/stories',
-        'GET /api/social/stories/$storyId',
-        'POST /api/social/stories/$storyId/views',
-        'PUT /api/social/stories/$storyId/reaction',
-        'DELETE /api/social/stories/$storyId/reaction',
-        'DELETE /api/social/stories/$storyId',
+        'GET /api/stories',
+        'POST /api/stories',
+        'GET /api/stories/$storyId',
+        'POST /api/stories/view',
+        'POST /api/stories/reaction',
+        'DELETE /api/stories/reaction',
+        'GET /api/stories/$storyId/viewers',
+        'DELETE /api/stories/$storyId',
         'POST /api/social/moderation/appeals',
         'GET /api/social/moderation/appeals/$appealId',
       ]);
+      expect(requests[5].url.queryParameters, {'limit': '80'});
+      expect(jsonDecode(requests[6].body), {
+        'body': 'Story',
+        'audience': 'public',
+        'mediaAssetId': 'med_abcdefghijklm',
+      });
+      expect(jsonDecode(requests[8].body), {'storyId': storyId});
+      expect(jsonDecode(requests[9].body), {'storyId': storyId, 'reaction': 'heart'});
+      expect(jsonDecode(requests[10].body), {'storyId': storyId});
+      expect(requests[11].url.queryParameters, {'limit': '25', 'before': 'viewer-cursor'});
       expect(jsonDecode(requests[1].body), {
         'client_draft_id': 'draft-client-0001',
         'content': 'private draft',
@@ -2024,14 +2036,7 @@ void main() {
         'media_keys': ['users/owner/0123456789abcdef0123456789abcdef'],
         'poll_payload': {'question': 'Choose'},
       });
-      expect(jsonDecode(requests[6].body), {
-        'client_story_id': 'story-client-0001',
-        'media_key': 'users/owner/0123456789abcdef0123456789abcdef',
-        'caption': 'Story',
-        'visibility': 'followers',
-      });
-      expect(jsonDecode(requests[9].body), {'reaction': '🔥'});
-      expect(jsonDecode(requests[12].body), {
+      expect(jsonDecode(requests[13].body), {
         'action_id': actionId,
         'reason': 'Please review this decision.',
       });
@@ -2040,7 +2045,7 @@ void main() {
       api.close();
     });
 
-    test('rejects malformed draft story and appeal IDs before network access', () {
+    test('rejects malformed draft, Story and appeal IDs before network access', () {
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
@@ -2048,11 +2053,14 @@ void main() {
       );
       expect(() => api.getSocialDraft('not-a-uuid'), throwsArgumentError);
       expect(() => api.updateSocialDraft(draftId: 'not-a-uuid', content: 'x'), throwsArgumentError);
-      expect(() => api.deleteSocialStory('not-a-uuid'), throwsArgumentError);
+      expect(() => api.deleteSocialStory('bad/story'), throwsArgumentError);
+      expect(() => api.getSocialStoryViewers(storyId: 'bad/story'), throwsArgumentError);
       expect(() => api.getModerationAppealStatus('not-a-uuid'), throwsArgumentError);
       expect(() => api.createModerationAppeal(actionId: 'not-a-uuid', reason: 'This is a valid reason'), throwsArgumentError);
       expect(() => api.createSocialDraft(clientDraftId: 'short', content: 'draft'), throwsArgumentError);
-      expect(() => api.createSocialStory(clientStoryId: 'short', mediaKey: 'users/a/b'), throwsArgumentError);
+      expect(() => api.createSocialStory(body: ''), throwsArgumentError);
+      expect(() => api.createSocialStory(body: 'Story', audience: 'close_friends'), throwsArgumentError);
+      expect(() => api.reactToSocialStory('story_123', reaction: '🔥'), throwsArgumentError);
       api.close();
     });
   });
