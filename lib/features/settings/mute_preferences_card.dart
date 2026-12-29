@@ -226,7 +226,6 @@ class _MutePreferencesCardState extends State<MutePreferencesCard> {
             const SizedBox(height: 8),
             TextField(
               controller: _keywordDraft,
-              minLength: 2,
               maxLength: 80,
               textInputAction: TextInputAction.done,
               decoration: const InputDecoration(
@@ -234,6 +233,7 @@ class _MutePreferencesCardState extends State<MutePreferencesCard> {
                 helperText: '2–80 characters. Matching content is filtered from eligible feeds.',
                 border: OutlineInputBorder(),
               ),
+              onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _saveKeyword(muted: true),
             ),
             Align(
