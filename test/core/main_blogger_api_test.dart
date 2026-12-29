@@ -909,7 +909,7 @@ void main() {
     expect(captured.headers['idempotency-key'], 'ask-mobile-test-001');
     expect(jsonDecode(captured.body)['topics'], 'community building');
     expect(result['data']['id'], 'question-2');
-    expect(
+    await expectLater(
       api.createKnowledgeQuestion(
         title: 'Private question',
         visibility: 'private',
