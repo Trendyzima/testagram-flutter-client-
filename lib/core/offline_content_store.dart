@@ -9,9 +9,12 @@ import 'package:path_provider/path_provider.dart';
 /// Explicitly saved, public media stored in the app-private device directory.
 /// The single device-wide budget is 2 GiB across all signed-in accounts.
 class OfflineContentStore {
-  OfflineContentStore({http.Client? client}) : _client = client ?? http.Client();
+  OfflineContentStore({http.Client? client, Future<Directory> Function()? directoryProvider})
+      : _client = client ?? http.Client(),
+        _directoryProvider = directoryProvider;
 
   final http.Client _client;
+  final Future<Directory> Function()? _directoryProvider;
   static const int maxDeviceBytes = 2 * 1024 * 1024 * 1024;
   static const int maxItemBytes = 512 * 1024 * 1024;
   static const String _indexName = 'index-v1.json';
@@ -34,7 +37,7 @@ class OfflineContentStore {
   Future<Directory> _root() => _rootFuture ??= _createRoot();
 
   Future<Directory> _createRoot() async {
-    final support = await getApplicationSupportDirectory();
+    final support = await (_directoryProvider?.call() ?? getApplicationSupportDirectory());
     final root = Directory('${support.path}/blueski-offline-content-v1');
     if (!await root.exists()) await root.create(recursive: true);
     await for (final entity in root.list()) {
