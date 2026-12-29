@@ -261,7 +261,7 @@ class _CommunityEventsScreenState extends State<CommunityEventsScreen> {
                   );
                   if (dialogContext.mounted) Navigator.pop(dialogContext, true);
                 } catch (error) {
-                  if (!mounted) return;
+                  if (!context.mounted) return;
                   setDialogState(() => saving = false);
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
                 }
