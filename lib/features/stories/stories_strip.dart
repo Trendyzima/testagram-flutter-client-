@@ -145,7 +145,6 @@ class _StoriesStripState extends State<StoriesStrip> {
                 ],
               ),
             ),
-            ),
         ],
       ),
     );
@@ -625,6 +624,7 @@ class _StoryViewerState extends State<_StoryViewer> with WidgetsBindingObserver 
                       right: 8,
                       child: IconButton(onPressed: _index >= widget.stories.length - 1 ? null : () => unawaited(_move(1)), icon: const Icon(Icons.chevron_right, color: Colors.white, size: 34)),
                     ),
+              ),
                   ],
                 ),
               ),
