@@ -20,6 +20,7 @@ import '../federation/remote_post_detail_screen.dart';
 import 'feed_media_url.dart';
 import 'feed_request_policy.dart';
 import 'prepublication_review_store.dart';
+import '../stories/stories_strip.dart';
 
 bool _isCanonicalFeedPostUuid(String value) {
   final parts = value.split('-');
@@ -792,6 +793,7 @@ class _FeedScreenState extends State<FeedScreen> {
         rankingMode: _rankingMode,
         loading: _loading,
       ),
+      StoriesStrip(api: widget.api),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
         child: InkWell(
