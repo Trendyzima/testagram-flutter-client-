@@ -97,6 +97,7 @@ void main() {
         '/communities': 'communities',
         '/topics': 'topics',
         '/questions': 'questions',
+        '/events': 'events',
         '/videos': 'videos',
         '/watch': 'watch',
         '/live': 'live',
@@ -130,6 +131,8 @@ void main() {
         expect(link?.destination, entry.value, reason: entry.key);
       }
       expect(TestagramDeepLink.parse('testagram://messages')?.destination, 'messages');
+      expect(TestagramDeepLink.parse('testagram://events')?.destination, 'events');
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/events')), 1);
       expect(TestagramDeepLink.parse('testagram://compose/post')?.destination, 'compose');
       expect(TestagramDeepLink.parse('/i/communities')?.destination, 'communities');
       expect(TestagramDeepLink.parse('testagram://spaces')?.destination, 'spaces');
