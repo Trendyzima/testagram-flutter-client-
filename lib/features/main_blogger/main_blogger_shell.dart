@@ -15,6 +15,7 @@ import '../../core/offline_feed_cache.dart';
 import '../../core/offline_content_store.dart';
 import '../video/blogger_video_feed_screen.dart';
 import '../video/offline_media_player_screen.dart';
+import '../video/offline_storage_screen.dart';
 import 'profile_avatar_studio.dart';
 
 class MainBloggerShell extends StatefulWidget {
@@ -868,29 +869,44 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           ? 'Your Blogger posts are still syncing. Testagram will show them as soon as indexing finishes.'
           : 'No public posts yet. Follow creators on Testagram or the Fediverse to build your world feed.'));
     }
+    const storageOffset = 1;
     final offlineOffset = _offlineFeed ? 1 : 0;
     final syncOffset = _blogSyncPending ? 1 : 0;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        itemCount: mixed.length + syncOffset + offlineOffset,
+        itemCount: mixed.length + syncOffset + offlineOffset + storageOffset,
         itemBuilder: (context, index) {
-          if (_offlineFeed && index == 0) {
+          if (index == 0) {
+            return ListTile(
+              leading: const Icon(Icons.offline_pin_outlined),
+              title: const Text('Offline storage · up to 2 GiB'),
+              subtitle: const Text('Save public photos, videos and audio for offline use.'),
+              trailing: IconButton(
+                tooltip: 'Manage offline storage',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => OfflineStorageScreen(store: _offlineContentStore),
+                )),
+              ),
+            );
+          }
+          if (_offlineFeed && index == storageOffset) {
             return const ListTile(
               leading: Icon(Icons.cloud_off_outlined),
               title: Text('Offline · showing your saved feed'),
               subtitle: Text('Posts are read-only until you reconnect. Video playback may require internet.'),
             );
           }
-          if (_blogSyncPending && index == offlineOffset) {
+          if (_blogSyncPending && index == storageOffset + offlineOffset) {
             return const ListTile(
               leading: Icon(Icons.sync, color: Colors.orange),
               title: Text('Blogger posts are still syncing'),
               subtitle: Text('Your feed will update when the first posts finish indexing.'),
             );
           }
-          final item = mixed[index - offlineOffset - syncOffset];
+          final item = mixed[index - storageOffset - offlineOffset - syncOffset];
           if (item['_source'] == 'video' && item['_videoPost'] is BloggerVideoPost) {
             return _mixedVideoPostCard(item['_videoPost'] as BloggerVideoPost);
           }
