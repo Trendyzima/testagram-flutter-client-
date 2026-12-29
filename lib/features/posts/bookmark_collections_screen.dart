@@ -219,6 +219,7 @@ class _BookmarkCollectionDetailScreenState extends State<BookmarkCollectionDetai
   bool _loading = true;
   String? _error;
   final Set<String> _busy = {};
+  int _loadGeneration = 0;
 
   String get _id => (_collection['id'] ?? '').toString();
 
@@ -236,42 +237,54 @@ class _BookmarkCollectionDetailScreenState extends State<BookmarkCollectionDetai
 
   Future<void> _load({bool reset = false}) async {
     if (_loading && !reset) return;
+    final generation = ++_loadGeneration;
+    final previous = reset ? null : _cursor;
     if (mounted) {
       setState(() {
         _loading = true;
         _error = null;
-        if (reset) { _posts = []; _cursor = null; _hasMore = false; }
+        if (reset) {
+          _posts = [];
+          _cursor = null;
+          _hasMore = false;
+        }
       });
     }
-    final previous = reset ? null : _cursor;
     try {
       final response = await widget.api.getBookmarkCollectionItems(
         collectionId: _id,
         limit: 20,
         cursor: reset ? null : _cursor,
-        query: _search.text,
+        query: _search.text.trim(),
       );
+      if (!mounted || generation != _loadGeneration) return;
       final rawData = response['data'];
       final data = rawData is Map ? Map<String, dynamic>.from(rawData) : response;
       final rawPosts = data['posts'];
       final page = rawPosts is List
           ? rawPosts.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
           : <Map<String, dynamic>>[];
-      if (!mounted) return;
-      final seen = _posts.map((post) => (post['id'] ?? '').toString()).toSet();
+      final seen = _posts.map((post) => (post['id'] ?? post['post_key'] ?? '').toString()).toSet();
+      final nextCursor = (data['next_cursor'] ?? '').toString();
       setState(() {
         _posts.addAll(page.where((post) {
-          final id = (post['id'] ?? '').toString();
+          final id = (post['id'] ?? post['post_key'] ?? '').toString();
           return id.isNotEmpty && seen.add(id);
         }));
-        _cursor = (data['next_cursor'] ?? '').toString();
-        _hasMore = data['has_more'] == true && _cursor!.isNotEmpty && _cursor != previous;
+        _cursor = nextCursor;
+        _hasMore = data['has_more'] == true && nextCursor.isNotEmpty &&
+            nextCursor != previous;
         _loading = false;
         final collection = response['collection'];
         if (collection is Map) _collection = Map<String, dynamic>.from(collection);
       });
     } catch (error) {
-      if (mounted) setState(() { _error = error.toString(); _loading = false; });
+      if (mounted && generation == _loadGeneration) {
+        setState(() {
+          _error = error.toString();
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -487,7 +500,26 @@ class _BookmarkCollectionDetailScreenState extends State<BookmarkCollectionDetai
                               separatorBuilder: (_, __) => const Divider(height: 1),
                               itemBuilder: (context, index) {
                                 if (index >= _posts.length) {
-                                  if (_hasMore && !_loading) WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+                                  if (_error != null) {
+                                    return Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Column(
+                                        children: [
+                                          Text(_error!, textAlign: TextAlign.center),
+                                          const SizedBox(height: 8),
+                                          OutlinedButton(
+                                            onPressed: _loading ? null : () => _load(),
+                                            child: const Text('Retry loading more'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }
+                                  if (_hasMore && !_loading) {
+                                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                                      if (mounted && !_loading && _hasMore) _load();
+                                    });
+                                  }
                                   return const Padding(
                                     padding: EdgeInsets.all(18),
                                     child: Center(child: CircularProgressIndicator()),
