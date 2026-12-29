@@ -74,7 +74,7 @@ void main() {
     expect(find.text('Lists & starter packs'), findsOneWidget);
     expect(find.text('Kenya builders'), findsOneWidget);
     expect(find.text('Builder One'), findsOneWidget);
-    await tester.tap(find.text('Starter packs · 1'));
+    await tester.tap(find.text('Starter packs · 2'));
     await tester.pumpAndSettle();
 
     expect(find.text('East African creators'), findsOneWidget);
@@ -150,7 +150,9 @@ void main() {
     await tester.tap(find.byIcon(Icons.search).last);
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byTooltip('Select member').first);
     await tester.tap(find.byTooltip('Select member').first);
+    await tester.ensureVisible(find.byTooltip('Select member').last);
     await tester.tap(find.byTooltip('Select member').last);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Kenya tech').last);
