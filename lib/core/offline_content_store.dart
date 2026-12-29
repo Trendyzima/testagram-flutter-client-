@@ -134,7 +134,25 @@ class OfflineContentStore {
     return isHash && const <String>{'.webm', '.mp4', '.mp3', '.ogg',
       '.png', '.webp', '.gif', '.jpg', '.media'}.contains(extension);
   }
-
+  Future<void> _writeIndex(List<Map<String, dynamic>> rows) async {
+    final file = await _indexFile();
+    final content = jsonEncode(rows);
+    final writer = indexWriter;
+    if (writer != null) {
+      await writer(file, content);
+      return;
+    }
+    final temporary = File('${file.path}.tmp');
+    try {
+      await temporary.writeAsString(content, flush: true);
+      // Rename replaces the previous index atomically on supported app filesystems.
+      // Never delete the last good index before the replacement is ready.
+      await temporary.rename(file.path);
+    } catch (_) {
+      if (await temporary.exists()) await temporary.delete();
+      rethrow;
+    }
+  }
   bool _isPublicHttps(Uri uri) {
     final host = uri.host.toLowerCase();
     if (uri.scheme != 'https' || host.isEmpty || uri.userInfo.isNotEmpty ||
@@ -314,240 +332,6 @@ class OfflineContentStore {
     return evicted;
   }
 
-  Future<String?> findSavedPath({required String accountId, required String url}) =>
-      _serialized(() async {
-        final uri = Uri.tryParse(url.trim());
-        if (accountId.trim().isEmpty || uri == null || !_isPublicHttps(uri)) return null;
-        final key = _assetKey(accountId, uri);
-        final rows = await _readIndex();
-        for (final row in rows.where((item) =>
-            item['key'] == key && item['account'] == _accountKey(accountId))) {
-          final file = File('${(await _root()).path}/${row['file']}');
-          if (await file.exists()) {
-            row['lastAccessed'] = DateTime.now().millisecondsSinceEpoch;
-            await _writeIndex(rows);
-            return file.path;
-          }
-        }
-        return null;
-      });
-
-  Future<int> usedBytes() => _serialized(() async => (await _readIndex()).fold<int>(
-      0, (sum, row) => sum + (row['bytes'] as int)));
-
-  Future<void> removeAccount(String accountId) => _serialized(() async {
-    final account = _accountKey(accountId);
-    final rows = await _readIndex();
-    final root = await _root();
-    final removed = rows.where((row) => row['account'] == account).toList();
-    for (final row in removed) {
-      final file = File('${root.path}/${row['file']}');
-      if (await file.exists()) await file.delete();
-    }
-    rows.removeWhere((row) => row['account'] == account);
-    await _writeIndex(rows);
-  });
-
-  Future<void> clearAll() => _serialized(() async {
-    final root = await _root();
-    if (await root.exists()) {
-      await for (final entity in root.list()) {
-        if (entity is File) await entity.delete();
-      }
-    }
-  });
-
-  void dispose() => _client.close();
-}
-).hasMatch(key) &&
-        const <String>{'.webm', '.mp4', '.mp3', '.ogg', '.png', '.webp',
-          '.gif', '.jpg', '.media'}.contains(extension);
-  }
-
-  Future<void> _writeIndex(List<Map<String, dynamic>> rows) async {
-    final file = await _indexFile();
-    final content = jsonEncode(rows);
-    final writer = indexWriter;
-    if (writer != null) {
-      await writer(file, content);
-      return;
-    }
-    final temporary = File('${file.path}.tmp');
-    try {
-      await temporary.writeAsString(content, flush: true);
-      // Rename replaces the previous index atomically on supported app filesystems.
-      // Never delete the last good index before the replacement is ready.
-      await temporary.rename(file.path);
-    } catch (_) {
-      if (await temporary.exists()) await temporary.delete();
-      rethrow;
-    }
-  }
-
-  bool _isPublicHttps(Uri uri) {
-    final host = uri.host.toLowerCase();
-    if (uri.scheme != 'https' || host.isEmpty || uri.userInfo.isNotEmpty ||
-        uri.hasFragment || InternetAddress.tryParse(host) != null) {
-      return false;
-    }
-    const blockedSuffixes = <String>[
-      '.localhost', '.local', '.internal', '.home.arpa', '.lan',
-      '.test', '.invalid', '.example',
-    ];
-    if (host == 'localhost' || !host.contains('.') ||
-        blockedSuffixes.any(host.endsWith)) {
-      return false;
-    }
-    return true;
-  }
-
-  bool _isValidIndexRow(Map<String, dynamic> row) {
-    final key = row['key'];
-    final account = row['account'];
-    final filename = row['file'];
-    final bytes = row['bytes'];
-    final savedAt = row['savedAt'];
-    final lastAccessed = row['lastAccessed'];
-    final contentType = row['contentType'];
-    final rawUrl = row['url'];
-    if (key is! String || key.length != 64 || !RegExp(r'^[a-f0-9]{64}').hasMatch(key) ||
-        account is! String || account.length != 64 || !RegExp(r'^[a-f0-9]{64}').hasMatch(account) ||
-        filename is! String || !filename.startsWith(key) ||
-        !<String>['.webm', '.mp4', '.mp3', '.ogg', '.png', '.webp', '.gif', '.jpg', '.media'].any(filename.endsWith) ||
-        filename.contains('/') || filename.contains(String.fromCharCode(92)) ||
-        bytes is! int || bytes < 0 || bytes > itemLimitBytes ||
-        savedAt is! int || lastAccessed is! int ||
-        contentType is! String ||
-        !(contentType.startsWith('image/') || contentType.startsWith('video/') ||
-          contentType.startsWith('audio/')) ||
-        rawUrl is! String) {
-      return false;
-    }
-    final uri = Uri.tryParse(rawUrl);
-    return uri != null && _isPublicHttps(uri);
-  }
-
-  /// Downloads an explicitly selected public asset. Authenticated/private
-  /// endpoints are deliberately not supported by this store.
-  Future<String> savePublicMedia({
-    required String accountId,
-    required String url,
-  }) => _serialized(() async {
-    final id = accountId.trim();
-    final uri = Uri.tryParse(url.trim());
-    if (id.isEmpty || uri == null || !_isPublicHttps(uri)) {
-      throw ArgumentError('Only public HTTPS media can be saved offline.');
-    }
-    final key = _assetKey(id, uri);
-    final rows = await _readIndex();
-    final existing = rows.where((row) => row['key'] == key).firstOrNull;
-    if (existing != null) {
-      final existingFile = File('${(await _root()).path}/${existing['file']}');
-      if (await existingFile.exists()) {
-        existing['lastAccessed'] = DateTime.now().millisecondsSinceEpoch;
-        await _writeIndex(rows);
-        return existingFile.path;
-      }
-      rows.removeWhere((row) => row['key'] == key);
-    }
-
-    final request = http.Request('GET', uri)..followRedirects = false;
-    final response = await _client.send(request);
-    if (response.statusCode != HttpStatus.ok) {
-      await response.stream.drain<void>();
-      throw HttpException('Media download returned HTTP ${response.statusCode}.');
-    }
-    final finalUri = response.request?.url ?? uri;
-    if (!_isPublicHttps(finalUri)) {
-      await response.stream.drain<void>();
-      throw const HttpException('Media redirected outside public HTTPS.');
-    }
-    final contentType = (response.headers['content-type'] ?? '').toLowerCase();
-    if (!(contentType.startsWith('image/') || contentType.startsWith('video/') ||
-        contentType.startsWith('audio/'))) {
-      await response.stream.drain<void>();
-      throw const HttpException('Only image, video and audio media can be saved.');
-    }
-    final declared = int.tryParse(response.headers['content-length'] ?? '') ?? response.contentLength;
-    if (declared != null && declared > itemLimitBytes) {
-      await response.stream.drain<void>();
-      throw HttpException('This media file exceeds the $itemLimitBytes byte per-item limit.');
-    }
-
-    final root = await _root();
-    final extension = _extensionFor(contentType);
-    final filename = '$key$extension';
-    final temporary = File('${root.path}/$filename.part');
-    final destination = File('${root.path}/$filename');
-    final sink = temporary.openWrite();
-    var written = 0;
-    try {
-      await for (final chunk in response.stream) {
-        written += chunk.length;
-        if (written > itemLimitBytes) {
-          throw HttpException('This media file exceeds the $itemLimitBytes byte per-item limit.');
-        }
-        sink.add(chunk);
-      }
-      await sink.flush();
-      await sink.close();
-      if (declared != null && declared >= 0 && written != declared) {
-        throw const HttpException('Downloaded media size did not match its response.');
-      }
-      await _makeRoom(rows, written);
-      if (await destination.exists()) await destination.delete();
-      await temporary.rename(destination.path);
-      rows.add({
-        'key': key,
-        'account': _accountKey(id),
-        'url': uri.toString(),
-        'file': filename,
-        'bytes': written,
-        'contentType': contentType.split(';').first,
-        'savedAt': DateTime.now().millisecondsSinceEpoch,
-        'lastAccessed': DateTime.now().millisecondsSinceEpoch,
-      });
-      await _writeIndex(rows);
-      return destination.path;
-    } catch (_) {
-      await sink.close();
-      if (await temporary.exists()) await temporary.delete();
-      rethrow;
-    }
-  });
-
-  String _extensionFor(String contentType) {
-    if (contentType.contains('webm')) return '.webm';
-    if (contentType.contains('mp4')) return '.mp4';
-    if (contentType.contains('mpeg')) return '.mp3';
-    if (contentType.contains('ogg')) return '.ogg';
-    if (contentType.contains('png')) return '.png';
-    if (contentType.contains('webp')) return '.webp';
-    if (contentType.contains('gif')) return '.gif';
-    if (contentType.contains('jpeg')) return '.jpg';
-    return '.media';
-  }
-
-  Future<List<Map<String, dynamic>>> _makeRoom(
-    List<Map<String, dynamic>> rows,
-    int incoming,
-  ) async {
-    if (incoming > deviceBudgetBytes) {
-      throw HttpException('Media exceeds the $deviceBudgetBytes byte device offline budget.');
-    }
-    var used = rows.fold<int>(0, (sum, row) => sum + (row['bytes'] as int));
-    rows.sort((a, b) => (a['lastAccessed'] as int).compareTo(b['lastAccessed'] as int));
-    final evicted = <Map<String, dynamic>>[];
-    while (used + incoming > deviceBudgetBytes && rows.isNotEmpty) {
-      final victim = rows.removeAt(0);
-      evicted.add(victim);
-      used -= victim['bytes'] as int;
-    }
-    if (used + incoming > deviceBudgetBytes) {
-      throw const FileSystemException('Unable to free enough space for offline media.');
-    }
-    return evicted;
-  }
   Future<String?> findSavedPath({required String accountId, required String url}) =>
       _serialized(() async {
         final uri = Uri.tryParse(url.trim());
