@@ -128,7 +128,9 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
               });
             } catch (error) {
               setDialogState(() => searching = false);
-              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Member search failed: $error')));
+              if (dialogContext.mounted) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Member search failed: $error')));
+              }
             }
           }
 
@@ -149,7 +151,9 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
               });
             } catch (error) {
               setDialogState(() => dialogBusy = false);
-              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not add member: $error')));
+              if (dialogContext.mounted) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Could not add member: $error')));
+              }
             }
           }
 
@@ -240,7 +244,8 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       final response = await widget.api.followCurationStarterPack((pack['id'] ?? '').toString());
       final followed = response['followed'] ?? 0;
       final feeds = response['followedFeeds'] ?? 0;
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Followed $followed people and $feeds feeds.')),
       );
       await _load();
@@ -274,7 +279,9 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
               });
             } catch (error) {
               setDialogState(() => searching = false);
-              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Member search failed: $error')));
+              if (dialogContext.mounted) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Member search failed: $error')));
+              }
             }
           }
 
