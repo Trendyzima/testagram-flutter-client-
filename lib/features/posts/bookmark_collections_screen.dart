@@ -371,6 +371,74 @@ class _BookmarkCollectionDetailScreenState extends State<BookmarkCollectionDetai
     }
   }
 
+  Future<void> _editItem(Map<String, dynamic> post) async {
+    final key = (post['post_key'] ?? post['id'] ?? '').toString();
+    if (key.isEmpty || !_busy.add('edit:$key')) return;
+    final meta = post['collection'] is Map
+        ? Map<String, dynamic>.from(post['collection'])
+        : <String, dynamic>{};
+    final tags = TextEditingController(
+      text: meta['tags'] is List ? (meta['tags'] as List).join(', ') : '',
+    );
+    final note = TextEditingController(text: (meta['note'] ?? '').toString());
+    try {
+      final save = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Edit collection details'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: tags,
+                  decoration: const InputDecoration(
+                    labelText: 'Tags (comma separated)',
+                    hintText: 'research, read later',
+                  ),
+                ),
+                TextField(
+                  controller: note,
+                  maxLength: 280,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Private note (optional)'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+      if (save != true || !mounted) return;
+      await widget.api.addPostToBookmarkCollection(
+        collectionId: _id,
+        postKey: key,
+        tags: tags.text.split(','),
+        note: note.text,
+      );
+      if (mounted) await _load(reset: true);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update collection details: $error')),
+        );
+      }
+    } finally {
+      tags.dispose();
+      note.dispose();
+      if (mounted) setState(() => _busy.remove('edit:$key'));
+    }
+  }
+
   Future<void> _remove(Map<String, dynamic> post) async {
     final key = (post['post_key'] ?? post['id'] ?? '').toString();
     if (key.isEmpty || !_busy.add(key)) return;
@@ -550,12 +618,24 @@ class _BookmarkCollectionDetailScreenState extends State<BookmarkCollectionDetai
                                     ],
                                   ),
                                   isThreeLine: tags.isNotEmpty || note.isNotEmpty,
-                                  trailing: IconButton(
-                                    tooltip: 'Remove from collection',
-                                    onPressed: _busy.contains(key) ? null : () => _remove(post),
-                                    icon: _busy.contains(key)
-                                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                                        : const Icon(Icons.remove_circle_outline),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Edit tags and private note',
+                                        onPressed: _busy.contains('edit:$key') ? null : () => _editItem(post),
+                                        icon: _busy.contains('edit:$key')
+                                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                            : const Icon(Icons.edit_outlined),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Remove from collection',
+                                        onPressed: _busy.contains(key) ? null : () => _remove(post),
+                                        icon: _busy.contains(key)
+                                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                            : const Icon(Icons.remove_circle_outline),
+                                      ),
+                                    ],
                                   ),
                                 );
                               },
