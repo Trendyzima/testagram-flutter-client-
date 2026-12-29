@@ -81,6 +81,13 @@ class _FakeStoriesApi extends BackendApi {
   Future<Map<String, dynamic>> unarchiveSocialStory(String storyId) async => {'archived': false};
 }
 
+class _ArchiveUnavailableStoriesApi extends _FakeStoriesApi {
+  @override
+  Future<Map<String, dynamic>> getSocialStoryArchive({int limit = 50, String? cursor}) async {
+    throw StateError('Story archive capability is not deployed.');
+  }
+}
+
 void main() {
   testWidgets('loads Stories in the native feed strip', (tester) async {
     final api = _FakeStoriesApi();
@@ -110,6 +117,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.createdMediaAssetId, 'med_123456789012');
+  });
+
+  testWidgets('hides Story archive controls until the backend capability is available', (tester) async {
+    final api = _ArchiveUnavailableStoriesApi();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: StoriesStrip(api: api)),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your story'), findsOneWidget);
+    expect(find.text('Archive'), findsNothing);
   });
 
   testWidgets('opens the private Story archive from the native feed strip', (tester) async {
