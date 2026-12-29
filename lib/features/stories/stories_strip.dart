@@ -192,7 +192,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                             await widget.api.reactToSocialStory(id, reaction: entry.$1);
                             story['my_reaction'] = entry.$1;
                           }
-                          if (mounted) setDialogState(() {});
+                          if (dialogContext.mounted) setDialogState(() {});
                         } catch (error) {
                           if (mounted) _message(error.toString());
                         } finally {
@@ -257,6 +257,7 @@ class _StoriesStripState extends State<StoriesStrip> {
         builder: (context, setSheetState) {
           Future<void> loadMore() async {
             if (loading || !hasMore) return;
+            if (!sheetContext.mounted) return;
             setSheetState(() { loading = true; error = null; });
             try {
               final response = _payload(await widget.api.getSocialStoryViewers(
@@ -275,7 +276,7 @@ class _StoriesStripState extends State<StoriesStrip> {
             } catch (cause) {
               error = cause.toString();
             } finally {
-              setSheetState(() => loading = false);
+              if (sheetContext.mounted) setSheetState(() => loading = false);
             }
           }
 
