@@ -42,12 +42,13 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
   Future<void> _load() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
-      final responses = await Future.wait([
-        widget.api.getCuration(),
-        widget.api.getCustomFeeds(),
-      ]);
-      final response = responses[0];
-      final feedResponse = responses[1];
+      final response = await widget.api.getCuration();
+      Map<String, dynamic> feedResponse = <String, dynamic>{};
+      try {
+        feedResponse = await widget.api.getCustomFeeds();
+      } catch (_) {
+        // Lists and starter packs remain usable if optional feed discovery is unavailable.
+      }
       if (!mounted) return;
       setState(() {
         _lists = _rows(response['lists']);
