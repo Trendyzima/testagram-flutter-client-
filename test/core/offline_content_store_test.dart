@@ -72,6 +72,11 @@ void main() {
       'https://[::1]/video.mp4',
       'https://router.local/video.mp4',
       'https://media.internal/video.mp4',
+      'https://localhost./video.mp4',
+      'https://router.local./video.mp4',
+      'https://media.internal./video.mp4',
+      'https://media.test./video.mp4',
+      'https://media.invalid./video.mp4',
     ]) {
       await expectLater(
         store.savePublicMedia(accountId: 'member-1', url: url),
