@@ -31,7 +31,7 @@ class TestagramTheme {
   static const pagePadding = 20.0;
   static const contentMaxWidth = 1180.0;
   static const cardRadius = 22.0;
-  static const controlRadius = 12.0;
+  static const controlRadius = 13.0;
 
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
@@ -43,9 +43,9 @@ class TestagramTheme {
     final raised = isDark ? darkRaised : lightRaised;
     final border = isDark ? darkBorder : lightBorder;
     final primary = isDark ? blueDark : blue;
-    final foreground = isDark ? const Color(0xFFF3F7FC) : ink;
+    final foreground = isDark ? const Color(0xFFEDF2FF) : ink;
     final secondaryForeground = isDark
-        ? const Color(0xFFA7B5C8)
+        ? const Color(0xFFA2AFC6)
         : mutedInk;
     final scheme = ColorScheme.fromSeed(
       seedColor: blue,
@@ -170,7 +170,7 @@ class TestagramTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(44, 44),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(controlRadius),
@@ -184,7 +184,7 @@ class TestagramTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(44, 46),
+          minimumSize: const Size(44, 44),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           side: BorderSide(color: border),
           shape: RoundedRectangleBorder(
