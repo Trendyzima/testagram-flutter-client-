@@ -12,7 +12,7 @@ int? mainBloggerTabForDeepLink(TestagramDeepLink? link) {
         'explore' || 'news' || 'sports' || 'discover' || 'communities' || 'lists' || 'bookmarks' || 'people' || 'trending' || 'marketplace' || 'feeds' || 'curation' || 'desk' ||
         'knowledge' || 'ask' || 'questions' => 7,
         'polls' || 'spaces' || 'audio-spaces' ||
-        'federated' || 'federation' || 'topics' || 'hashtags' || 'pages' || 'questions' || 'thread' => 1,
+        'federated' || 'federation' || 'topics' || 'hashtags' || 'pages' || 'thread' => 1,
         'search' => 2,
         'video' || 'videos' || 'watch' || 'live' || 'shorts' || 'media' || 'channel' || 'video-history' => 3,
         'notifications' || 'follow-requests' || 'mentions' => 4,
