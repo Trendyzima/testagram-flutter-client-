@@ -21,6 +21,8 @@ void main() {
       expect(theme.brightness, Brightness.dark);
       expect(TestagramTheme.darkBackground, const Color(0xFF0C1321));
       expect(TestagramTheme.darkSurface, const Color(0xFF141E30));
+      expect(theme.textTheme.bodyMedium?.color, const Color(0xFFEDF2FF));
+      expect(theme.textTheme.bodySmall?.color, const Color(0xFFA2AFC6));
       expect(TestagramTheme.blueDark, const Color(0xFF91A8FF));
       expect(theme.colorScheme.primary, TestagramTheme.blueDark);
       expect(theme.scaffoldBackgroundColor, TestagramTheme.darkBackground);
@@ -30,7 +32,7 @@ void main() {
     test('shared design dimensions remain consistent', () {
       expect(TestagramTheme.contentMaxWidth, 1180);
       expect(TestagramTheme.cardRadius, 22);
-      expect(TestagramTheme.controlRadius, 12);
+      expect(TestagramTheme.controlRadius, 13);
     });
   });
 }
