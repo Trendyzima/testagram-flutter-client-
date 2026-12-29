@@ -205,6 +205,8 @@ class _StoryAvatar extends StatelessWidget {
                     Positioned(
                       right: -1,
                       bottom: 0,
+                      child: GestureDetector(
+                      onTap: onAdd,
                       child: Container(
                         decoration: BoxDecoration(
                           color: color.primary,
@@ -213,6 +215,7 @@ class _StoryAvatar extends StatelessWidget {
                         ),
                         child: const Icon(Icons.add, size: 16, color: Colors.white),
                       ),
+                    ),
                     ),
                 ],
               ),
@@ -389,12 +392,13 @@ class _StoryViewer extends StatefulWidget {
   State<_StoryViewer> createState() => _StoryViewerState();
 }
 
-class _StoryViewerState extends State<_StoryViewer> {
+class _StoryViewerState extends State<_StoryViewer> with WidgetsBindingObserver {
   late int _index;
   VideoPlayerController? _video;
   bool _busy = false;
   String? _error;
   final Set<String> _viewReceipts = <String>{};
+  Timer? _expiryTicker;
 
   Map<String, dynamic> get _story => widget.stories[_index];
   String get _storyId => (_story['id'] ?? '').toString();
@@ -404,13 +408,30 @@ class _StoryViewerState extends State<_StoryViewer> {
   void initState() {
     super.initState();
     _index = 0;
+    WidgetsBinding.instance.addObserver(this);
+    _expiryTicker = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
     _activate();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expiryTicker?.cancel();
     _video?.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final video = _video;
+    if (video == null || !video.value.isInitialized) return;
+    if (state == AppLifecycleState.resumed) {
+      unawaited(video.play());
+    } else {
+      unawaited(video.pause());
+    }
   }
 
   Future<void> _activate() async {
