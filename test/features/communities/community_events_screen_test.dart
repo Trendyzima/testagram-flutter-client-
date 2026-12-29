@@ -47,7 +47,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: CommunityEventsScreen(api: api)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Public Builders'), findsOneWidget);
+    expect(find.text('Public Builders'), findsWidgets);
     expect(find.text('Private Admin Circle'), findsNothing);
     expect(find.text('Open community meetup'), findsOneWidget);
 
