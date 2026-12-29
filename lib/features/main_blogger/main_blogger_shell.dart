@@ -1047,6 +1047,19 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                 label: Text('Reply ${post['replies'] ?? 0}'),
               ),
               TextButton(onPressed: safeActor ? () => _showFederatedProfile(post) : null, child: const Text('Profile')),
+              if (!_offlineFeed && attachments.any((item) =>
+                  (item['mediaType'] ?? '').toString().startsWith('image/') ||
+                  (item['mediaType'] ?? '').toString().startsWith('video/') ||
+                  (item['mediaType'] ?? '').toString().startsWith('audio/')))
+                TextButton.icon(
+                  onPressed: () => _savePublicMediaUrls(attachments
+                    .where((item) => (item['mediaType'] ?? '').toString().startsWith('image/') ||
+                        (item['mediaType'] ?? '').toString().startsWith('video/') ||
+                        (item['mediaType'] ?? '').toString().startsWith('audio/'))
+                    .map((item) => (item['url'] ?? '').toString()).toList()),
+                  icon: const Icon(Icons.download_for_offline_outlined, size: 18),
+                  label: const Text('Save media offline'),
+                ),
               TextButton.icon(
                 onPressed: _isSafeFederationUri(postUri) ? () => launchUrl(postUri!, mode: LaunchMode.externalApplication) : null,
                 icon: const Icon(Icons.open_in_new_rounded, size: 16), label: const Text('Original'),
@@ -1227,6 +1240,35 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     );
   }
 
+  Future<void> _savePublicMediaUrls(List<String> urls) async {
+    final accountId = (_me['id'] ?? '').toString();
+    if (accountId.isEmpty) return;
+    final safe = urls.map((value) => value.trim()).where((value) {
+      final uri = Uri.tryParse(value);
+      return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty && !uri.hasFragment && !uri.hasPort;
+    }).toSet().take(4).toList();
+    if (safe.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No downloadable public media was found in this post.')),
+      );
+      return;
+    }
+    try {
+      for (final url in safe) {
+        await _offlineContentStore.savePublicMedia(accountId: accountId, url: url);
+      }
+      final used = await _offlineContentStore.usedBytes();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Saved post media offline · ${(used / (1024 * 1024)).toStringAsFixed(1)} MiB of 2 GiB used'),
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save post media: $error')),
+      );
+    }
+  }
+
   Future<void> _saveVideoForOffline(BloggerVideoPost post) async {
     final accountId = (_me['id'] ?? '').toString();
     if (accountId.isEmpty) return;
@@ -1386,6 +1428,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
          imageUri.host.endsWith('.blogger.googleusercontent.com') ||
          imageUri.host == 'bp.blogspot.com' ||
          imageUri.host.endsWith('.bp.blogspot.com')) ? image : null;
+    final allImages = RegExp(r"""<img\\b[^>]*src=["']([^"']+)["']""", caseSensitive: false)
+        .allMatches(content).map((match) => match.group(1) ?? '').where((url) => url.isNotEmpty).toList();
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -1419,6 +1463,19 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             const SizedBox(height: 8),
             Text(plain.length > 500 ? '${plain.substring(0, 500)}…' : plain),
           ],
+          if ((safeVideo != null || safeImage != null || allImages.isNotEmpty) && !_offlineFeed)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _savePublicMediaUrls([
+                  if (safeVideo != null) safeVideo,
+                  if (safeImage != null) safeImage,
+                  ...allImages,
+                ]),
+                icon: const Icon(Icons.download_for_offline_outlined, size: 18),
+                label: const Text('Save media offline'),
+              ),
+            ),
           if (safePostUrl.isNotEmpty) Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
