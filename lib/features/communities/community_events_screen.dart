@@ -157,7 +157,7 @@ class _CommunityEventsScreenState extends State<CommunityEventsScreen> {
               if (attendees.isEmpty) const Text('No RSVPs yet. Be the first to join.'),
               for (final person in attendees)
                 ListTile(
-                  leading: CircleAvatar(child: Text(((person['display_name'] ?? 'M').toString().trim().characters.firstOrNull ?? 'M').toUpperCase())),
+                  leading: CircleAvatar(child: Text((person['display_name'] ?? 'M').toString().trim().isEmpty ? 'M' : (person['display_name'] ?? 'M').toString().trim().characters.first.toUpperCase())),
                   title: Text((person['display_name'] ?? 'Member').toString()),
                   subtitle: Text((person['status'] ?? '').toString() == 'going' ? 'Going' : 'Interested'),
                 ),
@@ -202,7 +202,6 @@ class _CommunityEventsScreenState extends State<CommunityEventsScreen> {
     final meetingUrl = TextEditingController();
     final capacity = TextEditingController();
     var startsAt = DateTime.now().add(const Duration(days: 1));
-    var endsAt = DateTime? .new;
     var saving = false;
     final created = await showDialog<bool>(
       context: context,
@@ -255,7 +254,7 @@ class _CommunityEventsScreenState extends State<CommunityEventsScreen> {
                     title: title.text,
                     description: description.text,
                     startsAt: startsAt,
-                    endsAt: endsAt,
+                    endsAt: null,
                     location: location.text,
                     meetingUrl: meetingUrl.text,
                     capacity: parsedCapacity,
