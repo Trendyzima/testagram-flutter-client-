@@ -21,11 +21,12 @@ class _BloggerNativePlayerState extends State<BloggerNativePlayer> {
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int viewId) {
       final frame = web.HTMLIFrameElement()
         ..src = widget.url.toString()
-        ..allow = 'autoplay; fullscreen; picture-in-picture'
+        ..allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'
         ..style.border = '0'
         ..style.width = '100%'
         ..style.height = '100%';
       frame.setAttribute('allowfullscreen', 'true');
+      frame.setAttribute('loading', 'eager');
       frame.setAttribute('referrerpolicy', 'no-referrer');
       return frame;
     });
