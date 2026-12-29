@@ -513,6 +513,36 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     );
   }
 
+  Future<Map<String, dynamic>> getSocialStoryArchive({int limit = 50, String? cursor}) {
+    if (limit < 1 || limit > 50) {
+      throw ArgumentError.value(limit, 'limit', 'Story archive limit must be between 1 and 50');
+    }
+    return _request(
+      'GET',
+      baseUri.resolve('/api/stories/archive').replace(queryParameters: {
+        'limit': '$limit',
+        if (cursor != null && cursor.isNotEmpty) 'before': cursor,
+      }),
+    );
+  }
+
+  Future<Map<String, dynamic>> archiveSocialStory(String storyId) {
+    final id = storyId.trim();
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    return _request('POST', baseUri.resolve('/api/stories/archive'), body: {'storyId': id});
+  }
+
+  Future<Map<String, dynamic>> unarchiveSocialStory(String storyId) {
+    final id = storyId.trim();
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    return _request(
+      'DELETE',
+      baseUri.resolve('/api/stories/archive'),
+      body: {'storyId': id},
+      includeDeleteBody: true,
+    );
+  }
+
   Future<Map<String, dynamic>> getThreads({int limit = 20, String? cursor, String tab = 'for-you'}) =>
       _request('GET', baseUri.resolve('/api/threads').replace(queryParameters: {
         'tab': tab,
