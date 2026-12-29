@@ -18,6 +18,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
   String? _error;
   List<Map<String, dynamic>> _lists = const [];
   List<Map<String, dynamic>> _packs = const [];
+  List<Map<String, dynamic>> _feeds = const [];
   String _search = '';
   final Set<String> _expandedLists = <String>{};
 
@@ -41,11 +42,17 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
   Future<void> _load() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
-      final response = await widget.api.getCuration();
+      final responses = await Future.wait([
+        widget.api.getCuration(),
+        widget.api.getCustomFeeds(),
+      ]);
+      final response = responses[0];
+      final feedResponse = responses[1];
       if (!mounted) return;
       setState(() {
         _lists = _rows(response['lists']);
         _packs = _rows(response['packs']);
+        _feeds = _rows(feedResponse['feeds']);
         _loading = false;
       });
     } catch (error) {
@@ -77,7 +84,15 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
                   DropdownMenuItem(value: 'private', child: Text('Private · only me')),
                   DropdownMenuItem(value: 'public', child: Text('Public · discoverable')),
                 ],
-                onChanged: (value) { if (value != null) setDialogState(() => visibility = value); },
+                onChanged: (value) {
+                      if (value == null) return;
+                      setDialogState(() {
+                        visibility = value;
+                        if (value == 'public') {
+                          selectedFeedIds.removeWhere((id) => _feeds.firstWhere((feed) => feed['id'] == id, orElse: () => <String, dynamic>{})['visibility'] != 'public');
+                        }
+                      });
+                    },
               ),
             ]),
           ),
@@ -298,6 +313,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
     final description = TextEditingController();
     final search = TextEditingController();
     final selected = <Map<String, dynamic>>[];
+    final selectedFeedIds = <String>[];
     var visibility = 'public';
     var results = <Map<String, dynamic>>[];
     var searching = false;
@@ -381,6 +397,45 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
                         icon: const Icon(Icons.add_circle_outline),
                       ),
                     ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('Recommend up to 3 custom feeds', style: Theme.of(context).textTheme.titleSmall),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Public packs can include public feeds. Private packs can also include feeds you own.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 6),
+                  if (_feeds.where((feed) => feed['visibility'] == 'public' || (visibility == 'private' && feed['is_owner'] == 1)).isEmpty)
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('No eligible custom feeds yet. You can create a starter pack with people only.'),
+                    ),
+                  for (final feed in _feeds.where((feed) => feed['visibility'] == 'public' || (visibility == 'private' && feed['is_owner'] == 1)))
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: selectedFeedIds.contains((feed['id'] ?? '').toString()),
+                      title: Text((feed['name'] ?? 'Custom feed').toString()),
+                      subtitle: Text((feed['description'] ?? 'Community discovery feed').toString()),
+                      onChanged: selectedFeedIds.length >= 3 && !selectedFeedIds.contains((feed['id'] ?? '').toString())
+                          ? null
+                          : (checked) => setDialogState(() {
+                              final id = (feed['id'] ?? '').toString();
+                              if (checked == true && selectedFeedIds.length < 3) {
+                                selectedFeedIds.add(id);
+                              } else {
+                                selectedFeedIds.remove(id);
+                              }
+                            }),
+                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('${selectedFeedIds.length}/3 feeds selected', style: Theme.of(context).textTheme.labelSmall),
+                  ),
+                  const SizedBox(height: 8),
                   if (selected.length < 2)
                     const Align(
                       alignment: Alignment.centerLeft,
@@ -410,6 +465,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
         description: description.text,
         visibility: visibility,
         memberIds: selected.map((item) => (item['id'] ?? '').toString()).where((id) => id.isNotEmpty).toList(),
+        feedIds: selectedFeedIds,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your starter pack is ready to share.')));
