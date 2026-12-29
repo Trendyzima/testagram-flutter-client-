@@ -74,6 +74,10 @@ class _StoriesStripState extends State<StoriesStrip> {
     } catch (_) {
       mediaAssets = [];
     }
+    if (!mounted) {
+      controller.dispose();
+      return;
+    }
     final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -112,11 +116,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                   for (final asset in mediaAssets)
                     DropdownMenuItem(
                       value: (asset['id'] ?? '').toString(),
-                      child: Text(
-                        ((asset['mime_type'] ?? '').toString().startsWith('video/') ? 'Video' : 'Photo') +
-                            ' · ' +
-                            (asset['filename'] ?? asset['id'] ?? 'Media').toString(),
-                      ),
+                      child: Text(_storyMediaLabel(asset)),
                     ),
                 ],
                 onChanged: audience == 'followers'
@@ -170,6 +170,13 @@ class _StoriesStripState extends State<StoriesStrip> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  String _storyMediaLabel(Map<String, dynamic> asset) {
+    final mime = (asset['mime_type'] ?? '').toString();
+    final kind = mime.startsWith('video/') ? 'Video' : 'Photo';
+    final name = (asset['filename'] ?? asset['id'] ?? 'Media').toString();
+    return '$kind · $name';
   }
 
   Uri? _mediaUri(Map<String, dynamic> story) {
