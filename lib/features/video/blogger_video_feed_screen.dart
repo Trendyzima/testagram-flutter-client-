@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -722,14 +724,17 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     }
     if (oldWidget.active != widget.active) {
       if (widget.active) {
-        if (_playback?.mode == BloggerPlaybackMode.native ||
-            _playback?.mode == BloggerPlaybackMode.remoteNative) {
-          _player?.play();
+        final player = _player;
+        if (player?.value.isInitialized == true) {
+          unawaited(player!.play());
         } else {
-          _start();
+          // A page can become active again while source resolution or native
+          // initialization is still finishing. _start coalesces the request.
+          unawaited(_start());
         }
       } else {
-        _player?.pause();
+        final player = _player;
+        if (player != null) unawaited(player.pause());
         if (_playback?.mode == BloggerPlaybackMode.bloggerNative) {
           _web?.loadRequest(Uri.parse('about:blank'));
         }
@@ -745,11 +750,11 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
         _web?.loadRequest(Uri.parse('about:blank'));
       }
     } else if (widget.active) {
-      if (_playback?.mode == BloggerPlaybackMode.native ||
-          _playback?.mode == BloggerPlaybackMode.remoteNative) {
-        _player?.play();
+      final player = _player;
+      if (player?.value.isInitialized == true) {
+        unawaited(player!.play());
       } else {
-        _start();
+        unawaited(_start());
       }
     }
   }
@@ -1052,7 +1057,11 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
         await player.setLooping(true);
         await player.setVolume(_muted ? 0 : 1);
         player.addListener(_refresh);
-        if (!mounted || !widget.active) { await player.dispose(); return; }
+        if (!mounted || !widget.active) {
+          if (identical(_player, player)) _player = null;
+          await player.dispose();
+          return;
+        }
         await player.play();
       } else if (kIsWeb) {
         // The Blogger token player is rendered inline by BloggerNativePlayer.
@@ -1095,6 +1104,24 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
       if (mounted) setState(() { _failed = true; _error = error.toString(); _loading = false; });
     } finally {
       _resolving = false;
+      final nativePlaybackNeedsStart =
+          _playback?.mode == BloggerPlaybackMode.native ||
+          _playback?.mode == BloggerPlaybackMode.remoteNative;
+      final playerReady = _player?.value.isInitialized == true;
+      if (mounted && widget.active && !_failed &&
+          (_playback == null || (nativePlaybackNeedsStart && !playerReady))) {
+        // If the active page changed while an in-flight resolver was completing,
+        // retry once the resolving guard is released instead of leaving a poster.
+        scheduleMicrotask(() {
+          if (mounted && widget.active && !_resolving && !_failed &&
+              (_playback == null ||
+               ((_playback?.mode == BloggerPlaybackMode.native ||
+                 _playback?.mode == BloggerPlaybackMode.remoteNative) &&
+                _player?.value.isInitialized != true))) {
+            unawaited(_start());
+          }
+        });
+      }
     }
   }
 
