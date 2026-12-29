@@ -18,3 +18,4 @@ ios/Flutter/flutter_export_environment.sh
 .env
 .env.*
 !.env.example
+android/internal-qa-key.properties
