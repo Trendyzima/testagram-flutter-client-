@@ -10,6 +10,7 @@ class OfflineFeedCache {
 
   final FlutterSecureStorage _storage;
   static const _latestKey = 'testagram.offline.feed.latest.v1';
+  static const _activeKey = 'testagram.offline.feed.active-account.v1';
   static const _prefix = 'testagram.offline.feed.account.v1.';
   static const _maxBytes = 220 * 1024;
   static const _maxEntries = 40;
@@ -101,11 +102,18 @@ class OfflineFeedCache {
     if (utf8.encode(compact).length > _maxBytes) return;
     await _storage.write(key: _key(id), value: compact);
     await _storage.write(key: _latestKey, value: id);
+    await _storage.write(key: _activeKey, value: id);
   }
 
-  Future<Map<String, dynamic>?> readLatest() async {
+  Future<String?> readActiveAccountId() async {
+    final id = await _storage.read(key: _activeKey);
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  Future<Map<String, dynamic>?> readLatest({String? expectedAccountId}) async {
     final id = await _storage.read(key: _latestKey);
-    if (id == null || id.isEmpty) return null;
+    if (id == null || id.isEmpty ||
+        (expectedAccountId != null && expectedAccountId.isNotEmpty && id != expectedAccountId)) return null;
     final raw = await _storage.read(key: _key(id));
     if (raw == null || raw.isEmpty) return null;
     try {
@@ -119,5 +127,8 @@ class OfflineFeedCache {
     }
   }
 
-  Future<void> clearLatest() => _storage.delete(key: _latestKey);
+  Future<void> clearLatest() async {
+    await _storage.delete(key: _latestKey);
+    await _storage.delete(key: _activeKey);
+  }
 }
