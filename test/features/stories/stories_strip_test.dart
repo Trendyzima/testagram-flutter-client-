@@ -46,6 +46,20 @@ class _FakeStoriesApi extends BackendApi {
 
   @override
   Future<Map<String, dynamic>> recordSocialStoryView(String storyId) async => {'viewed': true};
+
+  @override
+  Future<Map<String, dynamic>> getSocialStoryArchive({int limit = 50, String? cursor}) async => {
+        'stories': [
+          {'id': 'story_archived', 'body': 'An archived Story', 'archived_at': '2026-12-29 10:00:00'},
+        ],
+        'has_more': false,
+      };
+
+  @override
+  Future<Map<String, dynamic>> archiveSocialStory(String storyId) async => {'archived': true};
+
+  @override
+  Future<Map<String, dynamic>> unarchiveSocialStory(String storyId) async => {'archived': false};
 }
 
 void main() {
@@ -58,6 +72,20 @@ void main() {
 
     expect(find.text('Your story'), findsOneWidget);
     expect(find.text('Story owner'), findsOneWidget);
+  });
+
+  testWidgets('opens the private Story archive from the native feed strip', (tester) async {
+    final api = _FakeStoriesApi();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: StoriesStrip(api: api)),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Archive'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your Story archive'), findsOneWidget);
+    expect(find.text('An archived Story'), findsOneWidget);
   });
 
   testWidgets('opens a Story and records a view before showing its content', (tester) async {
