@@ -202,7 +202,7 @@ void main() {
     test('maps supported top-level destinations to visible shell tabs', () {
       const expected = <String, int>{
         'home': 0, 'following': 0, 'for-you': 0, 'latest': 0, 'history': 0,
-        'explore': 1, 'discover': 1, 'communities': 1, 'lists': 8,
+        'explore': 1, 'discover': 1, 'communities': 1, 'events': 1, 'lists': 8,
         'bookmarks': 1, 'knowledge': 7, 'ask': 7, 'questions': 7, 'polls': 1,
         'spaces': 1, 'audio-spaces': 1, 'federated': 1, 'federation': 1,
         'topics': 1, 'hashtags': 1, 'search': 2,
@@ -238,7 +238,7 @@ void main() {
         'home', 'mentions', 'post', 'videos', 'video-history', 'posts',
         'hashtags', 'search', 'explore', 'news', 'sports', 'notifications', 'messages',
         'profile', 'saved', 'people', 'trending', 'media', 'settings',
-        'about', 'pages', 'communities', 'questions', 'moderation',
+        'about', 'pages', 'communities', 'events', 'questions', 'moderation',
         'marketplace', 'monetization', 'feeds', 'curation', 'federation', 'desk',
       ];
       for (final route in routes) {
