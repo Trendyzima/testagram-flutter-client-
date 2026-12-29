@@ -145,3 +145,68 @@ jobs:
             build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+
+      - name: Create ephemeral Android internal-QA signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          export BLUESKI_INTERNAL_QA_PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -v \
+            -keystore android/internal-qa.keystore \
+            -storetype PKCS12 \
+            -storepass "$BLUESKI_INTERNAL_QA_PASSWORD" \
+            -keypass "$BLUESKI_INTERNAL_QA_PASSWORD" \
+            -alias blueski-internal-qa \
+            -keyalg RSA -keysize 3072 -validity 30 \
+            -dname "CN=Blueski Temporary Internal QA, OU=QA, O=Blueski"
+          umask 077
+          printf 'storeFile=internal-qa.keystore\\nkeyAlias=blueski-internal-qa\\nstorePassword=%s\\nkeyPassword=%s\\n' \
+            "$BLUESKI_INTERNAL_QA_PASSWORD" "$BLUESKI_INTERNAL_QA_PASSWORD" \
+            > android/internal-qa-key.properties
+          echo "Created a 30-day ephemeral QA signing identity; no production key was used."
+      - name: Configure temporary Android internal-QA signing
+        run: python3 tool/configure_android_internal_signing.py
+      - name: Build temporarily signed Android QA APK
+        run: |
+          bash tool/run_flutter_gradle_build_with_retry.sh flutter build apk --release \
+            --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
+            --dart-define="TESTAGRAM_FIREBASE_PROJECT_ID=$TESTAGRAM_FIREBASE_PROJECT_ID" \
+            --dart-define="TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define="TESTAGRAM_FIREBASE_ANDROID_API_KEY=$TESTAGRAM_FIREBASE_ANDROID_API_KEY" \
+            --dart-define="TESTAGRAM_FIREBASE_ANDROID_APP_ID=$TESTAGRAM_FIREBASE_ANDROID_APP_ID"
+      - name: Build temporarily signed Android QA App Bundle
+        run: |
+          bash tool/run_flutter_gradle_build_with_retry.sh flutter build appbundle --release \
+            --dart-define="TESTAGRAM_API_URL=$TESTAGRAM_API_URL" \
+            --dart-define="TESTAGRAM_FIREBASE_PROJECT_ID=$TESTAGRAM_FIREBASE_PROJECT_ID" \
+            --dart-define="TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define="TESTAGRAM_FIREBASE_ANDROID_API_KEY=$TESTAGRAM_FIREBASE_ANDROID_API_KEY" \
+            --dart-define="TESTAGRAM_FIREBASE_ANDROID_APP_ID=$TESTAGRAM_FIREBASE_ANDROID_APP_ID"
+      - name: Verify temporary Android QA signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="build/app/outputs/flutter-apk/app-release.apk"
+          bundle="build/app/outputs/bundle/release/app-release.aab"
+          test -s "$apk"
+          test -s "$bundle"
+          apksigner_path="$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$apksigner_path"
+          "$apksigner_path" verify --verbose --print-certs "$apk"
+          jarsigner -verify -verbose "$bundle" > /tmp/blueski-aab-signature-check.log 2>&1
+          grep -q "jar verified." /tmp/blueski-aab-signature-check.log
+          echo "APK v1/v2/v3 signature verification and AAB JAR signature verification passed."
+      - name: Upload temporarily signed Android QA artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: blueski-android-internal-qa-signed
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove temporary Android QA signing material
+        if: always()
+        shell: bash
+        run: |
+          rm -f android/internal-qa.keystore android/internal-qa-key.properties
