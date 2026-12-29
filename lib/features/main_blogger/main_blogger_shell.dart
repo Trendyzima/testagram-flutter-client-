@@ -18,6 +18,7 @@ import '../../core/offline_content_store.dart';
 import '../video/blogger_video_feed_screen.dart';
 import '../stories/stories_strip.dart';
 import '../knowledge/knowledge_hub_screen.dart';
+import '../lists/native_curation_screen.dart';
 import '../settings/mute_preferences_card.dart';
 import '../video/offline_media_player_screen.dart';
 import '../video/offline_storage_screen.dart';
@@ -397,8 +398,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   }
 
   void _openComposer() {
-    _composeReturnTab = _tab < 8 ? _tab : 0;
-    setState(() => _tab = 8);
+    _composeReturnTab = _tab < 9 ? _tab : 0;
+    setState(() => _tab = 9);
   }
 
   Future<void> _onPublished() async {
@@ -579,13 +580,15 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       _messagesPage(),
       _accountPage(),
       KnowledgeHubScreen(api: widget.api),
+      NativeCurationScreen(api: widget.api),
       _composePage(),
     ];
-    final composing = _tab == 8;
+    final composing = _tab == 9;
     final isVideo = _tab == 3;
     final isKnowledge = _tab == 7;
+    final isCuration = _tab == 8;
     return Scaffold(
-      appBar: (isVideo || isKnowledge) ? null : AppBar(
+      appBar: (isVideo || isKnowledge || isCuration) ? null : AppBar(
         leading: composing
             ? IconButton(
                 tooltip: 'Back',
@@ -595,7 +598,13 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             : null,
         title: Text(composing ? 'Create post' : _tab == 7 ? 'Ask the community' : 'testagram'),
         actions: [
-          if (!composing && !isKnowledge)
+          if (!composing && !isKnowledge && !isCuration)
+            IconButton(
+              tooltip: 'Lists and starter packs',
+              onPressed: () => setState(() => _tab = 8),
+              icon: const Icon(Icons.group_work_outlined),
+            ),
+          if (!composing && !isKnowledge && !isCuration)
             IconButton(
               tooltip: 'Ask the community',
               onPressed: () => setState(() => _tab = 7),
@@ -626,7 +635,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         ],
       ),
       body: IndexedStack(index: _tab, children: pages),
-      floatingActionButton: (composing || isKnowledge) ? null : FloatingActionButton.extended(
+      floatingActionButton: (composing || isKnowledge || isCuration) ? null : FloatingActionButton.extended(
         onPressed: _openComposer,
         icon: const Icon(Icons.add_rounded),
         label: const Text('Post'),
