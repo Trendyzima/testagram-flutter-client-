@@ -157,7 +157,7 @@ class _MutePreferencesCardState extends State<MutePreferencesCard> {
         child: avatar.startsWith('https://') ? null : const Icon(Icons.person_outline, size: 18),
       ),
       title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: username.isEmpty ? null : Text('@' + username),
+      subtitle: username.isEmpty ? null : Text('@$username'),
       trailing: TextButton(
         onPressed: _busy ? null : () => _changeMember(member, !muted),
         child: Text(muted ? 'Unmute' : 'Mute'),
@@ -212,7 +212,7 @@ class _MutePreferencesCardState extends State<MutePreferencesCard> {
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               childrenPadding: EdgeInsets.zero,
-              title: Text('Muted members (' + _mutedUsers.length.toString() + ')'),
+              title: Text('Muted members (${_mutedUsers.length})'),
               initiallyExpanded: false,
               children: [
                 if (_loading) const LinearProgressIndicator(),
