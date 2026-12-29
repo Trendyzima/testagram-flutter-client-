@@ -261,8 +261,9 @@ class _CommunityEventsScreenState extends State<CommunityEventsScreen> {
                   );
                   if (dialogContext.mounted) Navigator.pop(dialogContext, true);
                 } catch (error) {
+                  if (!mounted) return;
                   setDialogState(() => saving = false);
-                  ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(error.toString())));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
                 }
               },
               child: Text(saving ? 'Publishing…' : 'Publish event'),
@@ -284,7 +285,7 @@ class _CommunityEventsScreenState extends State<CommunityEventsScreen> {
     final community = _selectedCommunity;
     final members = _isMember(community);
     return Scaffold(
-      appBar: TestagramAppBar(title: 'Community events'),
+      appBar: const TestagramAppBar(title: 'Community events'),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null && _communities.isEmpty
