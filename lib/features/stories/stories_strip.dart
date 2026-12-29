@@ -240,50 +240,103 @@ class _StoriesStripState extends State<StoriesStrip> {
   }
 
   Future<void> _viewers(Map<String, dynamic> story) async {
-    try {
-      final response = _payload(await widget.api.getSocialStoryViewers(
-        storyId: (story['id'] ?? '').toString(),
-        limit: 50,
-      ));
-      final rows = response['viewers'];
-      final viewers = rows is List
-          ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
-          : <Map<String, dynamic>>[];
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (context) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(context).size.height * .7,
-            child: Column(
-              children: [
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Story viewers', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                ),
-                Expanded(
-                  child: viewers.isEmpty
-                      ? const Center(child: Text('No viewers yet.'))
-                      : ListView(
-                          children: viewers.map((viewer) => ListTile(
-                            leading: CircleAvatar(
-                              child: Text(((viewer['display_name'] ?? 'M').toString()).substring(0, 1).toUpperCase()),
-                            ),
-                            title: Text((viewer['display_name'] ?? 'Member').toString()),
-                            subtitle: Text((viewer['handle'] ?? '').toString()),
-                            trailing: Text((viewer['viewed_at'] ?? '').toString(), style: const TextStyle(fontSize: 10)),
-                          )).toList(),
+    final id = (story['id'] ?? '').toString();
+    if (id.isEmpty) return;
+    final viewers = <Map<String, dynamic>>[];
+    String? cursor;
+    var hasMore = true;
+    var loading = false;
+    var initialRequested = false;
+    String? error;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Future<void> loadMore() async {
+            if (loading || !hasMore) return;
+            setSheetState(() { loading = true; error = null; });
+            try {
+              final response = _payload(await widget.api.getSocialStoryViewers(
+                storyId: id,
+                limit: 50,
+                cursor: cursor,
+              ));
+              final rows = response['viewers'];
+              final page = rows is List
+                  ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
+                  : <Map<String, dynamic>>[];
+              viewers.addAll(page);
+              final next = (response['next_cursor'] ?? '').toString();
+              cursor = next.isEmpty ? null : next;
+              hasMore = response['has_more'] == true && cursor != null;
+            } catch (cause) {
+              error = cause.toString();
+            } finally {
+              setSheetState(() => loading = false);
+            }
+          }
+
+          if (!initialRequested) {
+            initialRequested = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) => loadMore());
+          }
+
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * .72,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text('Story viewers', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
                         ),
-                ),
-              ],
+                        Text(viewers.length.toString()),
+                      ],
+                    ),
+                  ),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(error!),
+                    ),
+                  Expanded(
+                    child: viewers.isEmpty && !loading && error == null
+                        ? const Center(child: Text('No viewers yet.'))
+                        : ListView(
+                            children: viewers.map((viewer) => ListTile(
+                              leading: CircleAvatar(
+                                child: Text(((viewer['display_name'] ?? 'M').toString()).substring(0, 1).toUpperCase()),
+                              ),
+                              title: Text((viewer['display_name'] ?? 'Member').toString()),
+                              subtitle: Text((viewer['handle'] ?? '').toString()),
+                              trailing: Text((viewer['viewed_at'] ?? '').toString(), style: const TextStyle(fontSize: 10)),
+                            )).toList(),
+                          ),
+                  ),
+                  if (loading)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: CircularProgressIndicator(),
+                    ),
+                  if (hasMore && !loading)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: OutlinedButton(
+                        onPressed: loadMore,
+                        child: const Text('Load more viewers'),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ),
-      );
-    } catch (error) {
-      if (mounted) _message(error.toString());
-    }
+          );
+        },
+      ),
+    );
   }
 
   void _message(String value) {
