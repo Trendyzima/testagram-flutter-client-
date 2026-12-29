@@ -75,9 +75,11 @@ class _BookmarkCollectionsScreenState extends State<BookmarkCollectionsScreen> {
       );
       await _load();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not create collection: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not create collection: $error')),
+        );
+      }
     } finally {
       name.dispose();
       description.dispose();
@@ -200,11 +202,13 @@ class _BookmarkCollectionDetailScreenState extends State<BookmarkCollectionDetai
 
   Future<void> _load({bool reset = false}) async {
     if (_loading && !reset) return;
-    if (mounted) setState(() {
-      _loading = true;
-      _error = null;
-      if (reset) { _posts = []; _cursor = null; _hasMore = false; }
-    });
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        if (reset) { _posts = []; _cursor = null; _hasMore = false; }
+      });
+    }
     final previous = reset ? null : _cursor;
     try {
       final response = await widget.api.getBookmarkCollectionItems(
@@ -312,9 +316,11 @@ class _BookmarkCollectionDetailScreenState extends State<BookmarkCollectionDetai
       tags.dispose();
       note.dispose();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not add saved post: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not add saved post: $error')),
+        );
+      }
     }
   }
 
@@ -326,9 +332,11 @@ class _BookmarkCollectionDetailScreenState extends State<BookmarkCollectionDetai
       await widget.api.removePostFromBookmarkCollection(collectionId: _id, postKey: key);
       if (mounted) setState(() => _posts.removeWhere((item) => (item['post_key'] ?? item['id']) == key));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not remove item: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not remove item: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy.remove(key));
     }
