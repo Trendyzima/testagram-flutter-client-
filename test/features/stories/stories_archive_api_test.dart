@@ -25,7 +25,7 @@ void main() {
     expect(requests[0].url.path, '/api/stories/archive');
     expect(requests[0].url.queryParameters['limit'], '25');
     expect(requests[0].url.queryParameters['before'], '2026-12-29 10:00:00\nstory_123');
-    expect(requests[0].headers['authorization'], 'Bearer test-token');
+    expect(requests[0].headers.entries.any((entry) => entry.key.toLowerCase() == 'authorization' && entry.value == 'Bearer test-token'), isTrue);
 
     expect(requests[1].method, 'POST');
     expect(jsonDecode(requests[1].body), {'storyId': 'story_123'});
