@@ -26,7 +26,7 @@ class OfflineFeedCache {
     final host = uri.host.toLowerCase();
     if (host == 'localhost' || host.endsWith('.local') ||
         host.endsWith('.localhost') || host.endsWith('.internal') ||
-        RegExp(r'^\\d{1,3}(?:\\.\\d{1,3}){3}
+        RegExp(r'^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+
   Map<String, dynamic> _publicBloggerEntry(Map<String, dynamic> row) {
     final author = row['author'];
     final authorName = author is List && author.isNotEmpty && author.first is Map
@@ -85,7 +85,7 @@ class OfflineFeedCache {
 
   Map<String, dynamic> _publicVideoEntry(Map<String, dynamic> row) {
     final rawType = (row['mediaType'] ?? '').toString().toLowerCase();
-    final mediaType = RegExp(r'^(video|audio)/[a-z0-9.+-]{1,64}
+    final mediaType = RegExp(r'^(video|audio)/[a-z0-9.+-]+
     required String accountId,
     required List<Map<String, dynamic>> blogger,
     required List<Map<String, dynamic>> federated,
@@ -152,15 +152,16 @@ class OfflineFeedCache {
     return uri.toString();
   }
 
-  String _boundedText(dynamic value, {int max = 2048}) =>
-      (value ?? '').toString().replaceAll(RegExp(r'[\\u0000-\\u001F]'), ' ').trim().substring(
-        0,
-        (value ?? '').toString().replaceAll(RegExp(r'[\\u0000-\\u001F]'), ' ').trim().length.clamp(0, max),
-      );
+  String _boundedText(dynamic value, {int max = 2048}) {
+    final cleaned = (value ?? '').toString()
+        .replaceAll(RegExp(r'[\x00-\x1F]'), ' ')
+        .trim();
+    return cleaned.length > max ? cleaned.substring(0, max) : cleaned;
+  }
 
   int _boundedCount(dynamic value) {
     final count = value is num ? value.toInt() : int.tryParse((value ?? '').toString()) ?? 0;
-    return count.clamp(0, 100000000);
+    return count.clamp(0, 100000000).toInt();
   }
 
   Map<String, dynamic> _publicBloggerEntry(Map<String, dynamic> row) {
@@ -283,10 +284,7 @@ class OfflineFeedCache {
 }
 ).hasMatch(rawType)
         ? rawType : null;
-    final rawOrigin = row['origin'] == 'activitypub' ? 'activitypub' : 'blogger';
     final description = _boundedText(row['description'], max: 3000)
-        .replaceAll(RegExp(r'<script\\b[^>]*>[\\s\\S]*?</script>', caseSensitive: false), ' ')
-        .replaceAll(RegExp(r'<style\\b[^>]*>[\\s\\S]*?</style>', caseSensitive: false), ' ')
         .replaceAll(RegExp(r'<[^>]*>'), ' ');
     return {
       'postKey': _boundedText(row['postKey']),
@@ -295,7 +293,7 @@ class OfflineFeedCache {
       'description': description,
       'thumbnailUrl': _safePublicHttps(row['thumbnailUrl']),
       'videoUrl': _safePublicHttps(row['videoUrl']),
-      'origin': rawOrigin,
+      'origin': row['origin'] == 'activitypub' ? 'activitypub' : 'blogger',
       'canonicalUrl': _safePublicHttps(row['canonicalUrl']),
       'publishedAt': _boundedText(row['publishedAt'], max: 64),
       'mediaType': mediaType,
@@ -375,15 +373,16 @@ class OfflineFeedCache {
     return uri.toString();
   }
 
-  String _boundedText(dynamic value, {int max = 2048}) =>
-      (value ?? '').toString().replaceAll(RegExp(r'[\\u0000-\\u001F]'), ' ').trim().substring(
-        0,
-        (value ?? '').toString().replaceAll(RegExp(r'[\\u0000-\\u001F]'), ' ').trim().length.clamp(0, max),
-      );
+  String _boundedText(dynamic value, {int max = 2048}) {
+    final cleaned = (value ?? '').toString()
+        .replaceAll(RegExp(r'[\x00-\x1F]'), ' ')
+        .trim();
+    return cleaned.length > max ? cleaned.substring(0, max) : cleaned;
+  }
 
   int _boundedCount(dynamic value) {
     final count = value is num ? value.toInt() : int.tryParse((value ?? '').toString()) ?? 0;
-    return count.clamp(0, 100000000);
+    return count.clamp(0, 100000000).toInt();
   }
 
   Map<String, dynamic> _publicBloggerEntry(Map<String, dynamic> row) {
