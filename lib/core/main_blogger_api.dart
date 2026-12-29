@@ -859,6 +859,32 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   }) =>
       _api.deleteAnswerCitation(answerId: answerId, citationId: citationId);
 
+  Future<Map<String, dynamic>> getCustomFeeds() =>
+      _request('GET', '/api/custom-feeds');
+
+  Future<Map<String, dynamic>> createCustomFeed({
+    required String name,
+    String description = '',
+    String visibility = 'public',
+    Map<String, dynamic> rules = const {},
+  }) =>
+      _request('POST', '/api/custom-feeds', body: {
+        'name': name.trim(),
+        'description': description.trim(),
+        'visibility': visibility == 'private' ? 'private' : 'public',
+        'rules': rules,
+      });
+
+  Future<Map<String, dynamic>> followCustomFeed({
+    required String feedId,
+    required bool following,
+  }) =>
+      _request(
+        following ? 'POST' : 'DELETE',
+        '/api/custom-feeds/' + Uri.encodeComponent(feedId) + '/follow',
+        body: const {},
+      );
+
   /// Shared Lists and Starter Packs are canonical Main-owned curation records.
   Future<Map<String, dynamic>> getCuration() =>
       _request('GET', '/api/curation');
