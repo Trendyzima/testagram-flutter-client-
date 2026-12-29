@@ -89,7 +89,7 @@ void main() {
     expect(find.text('Followed 2 new people and 1 new feeds.'), findsOneWidget);
 
     expect(find.text('My private pack'), findsOneWidget);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byType(PopupMenuButton<String>).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete starter pack'));
     await tester.pumpAndSettle();
