@@ -780,4 +780,60 @@ void main() {
   });
 
 
+
+  test('reads private mute preferences and searches public members for mute management', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/mutes') {
+          return http.Response(jsonEncode({
+            'users': [{'id': 'member-2', 'display_name': 'Muted member'}],
+            'keywords': [{'keyword': 'spoilers'}],
+          }), 200);
+        }
+        return http.Response(jsonEncode({'members': [{'id': 'member-3', 'display_name': 'Search result'}]}), 200);
+      }),
+    );
+    final preferences = await api.getMutePreferences();
+    final members = await api.searchMembers('creator');
+    expect(requests[0].url.path, '/api/mutes');
+    expect(requests[0].headers['authorization'], startsWith('Bearer '));
+    expect(preferences['users'].single['id'], 'member-2');
+    expect(preferences['keywords'].single['keyword'], 'spoilers');
+    expect(requests[1].url.path, '/api/members');
+    expect(requests[1].url.queryParameters['q'], 'creator');
+    expect(members['members'].single['id'], 'member-3');
+    expect(() => api.searchMembers('x'), throwsArgumentError);
+    api.close();
+  });
+
+  test('adds and removes account and keyword mutes with validated payloads', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'muted': request.method == 'POST'}), 200);
+      }),
+    );
+    await api.setMutedMember(userId: 'member-2', muted: true);
+    await api.setMutedMember(userId: 'member-2', muted: false);
+    await api.setMutedKeyword(keyword: 'Spoilers', muted: true);
+    await api.setMutedKeyword(keyword: 'Spoilers', muted: false);
+    expect(requests.map((request) => request.method), ['POST', 'DELETE', 'POST', 'DELETE']);
+    expect(requests.map((request) => request.url.path), [
+      '/api/mutes', '/api/mutes', '/api/mutes/keywords', '/api/mutes/keywords',
+    ]);
+    expect(jsonDecode(requests[0].body), {'userId': 'member-2'});
+    expect(jsonDecode(requests[2].body), {'keyword': 'spoilers'});
+    expect(() => api.setMutedKeyword(keyword: 'x', muted: true), throwsArgumentError);
+    expect(() => api.setMutedMember(userId: '', muted: true), throwsArgumentError);
+    api.close();
+  });
+
+
 }
