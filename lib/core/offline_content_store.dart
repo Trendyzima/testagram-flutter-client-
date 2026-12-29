@@ -118,7 +118,7 @@ class OfflineContentStore {
         account is! String || account.length != 64 || !RegExp(r'^[a-f0-9]{64}').hasMatch(account) ||
         filename is! String || !filename.startsWith(key) ||
         !<String>['.webm', '.mp4', '.mp3', '.ogg', '.png', '.webp', '.gif', '.jpg', '.media'].any(filename.endsWith) ||
-        filename.contains('/') || filename.contains(r'\\') ||
+        filename.contains('/') || filename.contains(String.fromCharCode(92)) ||
         bytes is! int || bytes < 0 || bytes > itemLimitBytes ||
         savedAt is! int || lastAccessed is! int ||
         contentType is! String ||
