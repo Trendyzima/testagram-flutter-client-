@@ -121,14 +121,15 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
             setDialogState(() => searching = true);
             try {
               final response = await widget.api.searchMembers(query.text.trim());
+              if (!dialogContext.mounted) return;
               final raw = response['members'];
               setDialogState(() {
                 results = _rows(raw).take(15).toList();
                 searching = false;
               });
             } catch (error) {
-              setDialogState(() => searching = false);
               if (dialogContext.mounted) {
+                setDialogState(() => searching = false);
                 ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Member search failed: $error')));
               }
             }
@@ -144,14 +145,15 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
                 included: true,
               );
               await _load();
+              if (!dialogContext.mounted) return;
               setDialogState(() {
                 final id = (member['id'] ?? '').toString();
                 results.removeWhere((item) => (item['id'] ?? '').toString() == id);
                 dialogBusy = false;
               });
             } catch (error) {
-              setDialogState(() => dialogBusy = false);
               if (dialogContext.mounted) {
+                setDialogState(() => dialogBusy = false);
                 ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Could not add member: $error')));
               }
             }
