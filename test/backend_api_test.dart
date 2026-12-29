@@ -7,6 +7,87 @@ import 'package:http/testing.dart';
 import 'package:testagram/core/backend_api.dart';
 
 void main() {
+  test('uses one canonical Main bookmark route with cursor pagination', () async {
+    late http.Request captured;
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'access-token',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'data': {'posts': [], 'next_cursor': 'cursor-next', 'has_more': true},
+        }), 200);
+      }),
+    );
+
+    await api.getBookmarkedPosts(limit: 25, cursor: 'cursor-before');
+
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/bookmarks');
+    expect(captured.url.queryParameters, {'limit': '25', 'before': 'cursor-before'});
+    api.close();
+  });
+
+  test('creates, lists, searches and mutates private bookmark collections through Main', () async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'access-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true, 'collections': []}), 200);
+      }),
+    );
+
+    await api.getBookmarkCollections();
+    await api.createBookmarkCollection(name: 'Research', description: 'Saved sources');
+    await api.getBookmarkCollectionItems(
+      collectionId: 'bkc_123',
+      limit: 15,
+      cursor: 'before',
+      query: 'climate',
+    );
+    await api.addPostToBookmarkCollection(
+      collectionId: 'bkc_123',
+      postKey: 'https://example.com/post/1',
+      tags: ['Science', 'Research'],
+      note: 'Read later',
+    );
+    await api.removePostFromBookmarkCollection(
+      collectionId: 'bkc_123',
+      postKey: 'https://example.com/post/1',
+    );
+    await api.updateBookmarkCollection(
+      collectionId: 'bkc_123',
+      name: 'Research 2026',
+      description: 'Updated',
+    );
+    await api.deleteBookmarkCollection('bkc_123');
+
+    expect(requests.map((request) => request.url.path), [
+      '/api/bookmark-collections',
+      '/api/bookmark-collections',
+      '/api/bookmark-collections/bkc_123/items',
+      '/api/bookmark-collections/bkc_123/items',
+      '/api/bookmark-collections/bkc_123/items',
+      '/api/bookmark-collections/bkc_123',
+      '/api/bookmark-collections/bkc_123',
+    ]);
+    expect(requests.map((request) => request.method), [
+      'GET', 'POST', 'GET', 'POST', 'DELETE', 'PATCH', 'DELETE',
+    ]);
+    expect(requests[2].url.queryParameters, {
+      'limit': '15', 'before': 'before', 'q': 'climate',
+    });
+    expect(jsonDecode(requests[3].body), {
+      'postKey': 'https://example.com/post/1',
+      'tags': ['science', 'research'],
+      'note': 'Read later',
+    });
+    expect(jsonDecode(requests[4].body), {'postKey': 'https://example.com/post/1'});
+    api.close();
+  });
+
   test('loads bookmarked posts from the authenticated saved timeline', () async {
     late http.Request captured;
     final api = BackendApi(
@@ -24,7 +105,7 @@ void main() {
     await api.getBookmarkedPosts(limit: 25, cursor: 'bookmark-cursor');
 
     expect(captured.method, 'GET');
-    expect(captured.url.path, '/api/social/bookmarks');
+    expect(captured.url.path, '/api/bookmarks');
     expect(captured.url.queryParameters, {
       'limit': '25',
       'before': 'bookmark-cursor',
@@ -1960,66 +2041,71 @@ void main() {
     api.close();
   });
 
-  group('canonical Main Stories API', () {
-    test('uses native authentication and the actual Main Story endpoints', () async {
+  group('social drafts and moderation appeals', () {
+    test('uses native Backend authentication for private draft lifecycle and appeals', () async {
       final requests = <http.Request>[];
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'native-social-token',
         client: MockClient((request) async {
           requests.add(request);
-          return http.Response(jsonEncode({'ok': true, 'data': {}, 'story': {}, 'viewers': []}), 200);
+          return http.Response(jsonEncode({'ok': true, 'data': {}}), 200);
         }),
       );
-      const storyId = 'story_123';
-      await api.getSocialStories();
-      await api.createSocialStory(body: 'Story', audience: 'public', mediaAssetId: 'med_abcdefghijklm');
-      await api.getSocialStory(storyId);
-      await api.recordSocialStoryView(storyId);
-      await api.reactToSocialStory(storyId, reaction: 'heart');
-      await api.removeSocialStoryReaction(storyId);
-      await api.getSocialStoryViewers(storyId: storyId, limit: 25, cursor: 'viewer-cursor');
-      await api.deleteSocialStory(storyId);
+      const draftId = '123e4567-e89b-42d3-a456-426614174000';
+      const actionId = '323e4567-e89b-42d3-a456-426614174000';
+      const appealId = '423e4567-e89b-42d3-a456-426614174000';
+
+      await api.getSocialDrafts();
+      await api.createSocialDraft(
+        clientDraftId: 'draft-client-0001',
+        content: 'private draft',
+        visibility: 'private',
+        mediaKeys: const ['users/owner/0123456789abcdef0123456789abcdef'],
+        pollPayload: const {'question': 'Choose'},
+      );
+      await api.getSocialDraft(draftId);
+      await api.updateSocialDraft(draftId: draftId, content: 'updated');
+      await api.deleteSocialDraft(draftId);
+      await api.createModerationAppeal(actionId: actionId, reason: 'Please review this decision.');
+      await api.getModerationAppealStatus(appealId);
 
       expect(requests.map((request) => '${request.method} ${request.url.path}').toList(), [
-        'GET /api/stories',
-        'POST /api/stories',
-        'GET /api/stories/$storyId',
-        'POST /api/stories/view',
-        'POST /api/stories/reaction',
-        'DELETE /api/stories/reaction',
-        'GET /api/stories/$storyId/viewers',
-        'DELETE /api/stories/$storyId',
+        'GET /api/social/drafts',
+        'POST /api/social/drafts',
+        'GET /api/social/drafts/$draftId',
+        'PUT /api/social/drafts/$draftId',
+        'DELETE /api/social/drafts/$draftId',
+        'POST /api/social/moderation/appeals',
+        'GET /api/social/moderation/appeals/$appealId',
       ]);
-      expect(requests[0].url.queryParameters, {'limit': '80'});
       expect(jsonDecode(requests[1].body), {
-        'body': 'Story',
-        'audience': 'public',
-        'mediaAssetId': 'med_abcdefghijklm',
+        'client_draft_id': 'draft-client-0001',
+        'content': 'private draft',
+        'visibility': 'private',
+        'media_keys': ['users/owner/0123456789abcdef0123456789abcdef'],
+        'poll_payload': {'question': 'Choose'},
       });
-      expect(jsonDecode(requests[3].body), {'storyId': storyId});
-      expect(jsonDecode(requests[4].body), {'storyId': storyId, 'reaction': 'heart'});
-      expect(jsonDecode(requests[5].body), {'storyId': storyId});
-      expect(requests[6].url.queryParameters, {'limit': '25', 'before': 'viewer-cursor'});
+      expect(jsonDecode(requests[5].body), {
+        'action_id': actionId,
+        'reason': 'Please review this decision.',
+      });
       expect(requests.every((request) =>
           request.headers['authorization'] == 'Bearer native-social-token'), isTrue);
       api.close();
     });
 
-    test('rejects malformed Story IDs, media, audience and reaction values before network access', () {
+    test('rejects malformed private draft and moderation appeal IDs before network access', () {
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
-      expect(() => api.deleteSocialStory('bad/story'), throwsArgumentError);
-      expect(() => api.getSocialStoryViewers(storyId: 'bad/story'), throwsArgumentError);
-      expect(() => api.createSocialStory(body: ''), throwsArgumentError);
-      expect(() => api.createSocialStory(body: 'Story', audience: 'close_friends'), throwsArgumentError);
-      expect(() => api.createSocialStory(body: 'Story', mediaAssetId: 'users/owner/not-a-media-id'), throwsArgumentError);
-      expect(() => api.createSocialStory(body: 'Story', audience: 'followers', mediaAssetId: 'med_abcdefghijklm'), throwsArgumentError);
-      expect(() => api.createSocialStory(body: List.filled(2001, 'x').join()), throwsArgumentError);
-      expect(() => api.reactToSocialStory('story_123', reaction: '🔥'), throwsArgumentError);
+      expect(() => api.getSocialDraft('not-a-uuid'), throwsArgumentError);
+      expect(() => api.updateSocialDraft(draftId: 'not-a-uuid', content: 'x'), throwsArgumentError);
+      expect(() => api.getModerationAppealStatus('not-a-uuid'), throwsArgumentError);
+      expect(() => api.createModerationAppeal(actionId: 'not-a-uuid', reason: 'A valid appeal reason'), throwsArgumentError);
+      expect(() => api.createSocialDraft(clientDraftId: 'short', content: 'draft'), throwsArgumentError);
       api.close();
     });
   });
@@ -2078,22 +2164,33 @@ void main() {
     });
 
 
-    test('rejects non-Blogger Story media IDs and private-media audience mismatch', () {
+    test('rejects malformed private story media keys and unsupported audiences', () {
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
       expect(
-        () => api.createSocialStory(body: 'Story', mediaAssetId: 'users/owner/not-a-media-id'),
+        () => api.createSocialStory(
+          clientStoryId: 'story-client-0001',
+          mediaKey: 'users/owner/not-a-private-object-key',
+        ),
         throwsArgumentError,
       );
       expect(
-        () => api.createSocialStory(body: 'Story', audience: 'followers', mediaAssetId: 'med_abcdefghijklm'),
+        () => api.createSocialStory(
+          clientStoryId: 'story-client-0002',
+          mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
+          visibility: 'close_friends',
+        ),
         throwsArgumentError,
       );
       expect(
-        () => api.createSocialStory(body: List.filled(2001, 'x').join()),
+        () => api.createSocialStory(
+          clientStoryId: 'story-client-0003',
+          mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
+          caption: List.filled(1001, 'x').join(),
+        ),
         throwsArgumentError,
       );
       api.close();
@@ -2194,7 +2291,32 @@ void main() {
       api.close();
     });
 
+    test('uses the canonical public default audience for private drafts', () async {
+      final requests = <http.Request>[];
+      final api = BackendApi(
+        baseUri: Uri.parse('https://api.blueski.top'),
+        getAccessToken: ({bool forceRefresh = false}) async => 'draft-default-jwt',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(jsonEncode({'ok': true, 'data': {'id': 'draft-id'}}), 200);
+        }),
+      );
 
+      await api.createSocialDraft(
+        clientDraftId: 'draft-client-default',
+        content: 'A private draft with public publish intent',
+      );
+      await api.updateSocialDraft(
+        draftId: '123e4567-e89b-42d3-a456-426614174000',
+        content: 'Updated draft content',
+      );
+
+      expect(jsonDecode(requests[0].body)['visibility'], 'public');
+      expect(jsonDecode(requests[1].body)['visibility'], 'public');
+      expect(requests.every((request) =>
+          request.headers['authorization'] == 'Bearer draft-default-jwt'), isTrue);
+      api.close();
+    });
   });
 
   test('native post detail and engagement use Main canonical social routes', () async {
