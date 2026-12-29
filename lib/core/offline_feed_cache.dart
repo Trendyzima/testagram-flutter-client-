@@ -20,6 +20,13 @@ class OfflineFeedCache {
 
   Map<String, dynamic> _publicBloggerEntry(Map<String, dynamic> row) {
     final author = row['author'];
+    final authorName = author is List && author.isNotEmpty && author.first is Map
+        ? (author.first as Map)['name'] : null;
+    final rawContent = row['content'];
+    final content = rawContent is Map ? (rawContent[r'$t'] ?? '').toString() : (rawContent ?? '').toString();
+    final safeContent = content
+        .replaceAll(RegExp(r'<script\\b[^>]*>[\\s\\S]*?</script>', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'<style\\b[^>]*>[\\s\\S]*?</style>', caseSensitive: false), ' ');
     final links = row['link'];
     final safeLinks = links is List
         ? links.whereType<Map>().where((item) => item['rel'] == 'alternate' &&
@@ -29,9 +36,9 @@ class OfflineFeedCache {
     return {
       'id': row['id'],
       'title': row['title'],
-      'content': row['content'],
+      'content': safeContent,
       'published': row['published'],
-      'author': author is List ? author.take(1).toList() : const [],
+      'author': authorName == null ? const [] : [{'name': authorName}],
       'link': safeLinks,
       r'media$thumbnail': row[r'media$thumbnail'],
     };
