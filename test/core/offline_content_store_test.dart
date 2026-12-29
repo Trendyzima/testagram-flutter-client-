@@ -12,6 +12,27 @@ class _FixedClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async => response;
 }
 
+class _QueueClient extends http.BaseClient {
+  _QueueClient(this.responses);
+  final List<http.StreamedResponse> responses;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (responses.isEmpty) throw StateError('No test response remains.');
+    return responses.removeAt(0);
+  }
+}
+
+http.StreamedResponse _media(List<int> bytes) => http.StreamedResponse(
+  Stream<List<int>>.value(bytes),
+  200,
+  headers: {
+    'content-type': 'video/mp4',
+    'content-length': '${bytes.length}',
+  },
+  contentLength: bytes.length,
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tempDirectory;
@@ -69,6 +90,40 @@ void main() {
       store.savePublicMedia(accountId: 'member-1', url: 'https://media.example.com/video.mp4'),
       throwsA(isA<HttpException>()),
     );
+    store.dispose();
+  });
+
+  test('keeps saved media isolated between account scopes', () async {
+    final store = OfflineContentStore(
+      directoryProvider: () async => tempDirectory,
+      client: _QueueClient([_media([1, 2]), _media([3, 4])]),
+      deviceBudgetBytes: 16,
+      itemLimitBytes: 8,
+    );
+    const url = 'https://media.example.com/shared.mp4';
+    final first = await store.savePublicMedia(accountId: 'member-a', url: url);
+    final second = await store.savePublicMedia(accountId: 'member-b', url: url);
+    expect(first, isNot(second));
+    expect(await store.findSavedPath(accountId: 'member-a', url: url), first);
+    expect(await store.findSavedPath(accountId: 'member-b', url: url), second);
+    expect(await store.findSavedPath(accountId: 'member-c', url: url), isNull);
+    store.dispose();
+  });
+
+  test('evicts the least recently accessed media when the device budget is full', () async {
+    final store = OfflineContentStore(
+      directoryProvider: () async => tempDirectory,
+      client: _QueueClient([_media([1, 2, 3, 4]), _media([5, 6, 7, 8])]),
+      deviceBudgetBytes: 6,
+      itemLimitBytes: 4,
+    );
+    const firstUrl = 'https://media.example.com/first.mp4';
+    const secondUrl = 'https://media.example.com/second.mp4';
+    await store.savePublicMedia(accountId: 'member-a', url: firstUrl);
+    final second = await store.savePublicMedia(accountId: 'member-a', url: secondUrl);
+    expect(await store.usedBytes(), 4);
+    expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), isNull);
+    expect(await store.findSavedPath(accountId: 'member-a', url: secondUrl), second);
     store.dispose();
   });
 }
