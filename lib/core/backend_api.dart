@@ -720,27 +720,6 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     return _request('GET', baseUri.resolve('/api/social/moderation/appeals/${Uri.encodeComponent(id)}'));
   }
 
-  Future<Map<String, dynamic>> createModerationAppeal({
-    required String actionId,
-    required String reason,
-  }) {
-    final id = actionId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(actionId, 'actionId', 'Invalid moderation action UUID');
-    if (reason.trim().runes.length < 8 || reason.trim().runes.length > 2000) {
-      throw ArgumentError.value(reason, 'reason', 'Appeal reason must contain 8 to 2000 characters');
-    }
-    return _request('POST', baseUri.resolve('/api/social/moderation/appeals'), body: {
-      'action_id': id,
-      'reason': reason.trim(),
-    });
-  }
-
-  Future<Map<String, dynamic>> getModerationAppealStatus(String appealId) {
-    final id = appealId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(appealId, 'appealId', 'Invalid moderation appeal UUID');
-    return _request('GET', baseUri.resolve('/api/social/moderation/appeals/${Uri.encodeComponent(id)}'));
-  }
-
   Future<Map<String, dynamic>> getThreads({int limit = 20, String? cursor, String tab = 'for-you'}) =>
       _request('GET', baseUri.resolve('/api/threads').replace(queryParameters: {
         'tab': tab,
