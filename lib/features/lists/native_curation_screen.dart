@@ -275,13 +275,14 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
             setDialogState(() => searching = true);
             try {
               final response = await widget.api.searchMembers(search.text.trim());
+              if (!dialogContext.mounted) return;
               setDialogState(() {
                 results = _rows(response['members']).take(15).toList();
                 searching = false;
               });
             } catch (error) {
-              setDialogState(() => searching = false);
               if (dialogContext.mounted) {
+                setDialogState(() => searching = false);
                 ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Member search failed: $error')));
               }
             }
