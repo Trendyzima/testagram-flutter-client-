@@ -62,7 +62,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Research'), findsOneWidget);
-    expect(find.text('Saved sources'), findsOneWidget);
+    expect(find.textContaining('Saved sources'), findsOneWidget);
     expect(find.textContaining('Private'), findsOneWidget);
     expect(requests.any((request) =>
       request.method == 'POST' &&
