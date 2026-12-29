@@ -32,6 +32,22 @@ void main() {
       expect(TestagramTheme.aquaDark, const Color(0xFF69D3AD));
     });
 
+    test('shared overlays, navigation and selection follow the active theme', () {
+      final light = TestagramTheme.light();
+      final dark = TestagramTheme.dark();
+
+      expect(light.textSelectionTheme.cursorColor, TestagramTheme.blue);
+      expect(dark.textSelectionTheme.cursorColor, TestagramTheme.blueDark);
+      expect(light.dividerTheme.color, TestagramTheme.lightBorder);
+      expect(dark.dividerTheme.color, TestagramTheme.darkBorder);
+      expect(light.dialogTheme.backgroundColor, TestagramTheme.lightSurface);
+      expect(dark.dialogTheme.backgroundColor, TestagramTheme.darkSurface);
+      expect(light.popupMenuTheme.color, TestagramTheme.lightSurface);
+      expect(dark.popupMenuTheme.color, TestagramTheme.darkSurface);
+      expect(light.bottomNavigationBarTheme.backgroundColor, TestagramTheme.lightSurface);
+      expect(dark.bottomNavigationBarTheme.backgroundColor, TestagramTheme.darkSurface);
+    });
+
     test('shared design dimensions remain consistent', () {
       expect(TestagramTheme.contentMaxWidth, 1180);
       expect(TestagramTheme.cardRadius, 20);
