@@ -28,7 +28,7 @@ class TestagramDeepLink {
   final String? channelId;
 
   static const Set<String> _destinations = {
-    'home', 'explore', 'search', 'notifications', 'communities', 'messages', 'inbox',
+    'home', 'explore', 'news', 'sports', 'search', 'notifications', 'communities', 'messages', 'inbox',
     'lists', 'bookmarks', 'settings', 'knowledge', 'ask', 'video', 'shorts', 'threads',
     'polls', 'calls', 'spaces', 'audio-spaces', 'follow-requests', 'history', 'creator', 'hashtags', 'topics', 'compose',
     'following', 'for-you', 'for_you', 'latest', 'media', 'discover', 'questions', 'pages', 'saved', 'post', 'thread', 'channel', 'videos', 'watch', 'live', 'federated', 'federation', 'profile',
