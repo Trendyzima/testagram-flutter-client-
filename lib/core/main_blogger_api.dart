@@ -544,7 +544,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
       throw ArgumentError('Followers-only Stories cannot attach publicly reachable Blogger media.');
     }
     return _request('POST', '/api/stories', body: {
-      'body': text,
+      if (text.isNotEmpty) 'body': text,
       'audience': audience,
       if (mediaAssetId != null && mediaAssetId.isNotEmpty) 'mediaAssetId': mediaAssetId,
     });
