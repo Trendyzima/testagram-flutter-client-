@@ -407,6 +407,287 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
         query: {if (blogId != null && blogId.isNotEmpty) 'blogId': blogId},
       );
 
+  /// Main-owned 24-hour Stories. Public media references remain on the
+  /// member's Blogger origin and are resolved through Main's media boundary.
+  Future<Map<String, dynamic>> getStories({int limit = 80}) {
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Story limit must be between 1 and 100');
+    }
+    return _request('GET', '/api/stories', query: {'limit': '$limit'});
+  }
+
+  Future<Map<String, dynamic>> createStory({
+    String body = '',
+    String audience = 'public',
+    String? mediaAssetId,
+  }) {
+    final text = body.trim();
+    if (text.length > 2000 || (text.isEmpty && (mediaAssetId == null || mediaAssetId.isEmpty))) {
+      throw ArgumentError('A Story needs text or verified media, with text limited to 2,000 characters.');
+    }
+    if (!const {'public', 'followers'}.contains(audience)) {
+      throw ArgumentError.value(audience, 'audience');
+    }
+    if (mediaAssetId != null && mediaAssetId.isNotEmpty &&
+        !RegExp(r'^med_[A-Za-z0-9_-]{12,80}
+  /// Searches the same Main-owned people, Blogger posts, communities, questions,
+  /// pages, media and hashtags used by the Blueski web application.
+  Future<Map<String, dynamic>> search(String query) =>
+      _request(
+        'GET',
+        '/api/search',
+        query: {'q': query.trim()},
+      );
+
+  Future<Map<String, dynamic>> _typedSocialRequest(
+    Future<Map<String, dynamic>> Function() request,
+  ) async {
+    try {
+      return await request();
+    } on TestagramApiException catch (error) {
+      throw MainBloggerApiException(error.message, statusCode: error.statusCode);
+    } on StateError {
+      throw const MainBloggerApiException('Sign in to Testagram again.');
+    } on FormatException {
+      throw const MainBloggerApiException('Main returned an invalid JSON response.');
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> getPublicVideos({
+    int maxResults = 30,
+    int startIndex = 1,
+  }) =>
+      _typedSocialRequest(() => _api.getPublicVideos(
+        maxResults: maxResults,
+        startIndex: startIndex,
+      ));
+
+  @override
+  Future<Map<String, dynamic>> resolvePublicBloggerVideo(String postKey) =>
+      _typedSocialRequest(() => _api.resolvePublicBloggerVideo(postKey));
+
+  @override
+  Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) {
+    final keys = postKeys.map((key) => key.trim())
+        .where((key) => key.isNotEmpty && key.length <= 2048)
+        .toSet().take(100).toList();
+    if (keys.isEmpty) {
+      return Future.value({'reactions': <String, dynamic>{},
+        'comments': <String, dynamic>{}, 'reposts': <String, dynamic>{}});
+    }
+    return _typedSocialRequest(() => _api.getFeedEngagement(keys));
+  }
+
+  @override
+  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) =>
+      _typedSocialRequest(() => _api.setPostLiked(postKey, liked: liked));
+
+  @override
+  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) =>
+      _typedSocialRequest(() => _api.setPostReposted(postKey, reposted: reposted));
+
+  @override
+  Future<Map<String, dynamic>> listPostComments(String postKey) =>
+      _typedSocialRequest(() => _api.getPostComments(postKey));
+
+  @override
+  Future<Map<String, dynamic>> createPostComment(String postKey, String body) =>
+      _typedSocialRequest(() => _api.createPostComment(postKey, body));
+
+  /// Public topic discovery shared by the web Explore surface.
+  Future<Map<String, dynamic>> getPublicTopics() =>
+      _request('GET', '/api/public/topics', authenticated: false);
+
+  /// Main-ranked member suggestions; privacy and block filtering stay server-side.
+  Future<Map<String, dynamic>> getSuggestedMembers() =>
+      _request('GET', '/api/members/suggested');
+
+  /// Reads metadata-only direct-message inbox. Message bodies are never returned.
+  Future<Map<String, dynamic>> getMessageInbox() =>
+      _request('GET', '/api/messages');
+
+  /// Reads metadata-only history for one participant. Main marks incoming
+  /// messages and matching notifications read; body content is excluded.
+  Future<Map<String, dynamic>> getMessageThread(String userId) =>
+      _request('GET', '/api/messages', query: {'with': userId});
+
+  /// Authenticated, privacy-filtered notification inbox.
+  Future<Map<String, dynamic>> getNotifications() =>
+      _request('GET', '/api/notifications');
+
+  Future<Map<String, dynamic>> markNotificationRead(String notificationId) =>
+      _request(
+        'POST',
+        '/api/notifications/read',
+        body: {'notificationId': notificationId},
+      );
+
+  static String _mimeFromName(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.avif')) return 'image/avif';
+    if (lower.endsWith('.webm')) return 'video/webm';
+    if (lower.endsWith('.ogg')) return 'video/ogg';
+    return 'video/mp4';
+  }
+
+  void close() => _api.close();
+}
+).hasMatch(mediaAssetId)) {
+      throw ArgumentError.value(mediaAssetId, 'mediaAssetId');
+    }
+    if (audience == 'followers' && mediaAssetId != null && mediaAssetId.isNotEmpty) {
+      throw ArgumentError('Followers-only Stories cannot attach publicly reachable Blogger media.');
+    }
+    return _request('POST', '/api/stories', body: {
+      'body': text,
+      'audience': audience,
+      if (mediaAssetId != null && mediaAssetId.isNotEmpty) 'mediaAssetId': mediaAssetId,
+    });
+  }
+
+  Future<Map<String, dynamic>> recordStoryView(String storyId) {
+    final id = storyId.trim();
+    if (id.isEmpty || id.length > 128) throw ArgumentError.value(storyId, 'storyId');
+    return _request('POST', '/api/stories/view', body: {'storyId': id});
+  }
+
+  Future<Map<String, dynamic>> reactToStory({
+    required String storyId,
+    required String reaction,
+  }) {
+    final id = storyId.trim();
+    if (id.isEmpty || id.length > 128 ||
+        !const {'heart', 'clap', 'laugh', 'fire'}.contains(reaction)) {
+      throw ArgumentError('Choose a valid Story and reaction.');
+    }
+    return _request('POST', '/api/stories/reaction', body: {
+      'storyId': id,
+      'reaction': reaction,
+    });
+  }
+
+  Future<Map<String, dynamic>> deleteStory(String storyId) {
+    final id = storyId.trim();
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,128}
+  /// Searches the same Main-owned people, Blogger posts, communities, questions,
+  /// pages, media and hashtags used by the Blueski web application.
+  Future<Map<String, dynamic>> search(String query) =>
+      _request(
+        'GET',
+        '/api/search',
+        query: {'q': query.trim()},
+      );
+
+  Future<Map<String, dynamic>> _typedSocialRequest(
+    Future<Map<String, dynamic>> Function() request,
+  ) async {
+    try {
+      return await request();
+    } on TestagramApiException catch (error) {
+      throw MainBloggerApiException(error.message, statusCode: error.statusCode);
+    } on StateError {
+      throw const MainBloggerApiException('Sign in to Testagram again.');
+    } on FormatException {
+      throw const MainBloggerApiException('Main returned an invalid JSON response.');
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> getPublicVideos({
+    int maxResults = 30,
+    int startIndex = 1,
+  }) =>
+      _typedSocialRequest(() => _api.getPublicVideos(
+        maxResults: maxResults,
+        startIndex: startIndex,
+      ));
+
+  @override
+  Future<Map<String, dynamic>> resolvePublicBloggerVideo(String postKey) =>
+      _typedSocialRequest(() => _api.resolvePublicBloggerVideo(postKey));
+
+  @override
+  Future<Map<String, dynamic>> getFeedEngagement(List<String> postKeys) {
+    final keys = postKeys.map((key) => key.trim())
+        .where((key) => key.isNotEmpty && key.length <= 2048)
+        .toSet().take(100).toList();
+    if (keys.isEmpty) {
+      return Future.value({'reactions': <String, dynamic>{},
+        'comments': <String, dynamic>{}, 'reposts': <String, dynamic>{}});
+    }
+    return _typedSocialRequest(() => _api.getFeedEngagement(keys));
+  }
+
+  @override
+  Future<Map<String, dynamic>> setPostLiked(String postKey, {required bool liked}) =>
+      _typedSocialRequest(() => _api.setPostLiked(postKey, liked: liked));
+
+  @override
+  Future<Map<String, dynamic>> setPostReposted(String postKey, {required bool reposted}) =>
+      _typedSocialRequest(() => _api.setPostReposted(postKey, reposted: reposted));
+
+  @override
+  Future<Map<String, dynamic>> listPostComments(String postKey) =>
+      _typedSocialRequest(() => _api.getPostComments(postKey));
+
+  @override
+  Future<Map<String, dynamic>> createPostComment(String postKey, String body) =>
+      _typedSocialRequest(() => _api.createPostComment(postKey, body));
+
+  /// Public topic discovery shared by the web Explore surface.
+  Future<Map<String, dynamic>> getPublicTopics() =>
+      _request('GET', '/api/public/topics', authenticated: false);
+
+  /// Main-ranked member suggestions; privacy and block filtering stay server-side.
+  Future<Map<String, dynamic>> getSuggestedMembers() =>
+      _request('GET', '/api/members/suggested');
+
+  /// Reads metadata-only direct-message inbox. Message bodies are never returned.
+  Future<Map<String, dynamic>> getMessageInbox() =>
+      _request('GET', '/api/messages');
+
+  /// Reads metadata-only history for one participant. Main marks incoming
+  /// messages and matching notifications read; body content is excluded.
+  Future<Map<String, dynamic>> getMessageThread(String userId) =>
+      _request('GET', '/api/messages', query: {'with': userId});
+
+  /// Authenticated, privacy-filtered notification inbox.
+  Future<Map<String, dynamic>> getNotifications() =>
+      _request('GET', '/api/notifications');
+
+  Future<Map<String, dynamic>> markNotificationRead(String notificationId) =>
+      _request(
+        'POST',
+        '/api/notifications/read',
+        body: {'notificationId': notificationId},
+      );
+
+  static String _mimeFromName(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.avif')) return 'image/avif';
+    if (lower.endsWith('.webm')) return 'video/webm';
+    if (lower.endsWith('.ogg')) return 'video/ogg';
+    return 'video/mp4';
+  }
+
+  void close() => _api.close();
+}
+).hasMatch(id)) {
+      throw ArgumentError.value(storyId, 'storyId');
+    }
+    return _request('DELETE', '/api/stories/' + Uri.encodeComponent(id));
+  }
+
+
   /// Searches the same Main-owned people, Blogger posts, communities, questions,
   /// pages, media and hashtags used by the Blueski web application.
   Future<Map<String, dynamic>> search(String query) =>
