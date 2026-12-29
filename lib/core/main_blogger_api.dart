@@ -649,6 +649,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   };
 
   /// Quora-inspired knowledge screens use canonical Main Worker records.
+  @override
   Future<Map<String, dynamic>> getKnowledgeTopics({
     String? query,
     int limit = 30,
@@ -674,6 +675,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     };
   }
 
+  @override
   Future<Map<String, dynamic>> getKnowledgeTopic(String slug) async {
     final response = await getKnowledgeTopics(query: slug, limit: 100);
     final data = response['data'];
@@ -686,6 +688,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     return <String, dynamic>{'data': matches.first};
   }
 
+  @override
   Future<Map<String, dynamic>> followKnowledgeTopic(String slug) async {
     final topicResponse = await getKnowledgeTopic(slug);
     final topic = topicResponse['data'];
@@ -693,6 +696,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     return _request('POST', '/api/topics/follow', body: {'topic': name});
   }
 
+  @override
   Future<Map<String, dynamic>> unfollowKnowledgeTopic(String slug) async {
     final topicResponse = await getKnowledgeTopic(slug);
     final topic = topicResponse['data'];
@@ -700,6 +704,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     return _request('DELETE', '/api/topics/follow', body: {'topic': name});
   }
 
+  @override
   Future<Map<String, dynamic>> getKnowledgeQuestions({
     int limit = 20,
     String status = 'all',
@@ -731,6 +736,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     };
   }
 
+  @override
   Future<Map<String, dynamic>> createKnowledgeQuestion({
     required String title,
     String body = '',
@@ -755,6 +761,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     return <String, dynamic>{'data': response['question'] ?? response};
   }
 
+  @override
   Future<Map<String, dynamic>> getKnowledgeQuestion(String questionId) async {
     final questionResponse = await _request('GET', '/api/questions', query: {
       'questionId': questionId,
@@ -809,6 +816,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     return <String, dynamic>{'data': mapped};
   }
 
+  @override
   Future<Map<String, dynamic>> createKnowledgeAnswer({
     required String questionId,
     required String body,
@@ -821,12 +829,14 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         extraHeaders: {'Idempotency-Key': idempotencyKey},
       );
 
+  @override
   Future<Map<String, dynamic>> acceptKnowledgeAnswer({
     required String questionId,
     required String answerId,
   }) =>
       _request('POST', '/api/answers/accept', body: {'answerId': answerId});
 
+  @override
   Future<Map<String, dynamic>> createKnowledgeAnswerCitation({
     required String answerId,
     required String url,
@@ -842,6 +852,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         excerpt: excerpt,
       );
 
+  @override
   Future<Map<String, dynamic>> deleteKnowledgeAnswerCitation({
     required String answerId,
     required String citationId,
@@ -864,7 +875,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
       });
 
   Future<Map<String, dynamic>> deleteCurationList(String listId) =>
-      _request('DELETE', '/api/lists/' + Uri.encodeComponent(listId));
+      _request('DELETE', '/api/lists/${Uri.encodeComponent(listId)}');
 
   Future<Map<String, dynamic>> setCurationListMember({
     required String listId,
@@ -873,7 +884,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   }) =>
       _request(
         included ? 'POST' : 'DELETE',
-        '/api/lists/' + Uri.encodeComponent(listId) + '/members',
+        '/api/lists/${Uri.encodeComponent(listId)}/members',
         body: {'userId': userId},
       );
 
@@ -895,12 +906,12 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   Future<Map<String, dynamic>> followCurationStarterPack(String packId) =>
       _request(
         'POST',
-        '/api/starter-packs/' + Uri.encodeComponent(packId) + '/follow',
+        '/api/starter-packs/${Uri.encodeComponent(packId)}/follow',
         body: const {},
       );
 
   Future<Map<String, dynamic>> deleteCurationStarterPack(String packId) =>
-      _request('DELETE', '/api/starter-packs/' + Uri.encodeComponent(packId));
+      _request('DELETE', '/api/starter-packs/${Uri.encodeComponent(packId)}');
 
   static String _mimeFromName(String name) {
     final lower = name.toLowerCase();
