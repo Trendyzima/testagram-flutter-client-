@@ -502,11 +502,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       Map<String, dynamic>? cached;
       try { cached = await _offlineFeedCache.readLatest(); } catch (_) {}
       if (cached != null && mounted) {
-        final blogger = cached['blogger'];
-        final federated = cached['federated'];
-        final videos = cached['videos'];
+        final snapshot = cached;
+        final blogger = snapshot['blogger'];
+        final federated = snapshot['federated'];
+        final videos = snapshot['videos'];
         setState(() {
-          _me = {'id': cached['accountId']};
+          _me = {'id': snapshot['accountId']};
           _entries = blogger is List ? blogger.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList() : const [];
           _federatedPosts = federated is List ? federated.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList() : const [];
           _videoPosts = videos is List ? videos.whereType<Map>().map((row) => BloggerVideoPost(
@@ -1217,7 +1218,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         ListTile(
           leading: const CircleAvatar(child: Icon(Icons.play_arrow_rounded)),
           title: Text(post.author, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(post.publishedAt?.length == 0 || post.publishedAt == null
+          subtitle: Text(post.publishedAt == null || post.publishedAt!.isEmpty
               ? 'Video post' : post.publishedAt!.substring(0, post.publishedAt!.length > 10 ? 10 : post.publishedAt!.length)),
           trailing: const Chip(label: Text('Video')),
         ),
