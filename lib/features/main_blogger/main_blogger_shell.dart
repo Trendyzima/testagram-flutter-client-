@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/main_blogger_api.dart';
+import '../../core/backend_api.dart';
 import '../../core/testagram_deep_link.dart';
 import 'main_blogger_navigation.dart';
 import '../../core/offline_feed_cache.dart';
@@ -18,6 +19,7 @@ import '../../core/offline_content_store.dart';
 import '../video/blogger_video_feed_screen.dart';
 import '../stories/stories_strip.dart';
 import '../knowledge/knowledge_hub_screen.dart';
+import '../communities/community_events_screen.dart';
 import '../lists/native_curation_screen.dart';
 import '../settings/mute_preferences_card.dart';
 import '../video/offline_media_player_screen.dart';
@@ -664,6 +666,20 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     );
   }
 
+  Future<void> _openCommunityEvents() async {
+    final api = BackendApi(
+      baseUri: widget.api.baseUri,
+      getAccessToken: widget.api.getAccessToken,
+    );
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => CommunityEventsScreen(api: api),
+      ));
+    } finally {
+      api.close();
+    }
+  }
+
   void _searchCreator(String username) {
     final query = username.trim().replaceFirst(RegExp(r'^@'), '');
     if (query.isEmpty || _searchLoading) return;
@@ -694,6 +710,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         Text('Explore Testagram', style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 6),
         Text('Discover real topics and creators from the shared Blueski network.', style: Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height: 14),
+        Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(
+          onPressed: _openCommunityEvents,
+          icon: const Icon(Icons.event_available_outlined),
+          label: const Text('Community events'),
+        )),
         const SizedBox(height: 22),
         Text('Topics gaining attention', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 10),

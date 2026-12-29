@@ -2952,6 +2952,117 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     );
   }
 
+  /// Lists public communities and communities the signed-in member can access.
+  /// Main filters private communities at the server boundary; the client also
+  /// applies a defensive visibility filter before rendering the directory.
+  Future<Map<String, dynamic>> getCommunities({
+    bool mine = false,
+    String query = '',
+    int limit = 30,
+    String sort = 'popular',
+  }) {
+    if (limit < 1 || limit > 30 || !const {'popular', 'active', 'newest'}.contains(sort)) {
+      throw ArgumentError('Community limit or sort order is invalid.');
+    }
+    return _request(
+      'GET',
+      baseUri.resolve('/api/communities').replace(queryParameters: {
+        'limit': '$limit',
+        'sort': sort,
+        if (mine) 'mine': '1',
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+      }),
+    );
+  }
+
+  Future<Map<String, dynamic>> getCommunityEvents({required String communityId}) {
+    final id = communityId.trim();
+    if (id.isEmpty || id.length > 80) throw ArgumentError.value(communityId, 'communityId');
+    return _request(
+      'GET',
+      baseUri.resolve('/api/communities/events').replace(queryParameters: {'communityId': id}),
+    );
+  }
+
+  Future<Map<String, dynamic>> createCommunityEvent({
+    required String communityId,
+    required String title,
+    String description = '',
+    required DateTime startsAt,
+    DateTime? endsAt,
+    String location = '',
+    String meetingUrl = '',
+    int? capacity,
+  }) {
+    final id = communityId.trim();
+    final normalizedTitle = title.trim();
+    final normalizedDescription = description.trim();
+    final normalizedLocation = location.trim();
+    final normalizedMeetingUrl = meetingUrl.trim();
+    if (id.isEmpty || id.length > 80 || normalizedTitle.length < 5 ||
+        normalizedTitle.length > 100 || normalizedDescription.length > 2000 ||
+        normalizedLocation.length > 200 || !startsAt.isAfter(DateTime.now()) ||
+        (endsAt != null && !endsAt.isAfter(startsAt)) ||
+        (capacity != null && (capacity < 2 || capacity > 100000))) {
+      throw ArgumentError('Provide a valid community, 5–100 character title, future start time and optional event details.');
+    }
+    if (normalizedMeetingUrl.isNotEmpty) {
+      final uri = Uri.tryParse(normalizedMeetingUrl);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty || normalizedMeetingUrl.length > 500) {
+        throw ArgumentError('Meeting links must be valid HTTPS URLs without embedded credentials.');
+      }
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/communities/events'),
+      body: {
+        'communityId': id,
+        'title': normalizedTitle,
+        'description': normalizedDescription,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+        'endsAt': endsAt?.toUtc().toIso8601String(),
+        'location': normalizedLocation,
+        'meetingUrl': normalizedMeetingUrl,
+        'capacity': capacity,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> rsvpCommunityEvent({
+    required String eventId,
+    required String status,
+  }) {
+    final id = eventId.trim();
+    if (id.isEmpty || id.length > 80 || !const {'going', 'interested', 'cancel'}.contains(status)) {
+      throw ArgumentError('A valid event ID and RSVP status are required.');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/communities/events/rsvp'),
+      body: {'eventId': id, 'status': status},
+    );
+  }
+
+  Future<Map<String, dynamic>> getCommunityEventAttendees({required String eventId}) {
+    final id = eventId.trim();
+    if (id.isEmpty || id.length > 80) throw ArgumentError.value(eventId, 'eventId');
+    return _request(
+      'GET',
+      baseUri.resolve('/api/communities/events/attendees').replace(queryParameters: {'eventId': id}),
+    );
+  }
+
+  Future<Map<String, dynamic>> cancelCommunityEvent({required String eventId}) {
+    final id = eventId.trim();
+    if (id.isEmpty || id.length > 80) throw ArgumentError.value(eventId, 'eventId');
+    return _request(
+      'POST',
+      baseUri.resolve('/api/communities/events/manage'),
+      body: {'eventId': id, 'action': 'cancel'},
+    );
+  }
+
   Future<Map<String, dynamic>> _request(
     String method,
     Uri uri, {
