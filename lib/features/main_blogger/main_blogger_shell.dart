@@ -17,6 +17,7 @@ import '../../core/offline_feed_cache.dart';
 import '../../core/offline_content_store.dart';
 import '../video/blogger_video_feed_screen.dart';
 import '../stories/stories_strip.dart';
+import '../knowledge/knowledge_hub_screen.dart';
 import '../settings/mute_preferences_card.dart';
 import '../video/offline_media_player_screen.dart';
 import '../video/offline_storage_screen.dart';
@@ -577,9 +578,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       _notificationsPage(),
       _messagesPage(),
       _accountPage(),
+      KnowledgeHubScreen(api: widget.api),
       _composePage(),
     ];
-    final composing = _tab == 7;
+    final composing = _tab == 8;
     final isVideo = _tab == 3;
     return Scaffold(
       appBar: isVideo ? null : AppBar(
@@ -590,9 +592,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                 icon: const Icon(Icons.arrow_back_rounded),
               )
             : null,
-        title: Text(composing ? 'Create post' : 'testagram'),
+        title: Text(composing ? 'Create post' : _tab == 7 ? 'Ask the community' : 'testagram'),
         actions: [
-          if (!composing)
+          if (!composing && _tab != 7)
             IconButton(
               tooltip: 'Refresh',
               onPressed: _loading || _exploreLoading || _notificationsLoading
