@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'blogger_video_social_api.dart';
+import 'knowledge_hub_api.dart';
 import 'package:testagram_api/testagram_api.dart';
 
 import 'package:crypto/crypto.dart';
@@ -25,7 +26,7 @@ class PrivateMediaAccess {
   Map<String, String> get headers => {'Authorization': authorization};
 }
 
-class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
+class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, KnowledgeHubApi {
   BackendApi({
     required this.baseUri,
     required this.getAccessToken,
