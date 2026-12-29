@@ -325,7 +325,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                                 onPressed: () async {
                                   try {
                                     await widget.api.unarchiveSocialStory((story['id'] ?? '').toString());
-                                    archived.removeWhere(item => item['id'] == story['id']);
+                                    archived.removeWhere((item) => item['id'] == story['id']);
                                     if (sheetContext.mounted) setSheetState(() {});
                                   } catch (cause) {
                                     if (sheetContext.mounted) setSheetState(() => error = cause.toString());
