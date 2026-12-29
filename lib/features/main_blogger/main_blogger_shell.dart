@@ -12,7 +12,9 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/main_blogger_api.dart';
 import '../../core/offline_feed_cache.dart';
+import '../../core/offline_content_store.dart';
 import '../video/blogger_video_feed_screen.dart';
+import '../video/offline_media_player_screen.dart';
 import 'profile_avatar_studio.dart';
 
 class MainBloggerShell extends StatefulWidget {
@@ -38,6 +40,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   List<Map<String, dynamic>> _federatedPosts = const [];
   List<BloggerVideoPost> _videoPosts = const [];
   final OfflineFeedCache _offlineFeedCache = OfflineFeedCache();
+  final OfflineContentStore _offlineContentStore = OfflineContentStore();
+  final Set<String> _savingOfflineMedia = <String>{};
   late final BloggerVideoFeedClient _videoFeedClient;
   bool _offlineFeed = false;
   Map<String, dynamic> _federationSettings = const {};
@@ -197,6 +201,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     _blogRefreshTimer?.cancel();
     _bloggerLinkSubscription?.cancel();
     _searchController.dispose();
+    _offlineContentStore.dispose();
     super.dispose();
   }
 
@@ -1206,6 +1211,48 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     );
   }
 
+  Future<void> _saveVideoForOffline(BloggerVideoPost post) async {
+    final accountId = (_me['id'] ?? '').toString();
+    if (accountId.isEmpty) return;
+    final candidates = <String>[
+      if (post.videoUrl != null) post.videoUrl!,
+      if (post.thumbnailUrl != null) post.thumbnailUrl!,
+    ].where((url) => Uri.tryParse(url)?.scheme == 'https').toList();
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This provider does not expose downloadable media. Save the post text instead.')),
+      );
+      return;
+    }
+    setState(() => _savingOfflineMedia.add(post.postKey));
+    try {
+      String? playablePath;
+      for (final url in candidates) {
+        final path = await _offlineContentStore.savePublicMedia(accountId: accountId, url: url);
+        if (url == post.videoUrl && path.isNotEmpty) playablePath = path;
+      }
+      final used = await _offlineContentStore.usedBytes();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Saved for offline use · ${(used / (1024 * 1024)).toStringAsFixed(1)} MiB of 2 GiB used'),
+        action: playablePath == null ? null : SnackBarAction(
+          label: 'Play',
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => OfflineMediaPlayerScreen(filePath: playablePath!, title: post.title),
+          )),
+        ),
+      ));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save this media: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingOfflineMedia.remove(post.postKey));
+    }
+  }
+
   Widget _mixedVideoPostCard(BloggerVideoPost post) {
     final thumbnail = post.thumbnailUrl;
     final canOpen = !_offlineFeed && (post.isFederated
@@ -1235,9 +1282,19 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
               padding: const EdgeInsets.only(top: 5),
               child: Text(post.description, maxLines: 3, overflow: TextOverflow.ellipsis),
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 6,
+              children: [
+                TextButton.icon(
+                  onPressed: _offlineFeed || _savingOfflineMedia.contains(post.postKey)
+                      ? null : () => _saveVideoForOffline(post),
+                  icon: _savingOfflineMedia.contains(post.postKey)
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.download_for_offline_outlined),
+                  label: Text(_savingOfflineMedia.contains(post.postKey) ? 'Saving…' : 'Save offline'),
+                ),
+                TextButton.icon(
                 onPressed: !canOpen ? null : () {
                   if (post.isFederated) {
                     final uri = Uri.tryParse(post.videoUrl ?? '');
@@ -1254,6 +1311,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                 icon: const Icon(Icons.play_circle_outline_rounded),
                 label: Text(_offlineFeed ? 'Saved post · connect to play' : 'Play video'),
               ),
+              ],
             ),
           ]),
         ),
