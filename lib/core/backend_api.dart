@@ -566,75 +566,137 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     return _request('DELETE', baseUri.resolve('/api/social/drafts/${Uri.encodeComponent(id)}'));
   }
 
-  Future<Map<String, dynamic>> getSocialStories() =>
-      _request('GET', baseUri.resolve('/api/social/stories'));
+  bool _isValidStoryId(String value) =>
+      RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value);
+
+  Future<Map<String, dynamic>> getSocialStories({int limit = 80}) {
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Story limit must be between 1 and 100');
+    }
+    return _request(
+      'GET',
+      baseUri.resolve('/api/stories').replace(queryParameters: {'limit': '$limit'}),
+    );
+  }
 
   Future<Map<String, dynamic>> createSocialStory({
-    required String clientStoryId,
-    required String mediaKey,
-    String caption = '',
-    String visibility = 'followers',
+    required String body,
+    String audience = 'public',
+    String? mediaAssetId,
   }) {
-    final id = clientStoryId.trim();
-    if (id.length < 8 || id.length > 128) {
-      throw ArgumentError.value(clientStoryId, 'clientStoryId', 'Story idempotency key must contain 8 to 128 characters');
+    final text = body.trim();
+    final assetId = mediaAssetId?.trim() ?? '';
+    if (text.runes.length > 2000 || (text.isEmpty && assetId.isEmpty)) {
+      throw ArgumentError('A Story needs text or verified media; text is limited to 2,000 characters.');
     }
-    final normalizedMediaKey = mediaKey.trim();
-    final mediaParts = normalizedMediaKey.split('/');
-    final validMediaKey = mediaParts.length == 3 &&
-        mediaParts[0] == 'users' &&
-        mediaParts[1].isNotEmpty &&
-        mediaParts[2].length == 32 &&
-        RegExp(r'^[0-9a-f]{32}$').hasMatch(mediaParts[2]);
-    if (!validMediaKey) {
-      throw ArgumentError.value(mediaKey, 'mediaKey', 'Story media key must use the private users/<owner>/<32-character-hex-key> format');
+    if (audience != 'public' && audience != 'followers') {
+      throw ArgumentError.value(audience, 'audience', 'Story audience must be public or followers');
     }
-    if (visibility != 'public' && visibility != 'followers') {
-      throw ArgumentError.value(visibility, 'visibility', 'Story visibility must be public or followers');
+    if (assetId.isNotEmpty &&
+        (!RegExp(r'^med_[A-Za-z0-9_-]{12,80}$').hasMatch(assetId) || audience != 'public')) {
+      throw ArgumentError.value(mediaAssetId, 'mediaAssetId', 'Only a verified Blogger media asset can be attached to a public Story.');
     }
-    if (caption.runes.length > 1000) {
-      throw ArgumentError.value(caption, 'caption', 'Story caption must not exceed 1000 characters');
-    }
-    return _request('POST', baseUri.resolve('/api/social/stories'), body: {
-      'client_story_id': id,
-      'media_key': normalizedMediaKey,
-      'caption': caption,
-      'visibility': visibility,
+    return _request('POST', baseUri.resolve('/api/stories'), body: {
+      'body': text,
+      'audience': audience,
+      if (assetId.isNotEmpty) 'mediaAssetId': assetId,
     });
   }
 
   Future<Map<String, dynamic>> getSocialStory(String storyId) {
-    final id = storyId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
-    return _request('GET', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}'));
+    final id = storyId.trim();
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    return _request('GET', baseUri.resolve('/api/stories/${Uri.encodeComponent(id)}'));
   }
 
   Future<Map<String, dynamic>> deleteSocialStory(String storyId) {
-    final id = storyId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
-    return _request('DELETE', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}'));
+    final id = storyId.trim();
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    return _request('DELETE', baseUri.resolve('/api/stories/${Uri.encodeComponent(id)}'));
   }
 
   Future<Map<String, dynamic>> recordSocialStoryView(String storyId) {
-    final id = storyId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
-    return _request('POST', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}/views'));
+    final id = storyId.trim();
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    return _request(
+      'POST',
+      baseUri.resolve('/api/stories/view'),
+      body: {'storyId': id},
+    );
   }
 
   Future<Map<String, dynamic>> reactToSocialStory(String storyId, {required String reaction}) {
-    final id = storyId.trim().toLowerCase();
-    final value = reaction.trim();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
-    if (value.isEmpty || value.runes.length > 32) {
-      throw ArgumentError.value(reaction, 'reaction', 'Story reaction must contain 1 to 32 characters');
+    final id = storyId.trim();
+    const allowed = {'heart', 'clap', 'laugh', 'fire'};
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    if (!allowed.contains(reaction.trim())) {
+      throw ArgumentError.value(reaction, 'reaction', 'Choose heart, clap, laugh or fire.');
     }
-    return _request('PUT', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}/reaction'), body: {'reaction': value});
+    return _request(
+      'POST',
+      baseUri.resolve('/api/stories/reaction'),
+      body: {'storyId': id, 'reaction': reaction.trim()},
+    );
   }
 
   Future<Map<String, dynamic>> removeSocialStoryReaction(String storyId) {
-    final id = storyId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Testagram Story UUID');
-    return _request('DELETE', baseUri.resolve('/api/social/stories/${Uri.encodeComponent(id)}/reaction'));
+    final id = storyId.trim();
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    return _request(
+      'DELETE',
+      baseUri.resolve('/api/stories/reaction'),
+      body: {'storyId': id},
+      includeDeleteBody: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> getSocialStoryViewers({
+    required String storyId,
+    int limit = 50,
+    String? cursor,
+  }) {
+    final id = storyId.trim();
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    if (limit < 1 || limit > 50) {
+      throw ArgumentError.value(limit, 'limit', 'Story viewer limit must be between 1 and 50');
+    }
+    return _request(
+      'GET',
+      baseUri.resolve('/api/stories/${Uri.encodeComponent(id)}/viewers').replace(queryParameters: {
+        'limit': '$limit',
+        if (cursor != null && cursor.isNotEmpty) 'before': cursor,
+      }),
+    );
+  }
+
+  Future<Map<String, dynamic>> getSocialStoryArchive({int limit = 50, String? cursor}) {
+    if (limit < 1 || limit > 50) {
+      throw ArgumentError.value(limit, 'limit', 'Story archive limit must be between 1 and 50');
+    }
+    return _request(
+      'GET',
+      baseUri.resolve('/api/stories/archive').replace(queryParameters: {
+        'limit': '$limit',
+        if (cursor != null && cursor.isNotEmpty) 'before': cursor,
+      }),
+    );
+  }
+
+  Future<Map<String, dynamic>> archiveSocialStory(String storyId) {
+    final id = storyId.trim();
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    return _request('POST', baseUri.resolve('/api/stories/archive'), body: {'storyId': id});
+  }
+
+  Future<Map<String, dynamic>> unarchiveSocialStory(String storyId) {
+    final id = storyId.trim();
+    if (!_isValidStoryId(id)) throw ArgumentError.value(storyId, 'storyId', 'Invalid Story ID');
+    return _request(
+      'DELETE',
+      baseUri.resolve('/api/stories/archive'),
+      body: {'storyId': id},
+      includeDeleteBody: true,
+    );
   }
 
   Future<Map<String, dynamic>> createModerationAppeal({
