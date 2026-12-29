@@ -124,7 +124,7 @@ class OfflineContentStore {
       await response.stream.drain<void>();
       throw const HttpException('Only image, video and audio media can be saved.');
     }
-    final declared = response.contentLength;
+    final declared = response.contentLength ?? int.tryParse(response.headers['content-length'] ?? '');
     if (declared != null && declared > maxItemBytes) {
       await response.stream.drain<void>();
       throw const HttpException('This media file exceeds the 512 MiB per-item limit.');
