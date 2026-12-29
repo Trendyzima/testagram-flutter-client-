@@ -951,8 +951,8 @@ void main() {
       '/api/starter-packs/pack-1',
     ]);
     expect(requests[2].method, 'POST');
-    expect(requests[3].method, 'DELETE');
-    expect(jsonDecode(requests[5].body)['memberIds'], ['member-2', 'member-3']);
+    expect(requests[4].method, 'DELETE');
+    expect(jsonDecode(requests[6].body)['memberIds'], ['member-2', 'member-3']);
     expect(followed['followed'], 2);
     api.close();
   });
