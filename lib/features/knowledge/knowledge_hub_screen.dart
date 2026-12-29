@@ -184,7 +184,7 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
             _KnowledgeQuestionList(api: widget.api, status: 'all'),
             _KnowledgeQuestionList(api: widget.api, status: 'all', following: true),
             _KnowledgeQuestionList(api: widget.api, status: 'all', topicsFollowing: true),
-            _KnowledgeQuestionList(api: widget.api, status: 'open'),
+            _KnowledgeQuestionList(api: widget.api, status: 'unanswered'),
             _KnowledgeQuestionList(api: widget.api, status: 'all', mine: true),
           ],
         ),
