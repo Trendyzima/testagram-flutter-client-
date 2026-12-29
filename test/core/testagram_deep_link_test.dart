@@ -210,7 +210,7 @@ void main() {
         'notifications': 4, 'follow-requests': 4,
         'messages': 5, 'inbox': 5, 'calls': 5,
         'mentions': 4, 'video-history': 3, 'posts': 0, 'people': 1,
-        'trending': 1, 'about': 6, 'moderation': 6, 'marketplace': 1,
+        'trending': 1, 'news': 1, 'sports': 1, 'about': 6, 'moderation': 6, 'marketplace': 1,
         'monetization': 6, 'feeds': 1, 'curation': 1, 'desk': 1,
         'profile': 6, 'settings': 6, 'creator': 6, 'compose': 7,
       };
@@ -236,7 +236,7 @@ void main() {
     test('accepts every current Main web route as a native owning-tab destination', () {
       const routes = <String>[
         'home', 'mentions', 'post', 'videos', 'video-history', 'posts',
-        'hashtags', 'search', 'explore', 'notifications', 'messages',
+        'hashtags', 'search', 'explore', 'news', 'sports', 'notifications', 'messages',
         'profile', 'saved', 'people', 'trending', 'media', 'settings',
         'about', 'pages', 'communities', 'questions', 'moderation',
         'marketplace', 'monetization', 'feeds', 'curation', 'federation', 'desk',
