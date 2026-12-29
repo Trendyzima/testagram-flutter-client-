@@ -79,6 +79,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
                 decoration: const InputDecoration(labelText: 'What connects these people?')),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: visibility,
                 decoration: const InputDecoration(labelText: 'Visibility'),
                 items: const [
@@ -345,6 +346,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
                     decoration: const InputDecoration(labelText: 'Why follow these people?')),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: visibility,
                     decoration: const InputDecoration(labelText: 'Visibility'),
                     items: const [
