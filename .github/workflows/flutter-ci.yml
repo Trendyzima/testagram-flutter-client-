@@ -160,7 +160,7 @@ jobs:
             -keyalg RSA -keysize 3072 -validity 30 \
             -dname "CN=Blueski Temporary Internal QA, OU=QA, O=Blueski"
           umask 077
-          printf 'storeFile=internal-qa.keystore\\nkeyAlias=blueski-internal-qa\\nstorePassword=%s\\nkeyPassword=%s\\n' \
+          printf 'storeFile=internal-qa.keystore\nkeyAlias=blueski-internal-qa\nstorePassword=%s\nkeyPassword=%s\n' \
             "$BLUESKI_INTERNAL_QA_PASSWORD" "$BLUESKI_INTERNAL_QA_PASSWORD" \
             > android/internal-qa-key.properties
           echo "Created a 30-day ephemeral QA signing identity; no production key was used."
