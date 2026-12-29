@@ -641,7 +641,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         label: const Text('Post'),
       ),
       bottomNavigationBar: composing ? null : NavigationBar(
-        selectedIndex: _tab < 7 ? _tab : 0,
+        selectedIndex: _tab < 7 ? _tab : 1,
         onDestinationSelected: (value) => setState(() => _tab = value),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
