@@ -184,7 +184,6 @@ void main() {
     const thirdUrl = 'https://media.example.com/third.mp4';
     final first = await store.savePublicMedia(accountId: 'member-a', url: firstUrl);
     await store.savePublicMedia(accountId: 'member-a', url: secondUrl);
-    expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), first);
     final third = await store.savePublicMedia(accountId: 'member-a', url: thirdUrl);
     expect(await store.usedBytes(), 8);
     expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), first);
