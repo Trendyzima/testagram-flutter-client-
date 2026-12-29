@@ -1428,7 +1428,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
          imageUri.host.endsWith('.blogger.googleusercontent.com') ||
          imageUri.host == 'bp.blogspot.com' ||
          imageUri.host.endsWith('.bp.blogspot.com')) ? image : null;
-    final allImages = RegExp(r"""<img\\b[^>]*src=["']([^"']+)["']""", caseSensitive: false)
+    final allImages = RegExp(r"""<img\b[^>]*src=["']([^"']+)["']""", caseSensitive: false)
         .allMatches(content).map((match) => match.group(1) ?? '').where((url) => url.isNotEmpty).toList();
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
