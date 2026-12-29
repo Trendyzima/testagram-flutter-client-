@@ -321,7 +321,7 @@ class _StoryComposerState extends State<_StoryComposer> {
             ),
           ),
           DropdownButtonFormField<String>(
-            value: widget.privateProfile ? 'followers' : _audience,
+            initialValue: widget.privateProfile ? 'followers' : _audience,
             decoration: const InputDecoration(labelText: 'Audience'),
             items: const [
               DropdownMenuItem(value: 'public', child: Text('Everyone')),
@@ -337,7 +337,7 @@ class _StoryComposerState extends State<_StoryComposer> {
             const LinearProgressIndicator()
           else
             DropdownButtonFormField<String>(
-              value: _mediaId.isEmpty ? null : _mediaId,
+              initialValue: _mediaId.isEmpty ? null : _mediaId,
               decoration: InputDecoration(
                 labelText: 'Optional Blogger photo/video',
                 helperText: canAttach
@@ -350,9 +350,7 @@ class _StoryComposerState extends State<_StoryComposer> {
                   DropdownMenuItem(
                     value: item['id'].toString(),
                     child: Text(
-                      ((item['mime_type'] ?? '').toString().startsWith('video/') ? 'Video' : 'Photo') +
-                      ' · ' + (item['filename'] ?? item['id']).toString(),
-                    ),
+                    child: Text('${(item['mime_type'] ?? '').toString().startsWith('video/') ? 'Video' : 'Photo'} · ${(item['filename'] ?? item['id']).toString()}'),
                   ),
               ],
               onChanged: !canAttach || _publishing ? null : (value) => setState(() => _mediaId = value ?? ''),
@@ -516,9 +514,9 @@ class _StoryViewerState extends State<_StoryViewer> {
     final minutes = expiry.difference(DateTime.now()).inMinutes;
     if (minutes <= 0) return 'Expiring';
     if (minutes >= 60) return (minutes ~/ 60).toString() + 'h left';
-    return (minutes < 1 ? 1 : minutes).toString() + 'm left';
-  }
-
+    if (minutes <= 0) return 'Expiring';
+    if (minutes >= 60) return '${minutes ~/ 60}h left';
+    return '${minutes < 1 ? 1 : minutes}m left';
   Widget _media() {
     final path = (_story['media_url'] ?? '').toString();
     final mime = (_story['mime_type'] ?? '').toString().toLowerCase();
@@ -620,9 +618,9 @@ class _StoryViewerState extends State<_StoryViewer> {
                 children: [
                   Text(viewerCount.toString() + ' views', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(width: 10),
-                  Text(reactionCount.toString() + ' reactions', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  Text('$viewerCount views', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   const Spacer(),
-                  if (!_isMine) for (final item in const [
+                  Text('$reactionCount reactions', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                     ('heart', '❤️'), ('clap', '👏'), ('laugh', '😂'), ('fire', '🔥'),
                   ])
                     IconButton(
