@@ -920,5 +920,40 @@ void main() {
     api.close();
   });
 
+  test('uses canonical Main curation routes for lists and starter packs', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true, 'lists': [], 'packs': [], 'followed': 2, 'followedFeeds': 1}), 200);
+      }),
+    );
+    await api.getCuration();
+    await api.createCurationList(name: 'Kenya builders', description: 'People building useful things', visibility: 'public');
+    await api.setCurationListMember(listId: 'list-1', userId: 'member-2', included: true);
+    await api.setCurationListMember(listId: 'list-1', userId: 'member-2', included: false);
+    await api.deleteCurationList('list-1');
+    await api.createCurationStarterPack(name: 'East African creators', memberIds: ['member-2', 'member-3']);
+    final followed = await api.followCurationStarterPack('pack-1');
+    await api.deleteCurationStarterPack('pack-1');
+    expect(requests.map((request) => request.url.path), [
+      '/api/curation',
+      '/api/lists',
+      '/api/lists/list-1/members',
+      '/api/lists/list-1/members',
+      '/api/lists/list-1',
+      '/api/starter-packs',
+      '/api/starter-packs/pack-1/follow',
+      '/api/starter-packs/pack-1',
+    ]);
+    expect(requests[2].method, 'POST');
+    expect(requests[3].method, 'DELETE');
+    expect(jsonDecode(requests[5].body)['memberIds'], ['member-2', 'member-3']);
+    expect(followed['followed'], 2);
+    api.close();
+  });
+
 
 }
