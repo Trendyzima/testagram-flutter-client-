@@ -10,7 +10,7 @@ void main() {
   test('uses one canonical Main bookmark route with cursor pagination', () async {
     late http.Request captured;
     final api = BackendApi(
-      baseUri: Uri.parse(origin),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'access-token',
       client: MockClient((request) async {
         captured = request;
@@ -31,7 +31,7 @@ void main() {
   test('creates, lists, searches and mutates private bookmark collections through Main', () async {
     final requests = <http.Request>[];
     final api = BackendApi(
-      baseUri: Uri.parse(origin),
+      baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'access-token',
       client: MockClient((request) async {
         requests.add(request);
