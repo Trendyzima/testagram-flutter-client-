@@ -861,6 +861,62 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   }) =>
       _api.deleteAnswerCitation(answerId: answerId, citationId: citationId);
 
+
+  /// Curated people lists and starter packs are owned by Main and shared with
+  /// the web application through the same canonical endpoints.
+  Future<Map<String, dynamic>> getCuration() =>
+      _request('GET', '/api/curation');
+
+  Future<Map<String, dynamic>> createCurationList({
+    required String name,
+    String description = '',
+    String visibility = 'private',
+  }) =>
+      _request('POST', '/api/lists', body: {
+        'name': name.trim(),
+        'description': description.trim(),
+        'visibility': visibility == 'public' ? 'public' : 'private',
+      });
+
+  Future<Map<String, dynamic>> deleteCurationList(String listId) =>
+      _request('DELETE', '/api/lists/${Uri.encodeComponent(listId)}');
+
+  Future<Map<String, dynamic>> setCurationListMember({
+    required String listId,
+    required String userId,
+    required bool included,
+  }) =>
+      _request(
+        included ? 'POST' : 'DELETE',
+        '/api/lists/${Uri.encodeComponent(listId)}/members',
+        body: {'userId': userId},
+      );
+
+  Future<Map<String, dynamic>> createCurationStarterPack({
+    required String name,
+    String description = '',
+    String visibility = 'public',
+    required List<String> memberIds,
+    List<String> feedIds = const [],
+  }) =>
+      _request('POST', '/api/starter-packs', body: {
+        'name': name.trim(),
+        'description': description.trim(),
+        'visibility': visibility == 'private' ? 'private' : 'public',
+        'memberIds': memberIds,
+        'feedIds': feedIds.take(3).toList(),
+      });
+
+  Future<Map<String, dynamic>> followCurationStarterPack(String packId) =>
+      _request(
+        'POST',
+        '/api/starter-packs/${Uri.encodeComponent(packId)}/follow',
+        body: const {},
+      );
+
+  Future<Map<String, dynamic>> deleteCurationStarterPack(String packId) =>
+      _request('DELETE', '/api/starter-packs/${Uri.encodeComponent(packId)}');
+
   static String _mimeFromName(String name) {
     final lower = name.toLowerCase();
     if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
