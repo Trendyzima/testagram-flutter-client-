@@ -17,7 +17,7 @@ These are interaction references only. Testagram owns its visual identity, code,
 ### Mobile primary navigation
 The current Main-authenticated Flutter shell retains its seven existing primary destinations: Home, Explore, Search, Reels, Notifications, Messages and Profile. Ask and Lists & Starter Packs are available as dedicated secondary workspaces from the app-bar actions; this keeps the bottom navigation focused rather than adding a crowded eighth or ninth destination. Compose remains a contextual action and keeps its own tab and return destination.
 
-Use clear selected states, labels and safe-area handling. Ask is connected to MainBloggerApi and the canonical Main Worker topic/question/answer/citation routes; it is not a local mock. Lists & Starter Packs uses the Main-owned curation, list and starter-pack routes. Validated Ask and list deep links open their owning workspace. Events deep links currently fall back to the Communities destination in the native shell; the dedicated Events workspace is implemented in the web application.
+Use clear selected states, labels and safe-area handling. Ask is connected to MainBloggerApi and the canonical Main Worker topic/question/answer/citation routes; it is not a local mock. Lists & Starter Packs uses the Main-owned curation, list and starter-pack routes. Validated Ask and list deep links open their owning workspace. Events deep links currently fall back to the Explore destination in the native shell; the dedicated Events workspace is implemented in the web application.
 
 ### Tablet and desktop
 Use a three-column social layout at wide breakpoints:
