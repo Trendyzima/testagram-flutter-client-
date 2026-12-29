@@ -54,6 +54,32 @@ void main() {
     api.close();
   });
 
+  testWidgets('Unanswered tab requests unanswered questions rather than the popular feed', (tester) async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/topics') {
+          return http.Response(jsonEncode({'topics': []}), 200);
+        }
+        return http.Response(jsonEncode({'questions': [], 'hasMore': false, 'nextCursor': null}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(home: KnowledgeHubScreen(api: api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unanswered'));
+    await tester.pumpAndSettle();
+
+    expect(requests.any((request) =>
+      request.url.path == '/api/questions' &&
+      request.url.queryParameters['sort'] == 'unanswered'
+    ), isTrue);
+    api.close();
+  });
+
   testWidgets('Knowledge topics can be discovered, followed and opened', (tester) async {
     var following = false;
     final api = MainBloggerApi(
