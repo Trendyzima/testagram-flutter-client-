@@ -931,6 +931,7 @@ void main() {
       }),
     );
     await api.getCuration();
+    await api.getCustomFeeds();
     await api.createCurationList(name: 'Kenya builders', description: 'People building useful things', visibility: 'public');
     await api.setCurationListMember(listId: 'list-1', userId: 'member-2', included: true);
     await api.setCurationListMember(listId: 'list-1', userId: 'member-2', included: false);
@@ -940,6 +941,7 @@ void main() {
     await api.deleteCurationStarterPack('pack-1');
     expect(requests.map((request) => request.url.path), [
       '/api/curation',
+      '/api/custom-feeds',
       '/api/lists',
       '/api/lists/list-1/members',
       '/api/lists/list-1/members',
