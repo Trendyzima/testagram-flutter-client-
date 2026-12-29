@@ -3,6 +3,8 @@
 ## Supported destinations
 
 | Destination | Canonical URL | App action |
+| News discovery | `https://blueski.top/#/news` | Open the News category in the shared Explore discovery surface |
+| Sports discovery | `https://blueski.top/#/sports` | Open the Sports category in the shared Explore discovery surface |
 |---|---|---|
 | Public username profile | `https://blueski.top/@{username}` or `/u/{username}` | Resolve username through the authenticated Backend, then open the canonical profile UUID |
 | UUID profile | `https://blueski.top/profile/{user_id}` | Open the profile using the canonical UUID |
