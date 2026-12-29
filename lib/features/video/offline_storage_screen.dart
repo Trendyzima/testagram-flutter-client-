@@ -60,7 +60,7 @@ class _OfflineStorageScreenState extends State<OfflineStorageScreen> {
         const SizedBox(height: 8),
         Text(_loading ? 'Checking storage…' : '${_size(_used)} used of 2.00 GiB'),
         const SizedBox(height: 12),
-        LinearProgressIndicator(value: _loading ? null : (_used / OfflineContentStore.maxDeviceBytes).clamp(0.0, 1.0)),
+        LinearProgressIndicator(value: _loading ? null : (_used / OfflineContentStore.maxDeviceBytes).clamp(0.0, 1.0).toDouble()),
         const SizedBox(height: 18),
         const Text('Only media you explicitly save is downloaded. The app removes the least recently used saved files when space is needed. Private messages, private posts and account credentials are not included.'),
         const Spacer(),
