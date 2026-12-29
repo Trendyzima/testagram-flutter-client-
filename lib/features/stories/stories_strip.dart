@@ -347,11 +347,11 @@ class _StoryComposerState extends State<_StoryComposer> {
               items: [
                 const DropdownMenuItem(value: '', child: Text('No media')),
                 for (final item in _media)
-                for (final item in _media)
                   DropdownMenuItem(
                     value: item['id'].toString(),
                     child: Text('${(item['mime_type'] ?? '').toString().startsWith('video/') ? 'Video' : 'Photo'} · ${(item['filename'] ?? item['id']).toString()}'),
                   ),
+              ],
               onChanged: !canAttach || _publishing ? null : (value) => setState(() => _mediaId = value ?? ''),
             ),
           if (_error != null) Padding(
@@ -508,7 +508,6 @@ class _StoryViewerState extends State<_StoryViewer> {
   }
 
   String _remaining() {
-  String _remaining() {
     final expiry = DateTime.tryParse((_story['expires_at'] ?? '').toString());
     if (expiry == null) return '24-hour Story';
     final minutes = expiry.difference(DateTime.now()).inMinutes;
@@ -518,6 +517,7 @@ class _StoryViewerState extends State<_StoryViewer> {
   }
 
   Widget _media() {
+    final path = (_story['media_url'] ?? '').toString();
     final mime = (_story['mime_type'] ?? '').toString().toLowerCase();
     if (path.isEmpty) return const SizedBox.shrink();
     final uri = widget.api.baseUri.resolve(path);
@@ -615,7 +615,6 @@ class _StoryViewerState extends State<_StoryViewer> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
               child: Row(
                 children: [
-                  Text(viewerCount.toString() + ' views', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   Text('$viewerCount views', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(width: 10),
                   Text('$reactionCount reactions', style: const TextStyle(color: Colors.white70, fontSize: 12)),
@@ -630,6 +629,7 @@ class _StoryViewerState extends State<_StoryViewer> {
                         onPressed: _busy ? null : () => _react(item.$1),
                         icon: Text(item.$2, style: TextStyle(fontSize: 22, color: reaction == item.$1 ? Colors.amber : null)),
                       ),
+                ],
             ),
           ],
         ),
