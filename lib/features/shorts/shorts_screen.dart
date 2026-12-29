@@ -512,7 +512,7 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
                 const Text('Choose the reason that best describes the problem.'),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: reason,
+                  initialValue: reason,
                   isExpanded: true,
                   items: reasons.map((value) => DropdownMenuItem(
                     value: value,
