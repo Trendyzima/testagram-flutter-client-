@@ -1103,6 +1103,39 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   Future<Map<String, dynamic>> removePostRepost(String postId) =>
       _socialApi.setPostReposted(postId, reposted: false);
 
+  /// Reports a video/post through Main's canonical moderation intake.
+  /// The caller supplies the canonical post URL when available, not a media URL.
+  Future<Map<String, dynamic>> reportContent({
+    required String targetType,
+    required String targetKey,
+    required String reason,
+    String details = '',
+  }) {
+    const allowedTypes = {'post', 'comment', 'profile', 'message', 'question', 'answer', 'community', 'page'};
+    final type = targetType.trim();
+    final key = targetKey.trim();
+    final cleanReason = reason.trim();
+    final cleanDetails = details.trim();
+    if (!allowedTypes.contains(type)) {
+      throw ArgumentError.value(targetType, 'targetType', 'Unsupported report target type');
+    }
+    if (key.isEmpty || key.length > 2048) {
+      throw ArgumentError.value(targetKey, 'targetKey', 'A valid report target is required');
+    }
+    if (cleanReason.isEmpty || cleanReason.length > 80) {
+      throw ArgumentError.value(reason, 'reason', 'A report reason of 1–80 characters is required');
+    }
+    if (cleanDetails.length > 1000) {
+      throw ArgumentError.value(details, 'details', 'Report details must be 1,000 characters or fewer');
+    }
+    return _request('POST', baseUri.resolve('/api/reports'), body: {
+      'targetType': type,
+      'targetKey': key,
+      'reason': cleanReason,
+      'details': cleanDetails,
+    });
+  }
+
   Future<Map<String, dynamic>> bookmarkPost(String postId) =>
       _request('POST', baseUri.resolve('/api/bookmarks'), body: {'postKey': postId});
 
