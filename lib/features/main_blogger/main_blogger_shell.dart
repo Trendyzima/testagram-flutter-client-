@@ -13,9 +13,13 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/main_blogger_api.dart';
 import '../../core/testagram_deep_link.dart';
 import 'main_blogger_navigation.dart';
+import '../../core/offline_feed_cache.dart';
+import '../../core/offline_content_store.dart';
 import '../video/blogger_video_feed_screen.dart';
 import '../stories/stories_strip.dart';
 import '../settings/mute_preferences_card.dart';
+import '../video/offline_media_player_screen.dart';
+import '../video/offline_storage_screen.dart';
 import 'profile_avatar_studio.dart';
 
 class MainBloggerShell extends StatefulWidget {
@@ -41,6 +45,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   List<Map<String, dynamic>> _blogs = const [];
   List<Map<String, dynamic>> _entries = const [];
   List<Map<String, dynamic>> _federatedPosts = const [];
+  List<BloggerVideoPost> _videoPosts = const [];
+  final OfflineFeedCache _offlineFeedCache = OfflineFeedCache();
+  final OfflineContentStore _offlineContentStore = OfflineContentStore();
+  final Set<String> _savingOfflineMedia = <String>{};
+  late final BloggerVideoFeedClient _videoFeedClient;
+  bool _offlineFeed = false;
   Map<String, dynamic> _federationSettings = const {};
   List<Map<String, dynamic>> _topics = const [];
   List<Map<String, dynamic>> _suggestions = const [];
@@ -189,6 +199,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     WidgetsBinding.instance.addObserver(this);
     final initialTab = mainBloggerTabForDeepLink(TestagramDeepLink.parse(widget.initialDeepLink));
     if (initialTab != null) _tab = initialTab;
+    _videoFeedClient = BloggerVideoFeedClient(widget.api);
     if (!kIsWeb) {
       _bloggerLinkSubscription = AppLinks().uriLinkStream.listen(_handleIncomingLink, onError: (_) {});
       unawaited(_consumeInitialBloggerLink());
@@ -210,6 +221,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     _blogRefreshTimer?.cancel();
     _bloggerLinkSubscription?.cancel();
     _searchController.dispose();
+    _offlineContentStore.dispose();
     super.dispose();
   }
 
@@ -467,6 +479,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       final rawEntries = feed is Map ? feed['entry'] : null;
       final rawFederated = values[2]['posts'];
       final federationSettings = values[3];
+      List<BloggerVideoPost> videoPosts = const [];
+      try {
+        videoPosts = (await _videoFeedClient.loadVideoPage()).posts;
+      } catch (_) {
+        // The ordinary feed remains usable when video discovery is unavailable.
+      }
       if (user is! Map || rawBlogs is! List || rawEntries is! List) {
         throw const MainBloggerApiException('Main returned an incomplete account or feed response.');
       }
@@ -481,9 +499,69 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             ? rawFederated.whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList()
             : const [];
         _federationSettings = Map<String, dynamic>.from(federationSettings);
+        _videoPosts = videoPosts;
+        _offlineFeed = false;
       });
+      final accountId = (user['id'] ?? '').toString();
+      try {
+        await _offlineFeedCache.save(
+          accountId: accountId,
+          blogger: _entries,
+          federated: _federatedPosts,
+          videos: videoPosts.map((post) => {
+          'postKey': post.postKey,
+          'title': post.title,
+          'author': post.author,
+          'description': post.description,
+          'thumbnailUrl': post.thumbnailUrl,
+          'videoUrl': post.videoUrl,
+          'origin': post.origin,
+          'canonicalUrl': post.canonicalUrl,
+          'publishedAt': post.publishedAt,
+          'mediaType': post.mediaType,
+          }).toList(),
+        );
+      } catch (_) {
+        // A local-storage failure must not discard a successfully loaded feed.
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      Map<String, dynamic>? cached;
+      try {
+        var activeAccountId = (_me['id'] ?? '').toString();
+        if (activeAccountId.isEmpty) {
+          activeAccountId = (await _offlineFeedCache.readActiveAccountId() ?? '').toString();
+        }
+        if (activeAccountId.isNotEmpty) {
+          cached = await _offlineFeedCache.readLatest(expectedAccountId: activeAccountId);
+        }
+      } catch (_) {}
+      if (cached != null && mounted) {
+        final snapshot = cached;
+        final blogger = snapshot['blogger'];
+        final federated = snapshot['federated'];
+        final videos = snapshot['videos'];
+        setState(() {
+          _me = {'id': snapshot['accountId']};
+          _entries = blogger is List ? blogger.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList() : const [];
+          _federatedPosts = federated is List ? federated.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList() : const [];
+          _videoPosts = videos is List ? videos.whereType<Map>().map((row) => BloggerVideoPost(
+            postKey: (row['postKey'] ?? '').toString(),
+            title: (row['title'] ?? 'Blogger video').toString(),
+            author: (row['author'] ?? 'Testagram creator').toString(),
+            description: (row['description'] ?? '').toString(),
+            thumbnailUrl: row['thumbnailUrl']?.toString(),
+            videoUrl: row['videoUrl']?.toString(),
+            origin: (row['origin'] ?? 'blogger').toString(),
+            canonicalUrl: row['canonicalUrl']?.toString(),
+            publishedAt: row['publishedAt']?.toString(),
+            mediaType: row['mediaType']?.toString(),
+          )).where((post) => post.postKey.isNotEmpty).toList() : const [];
+          _offlineFeed = true;
+          _error = null;
+        });
+      } else if (mounted) {
+        setState(() => _error = error.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -551,7 +629,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'Explore'),
           const NavigationDestination(icon: Icon(Icons.search_rounded), selectedIcon: Icon(Icons.search_rounded), label: 'Search'),
-          const NavigationDestination(icon: Icon(Icons.play_circle_outline_rounded), selectedIcon: Icon(Icons.play_circle_rounded), label: 'Videos'),
+          const NavigationDestination(icon: Icon(Icons.play_circle_outline_rounded), selectedIcon: Icon(Icons.play_circle_rounded), label: 'Reels'),
           NavigationDestination(
             icon: Badge(
               isLabelVisible: _unreadNotifications > 0,
@@ -801,7 +879,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   }
 
   Widget _feedPage() {
-    if (_loading && _entries.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (_loading && _entries.isEmpty && _videoPosts.isEmpty) return const Center(child: CircularProgressIndicator());
     if (_error != null && _entries.isEmpty) {
       return Center(child: Padding(
         padding: const EdgeInsets.all(24),
@@ -817,11 +895,14 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     final mixed = _mixedFeedEntries;
     final accountId = (_me['id'] ?? _me['user_id'] ?? '').toString();
     final privateProfile = _me['isPrivate'] == true || _me['is_private'] == true;
+    const storageOffset = 1;
+    final offlineOffset = _offlineFeed ? 1 : 0;
+    final syncOffset = _blogSyncPending ? 1 : 0;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        itemCount: mixed.length + 1 + (_blogSyncPending ? 1 : 0) + (mixed.isEmpty ? 1 : 0),
+        itemCount: 1 + storageOffset + offlineOffset + syncOffset + mixed.length + (mixed.isEmpty ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == 0) {
             return Padding(
@@ -833,15 +914,34 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
               ),
             );
           }
-          var feedIndex = index - 1;
-          if (_blogSyncPending && feedIndex == 0) {
+          if (index == 1) {
+            return ListTile(
+              leading: const Icon(Icons.offline_pin_outlined),
+              title: const Text('Offline storage · up to 2 GiB'),
+              subtitle: const Text('Save public photos, videos and audio for offline use.'),
+              trailing: IconButton(
+                tooltip: 'Manage offline storage',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => OfflineStorageScreen(store: _offlineContentStore),
+                )),
+              ),
+            );
+          }
+          if (_offlineFeed && index == 1 + storageOffset) {
+            return const ListTile(
+              leading: Icon(Icons.cloud_off_outlined),
+              title: Text('Offline · showing your saved feed'),
+              subtitle: Text('Posts are read-only until you reconnect. Video playback may require internet.'),
+            );
+          }
+          if (_blogSyncPending && index == 1 + storageOffset + offlineOffset) {
             return const ListTile(
               leading: Icon(Icons.sync, color: Colors.orange),
               title: Text('Blogger posts are still syncing'),
               subtitle: Text('Your feed will update when the first posts finish indexing.'),
             );
           }
-          if (_blogSyncPending) feedIndex -= 1;
           if (mixed.isEmpty) {
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
@@ -850,7 +950,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                   : 'No public posts yet. Follow creators on Testagram or the Fediverse to build your world feed.'),
             );
           }
-          final item = mixed[feedIndex];
+          final item = mixed[index - 1 - storageOffset - offlineOffset - syncOffset];
+          if (item['_source'] == 'video' && item['_videoPost'] is BloggerVideoPost) {
+            return _mixedVideoPostCard(item['_videoPost'] as BloggerVideoPost);
+          }
           return item['_source'] == 'federation' ? _federatedPostCard(item) : _postCard(item);
         },
       ),
@@ -866,7 +969,24 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     final remote = _federatedPosts.map((entry) => <String, dynamic>{
       ...entry, '_source': 'federation', '_publishedAt': (entry['published'] ?? '').toString(),
     });
-    final result = [...local, ...remote];
+    final known = <String>{};
+    for (final row in [...local, ...remote]) {
+      final links = row['link'];
+      if (links is List) {
+        for (final link in links.whereType<Map>()) {
+          final href = (link['href'] ?? '').toString();
+          if (href.isNotEmpty) known.add(href);
+        }
+      }
+      final remoteId = (row['objectId'] ?? row['id'] ?? '').toString();
+      if (remoteId.isNotEmpty) known.add(remoteId);
+    }
+    final videos = _videoPosts.where((post) => known.add(post.postKey)).map((post) => <String, dynamic>{
+      '_source': 'video',
+      '_videoPost': post,
+      '_publishedAt': post.publishedAt ?? '',
+    });
+    final result = [...local, ...remote, ...videos];
     result.sort((a, b) {
       final left = DateTime.tryParse((a['_publishedAt'] ?? '').toString())?.millisecondsSinceEpoch ?? 0;
       final right = DateTime.tryParse((b['_publishedAt'] ?? '').toString())?.millisecondsSinceEpoch ?? 0;
@@ -971,6 +1091,19 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                 label: Text('Reply ${post['replies'] ?? 0}'),
               ),
               TextButton(onPressed: safeActor ? () => _showFederatedProfile(post) : null, child: const Text('Profile')),
+              if (!_offlineFeed && attachments.any((item) =>
+                  (item['mediaType'] ?? '').toString().startsWith('image/') ||
+                  (item['mediaType'] ?? '').toString().startsWith('video/') ||
+                  (item['mediaType'] ?? '').toString().startsWith('audio/')))
+                TextButton.icon(
+                  onPressed: () => _savePublicMediaUrls(attachments
+                    .where((item) => (item['mediaType'] ?? '').toString().startsWith('image/') ||
+                        (item['mediaType'] ?? '').toString().startsWith('video/') ||
+                        (item['mediaType'] ?? '').toString().startsWith('audio/'))
+                    .map((item) => (item['url'] ?? '').toString()).toList()),
+                  icon: const Icon(Icons.download_for_offline_outlined, size: 18),
+                  label: const Text('Save media offline'),
+                ),
               TextButton.icon(
                 onPressed: _isSafeFederationUri(postUri) ? () => launchUrl(postUri!, mode: LaunchMode.externalApplication) : null,
                 icon: const Icon(Icons.open_in_new_rounded, size: 16), label: const Text('Original'),
@@ -1151,6 +1284,161 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     );
   }
 
+  Future<void> _savePublicMediaUrls(List<String> urls) async {
+    final accountId = (_me['id'] ?? '').toString();
+    if (accountId.isEmpty) return;
+    final safe = urls.map((value) => value.trim()).where((value) {
+      final uri = Uri.tryParse(value);
+      return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty && !uri.hasFragment && !uri.hasPort;
+    }).toSet().take(4).toList();
+    if (safe.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No downloadable public media was found in this post.')),
+      );
+      return;
+    }
+    try {
+      for (final url in safe) {
+        await _offlineContentStore.savePublicMedia(accountId: accountId, url: url);
+      }
+      final used = await _offlineContentStore.usedBytes();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Saved post media offline · ${(used / (1024 * 1024)).toStringAsFixed(1)} MiB of 2 GiB used'),
+        ));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save post media: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _saveVideoForOffline(BloggerVideoPost post) async {
+    final accountId = (_me['id'] ?? '').toString();
+    if (accountId.isEmpty) return;
+    final candidates = <String>[
+      if (post.videoUrl != null) post.videoUrl!,
+      if (post.thumbnailUrl != null) post.thumbnailUrl!,
+    ].where((url) => Uri.tryParse(url)?.scheme == 'https').toList();
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This provider does not expose downloadable media. Save the post text instead.')),
+      );
+      return;
+    }
+    setState(() => _savingOfflineMedia.add(post.postKey));
+    try {
+      String? playablePath;
+      for (final url in candidates) {
+        final path = await _offlineContentStore.savePublicMedia(accountId: accountId, url: url);
+        if (url == post.videoUrl && path.isNotEmpty) playablePath = path;
+      }
+      final used = await _offlineContentStore.usedBytes();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Saved for offline use · ${(used / (1024 * 1024)).toStringAsFixed(1)} MiB of 2 GiB used'),
+        action: playablePath == null ? null : SnackBarAction(
+          label: 'Play',
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => OfflineMediaPlayerScreen(filePath: playablePath!, title: post.title),
+          )),
+        ),
+      ));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save this media: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingOfflineMedia.remove(post.postKey));
+    }
+  }
+
+  Widget _mixedVideoPostCard(BloggerVideoPost post) {
+    final thumbnail = post.thumbnailUrl;
+    final canOpen = post.isFederated
+        ? (post.videoUrl?.isNotEmpty ?? false)
+        : (!_offlineFeed && post.postKey.isNotEmpty);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.play_arrow_rounded)),
+          title: Text(post.author, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(post.publishedAt == null || post.publishedAt!.isEmpty
+              ? 'Video post' : post.publishedAt!.substring(0, post.publishedAt!.length > 10 ? 10 : post.publishedAt!.length)),
+          trailing: const Chip(label: Text('Video')),
+        ),
+        if (thumbnail != null && Uri.tryParse(thumbnail)?.scheme == 'https')
+          Image.network(thumbnail, width: double.infinity, height: 190, fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const SizedBox(height: 110, child: Center(child: Icon(Icons.videocam_outlined, size: 42))))
+        else
+          const SizedBox(height: 110, child: Center(child: Icon(Icons.videocam_outlined, size: 42))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(post.title, style: Theme.of(context).textTheme.titleMedium),
+            if (post.description.isNotEmpty) Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(post.description, maxLines: 3, overflow: TextOverflow.ellipsis),
+            ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 6,
+              children: [
+                TextButton.icon(
+                  onPressed: _offlineFeed || _savingOfflineMedia.contains(post.postKey)
+                      ? null : () => _saveVideoForOffline(post),
+                  icon: _savingOfflineMedia.contains(post.postKey)
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.download_for_offline_outlined),
+                  label: Text(_savingOfflineMedia.contains(post.postKey) ? 'Saving…' : (post.videoUrl == null ? 'Save preview' : 'Save offline')),
+                ),
+                TextButton.icon(
+                onPressed: !canOpen ? null : () async {
+                  if (_offlineFeed) {
+                    final accountId = (_me['id'] ?? '').toString();
+                    final path = await _offlineContentStore.findSavedPath(
+                      accountId: accountId, url: post.videoUrl ?? '',
+                    );
+                    if (!mounted) return;
+                    if (path == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('This video was not saved for offline playback.')),
+                      );
+                      return;
+                    }
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+                      OfflineMediaPlayerScreen(filePath: path, title: post.title)));
+                  } else if (post.isFederated) {
+                    final uri = Uri.tryParse(post.videoUrl ?? '');
+                    if (uri != null && uri.scheme == 'https') {
+                      unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+                    }
+                  } else {
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+                      BloggerVideoPlayerScreen(api: widget.api, postKey: post.postKey,
+                        title: post.title, author: post.author, description: post.description,
+                        thumbnailUrl: post.thumbnailUrl)));
+                  }
+                },
+                icon: const Icon(Icons.play_circle_outline_rounded),
+                label: Text(_offlineFeed && !post.isFederated ? 'Provider video · online only' : (_offlineFeed ? 'Play saved video' : 'Play video')),
+              ),
+              ],
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
   Widget _postCard(Map<String, dynamic> entry) {
     String atom(Map? value) => (value?['\$t'] ?? '').toString();
     final title = atom(entry['title'] is Map ? entry['title'] as Map : null);
@@ -1188,6 +1476,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
          imageUri.host.endsWith('.blogger.googleusercontent.com') ||
          imageUri.host == 'bp.blogspot.com' ||
          imageUri.host.endsWith('.bp.blogspot.com')) ? image : null;
+    final allImages = RegExp(r"""<img\b[^>]*src=["']([^"']+)["']""", caseSensitive: false)
+        .allMatches(content).map((match) => match.group(1) ?? '').where((url) => url.isNotEmpty).toList();
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -1221,6 +1511,19 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             const SizedBox(height: 8),
             Text(plain.length > 500 ? '${plain.substring(0, 500)}…' : plain),
           ],
+          if ((safeVideo != null || safeImage != null || allImages.isNotEmpty) && !_offlineFeed)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _savePublicMediaUrls([
+                  if (safeVideo != null) safeVideo,
+                  if (safeImage != null) safeImage,
+                  ...allImages,
+                ]),
+                icon: const Icon(Icons.download_for_offline_outlined, size: 18),
+                label: const Text('Save media offline'),
+              ),
+            ),
           if (safePostUrl.isNotEmpty) Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
@@ -1377,7 +1680,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         ),
       OutlinedButton.icon(onPressed: _refreshBlogs, icon: const Icon(Icons.sync), label: const Text('Refresh connected blogs')),
       const SizedBox(height: 20),
-      FilledButton.tonalIcon(onPressed: widget.onSignOut, icon: const Icon(Icons.logout), label: const Text('Sign out')),
+      FilledButton.tonalIcon(onPressed: () async { await _offlineFeedCache.clearLatest(); await widget.onSignOut(); }, icon: const Icon(Icons.logout), label: const Text('Sign out')),
     ]);
   }
 }

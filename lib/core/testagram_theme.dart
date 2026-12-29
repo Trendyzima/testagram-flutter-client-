@@ -224,6 +224,7 @@ class TestagramTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          minimumSize: const Size(44, 44),
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
@@ -238,6 +239,7 @@ class TestagramTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(44, 44),
           minimumSize: const Size(44, 46),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           side: BorderSide(color: border),
