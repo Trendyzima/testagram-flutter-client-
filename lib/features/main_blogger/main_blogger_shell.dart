@@ -507,7 +507,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       }
     } catch (error) {
       Map<String, dynamic>? cached;
-      try { cached = await _offlineFeedCache.readLatest(); } catch (_) {}
+      try {
+        final activeAccountId = (_me['id'] ?? await _offlineFeedCache.readActiveAccountId() ?? '').toString();
+        if (activeAccountId.isNotEmpty) {
+          cached = await _offlineFeedCache.readLatest(expectedAccountId: activeAccountId);
+        }
+      } catch (_) {}
       if (cached != null && mounted) {
         final snapshot = cached;
         final blogger = snapshot['blogger'];
