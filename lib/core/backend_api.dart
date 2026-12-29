@@ -2870,6 +2870,9 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
           case 'PUT':
             return await _client.put(uri, headers: headers, body: jsonEncode(body ?? {}))
                 .timeout(timeout);
+          case 'PATCH':
+            return await _client.patch(uri, headers: headers, body: jsonEncode(body ?? {}))
+                .timeout(timeout);
           case 'DELETE':
             return await _client.delete(uri, headers: headers,
               body: includeDeleteBody ? jsonEncode(body ?? {}) : null).timeout(timeout);
@@ -2890,7 +2893,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     var headers = <String, String>{
       if (authenticated) ...await _headers() else 'Accept': 'application/json',
       ...extraHeaders,
-      if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody)
+      if (body != null || method == 'POST' || method == 'PUT' || method == 'PATCH' || includeDeleteBody)
         'Content-Type': 'application/json',
     };
     var response = await send(headers);
@@ -2902,7 +2905,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
       headers = {
         ...await _headers(forceRefresh: true),
         ...extraHeaders,
-        if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody)
+        if (body != null || method == 'POST' || method == 'PUT' || method == 'PATCH' || includeDeleteBody)
           'Content-Type': 'application/json',
       };
       response = await send(headers);
