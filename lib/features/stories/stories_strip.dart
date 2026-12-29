@@ -54,6 +54,26 @@ class _StoriesStripState extends State<StoriesStrip> {
   Future<void> _create() async {
     final controller = TextEditingController();
     var audience = 'public';
+    var mediaAssetId = '';
+    var mediaAssets = <Map<String, dynamic>>[];
+    try {
+      final response = _payload(await widget.api.getOwnedBloggerMedia());
+      final rows = response['media'];
+      if (rows is List) {
+        mediaAssets = rows.whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .where((asset) {
+          final id = (asset['id'] ?? '').toString();
+          final mime = (asset['mime_type'] ?? '').toString();
+          return id.startsWith('med_') &&
+              id.length >= 16 &&
+              id.length <= 84 &&
+              (mime.startsWith('image/') || mime.startsWith('video/'));
+        }).toList();
+      }
+    } catch (_) {
+      mediaAssets = [];
+    }
     final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -79,8 +99,35 @@ class _StoriesStripState extends State<StoriesStrip> {
                   DropdownMenuItem(value: 'public', child: Text('Public')),
                   DropdownMenuItem(value: 'followers', child: Text('Followers')),
                 ],
-                onChanged: (value) => setDialogState(() => audience = value ?? 'public'),
+                onChanged: (value) => setDialogState(() {
+                  audience = value ?? 'public';
+                  if (audience == 'followers') mediaAssetId = '';
+                }),
               ),
+              DropdownButtonFormField<String>(
+                initialValue: mediaAssetId,
+                decoration: const InputDecoration(labelText: 'Blogger media (optional)'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Text only')),
+                  for (final asset in mediaAssets)
+                    DropdownMenuItem(
+                      value: (asset['id'] ?? '').toString(),
+                      child: Text(
+                        ((asset['mime_type'] ?? '').toString().startsWith('video/') ? 'Video' : 'Photo') +
+                            ' · ' +
+                            (asset['filename'] ?? asset['id'] ?? 'Media').toString(),
+                      ),
+                    ),
+                ],
+                onChanged: audience == 'followers'
+                    ? null
+                    : (value) => setDialogState(() => mediaAssetId = value ?? ''),
+              ),
+              if (audience == 'followers')
+                const Text(
+                  'Followers-only Stories are text-only because Blogger media URLs are publicly reachable.',
+                  style: TextStyle(fontSize: 12),
+                ),
               const SizedBox(height: 8),
               const Text('Stories expire automatically after 24 hours. Followers-only Stories are text-only.',
                   style: TextStyle(fontSize: 12)),
@@ -91,8 +138,12 @@ class _StoriesStripState extends State<StoriesStrip> {
             FilledButton(
               onPressed: () {
                 final text = controller.text.trim();
-                if (text.isNotEmpty) {
-                  Navigator.pop(dialogContext, {'body': text, 'audience': audience});
+                if (text.isNotEmpty || mediaAssetId.isNotEmpty) {
+                  Navigator.pop(dialogContext, {
+                    'body': text,
+                    'audience': audience,
+                    'mediaAssetId': mediaAssetId,
+                  });
                 }
               },
               child: const Text('Share'),
@@ -108,6 +159,9 @@ class _StoriesStripState extends State<StoriesStrip> {
       await widget.api.createSocialStory(
         body: result['body'] ?? '',
         audience: result['audience'] ?? 'public',
+        mediaAssetId: (result['mediaAssetId'] ?? '').isEmpty
+            ? null
+            : result['mediaAssetId'],
       );
       if (mounted) _message('Your Story is live for 24 hours.');
       await _load();
