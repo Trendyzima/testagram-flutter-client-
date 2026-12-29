@@ -259,7 +259,6 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
     var visibility = 'public';
     var results = <Map<String, dynamic>>[];
     var searching = false;
-    var saving = false;
     final created = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -346,9 +345,9 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
               ),
             ),
             actions: [
-              TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
               FilledButton(
-                onPressed: saving || name.text.trim().length < 3 || selected.length < 2
+                onPressed: name.text.trim().length < 3 || selected.length < 2
                     ? null
                     : () => Navigator.pop(dialogContext, true),
                 child: const Text('Create pack'),
