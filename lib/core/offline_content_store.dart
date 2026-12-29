@@ -37,6 +37,11 @@ class OfflineContentStore {
     final support = await getApplicationSupportDirectory();
     final root = Directory('${support.path}/blueski-offline-content-v1');
     if (!await root.exists()) await root.create(recursive: true);
+    await for (final entity in root.list()) {
+      if (entity is File && entity.path.endsWith('.part')) {
+        try { await entity.delete(); } catch (_) {}
+      }
+    }
     return root;
   }
 
