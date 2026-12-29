@@ -37,41 +37,15 @@ class _BookmarkCollectionsScreenState extends State<BookmarkCollectionsScreen> {
   }
 
   Future<void> _create() async {
-    final name = TextEditingController();
-    final description = TextEditingController();
-    final created = await showDialog<bool>(
+    final details = await showDialog<Map<String, String>>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('New private collection'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: name, maxLength: 80, autofocus: true,
-              decoration: const InputDecoration(labelText: 'Collection name')),
-            TextField(controller: description, maxLength: 280, maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Description (optional)')),
-            const SizedBox(height: 8),
-            const Text('Only you can see your saved collections.',
-              style: TextStyle(fontSize: 12)),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Create')),
-        ],
-      ),
+      builder: (_) => const _CreateBookmarkCollectionDialog(),
     );
-    if (created != true) {
-      name.dispose();
-      description.dispose();
-      return;
-    }
+    if (details == null) return;
     try {
       await widget.api.createBookmarkCollection(
-        name: name.text,
-        description: description.text,
+        name: details['name'] ?? '',
+        description: details['description'] ?? '',
       );
       await _load();
     } catch (error) {
@@ -80,9 +54,6 @@ class _BookmarkCollectionsScreenState extends State<BookmarkCollectionsScreen> {
           SnackBar(content: Text('Could not create collection: $error')),
         );
       }
-    } finally {
-      name.dispose();
-      description.dispose();
     }
   }
 
@@ -159,6 +130,69 @@ class _BookmarkCollectionsScreenState extends State<BookmarkCollectionsScreen> {
       icon: const Icon(Icons.add),
       label: const Text('New collection'),
     ),
+  );
+}
+
+class _CreateBookmarkCollectionDialog extends StatefulWidget {
+  const _CreateBookmarkCollectionDialog();
+
+  @override
+  State<_CreateBookmarkCollectionDialog> createState() =>
+      _CreateBookmarkCollectionDialogState();
+}
+
+class _CreateBookmarkCollectionDialogState
+    extends State<_CreateBookmarkCollectionDialog> {
+  final _name = TextEditingController();
+  final _description = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('New private collection'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _name,
+            maxLength: 80,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Collection name'),
+          ),
+          TextField(
+            controller: _description,
+            maxLength: 280,
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Description (optional)'),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Only you can see your saved collections.',
+            style: TextStyle(fontSize: 12),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, {
+          'name': _name.text,
+          'description': _description.text,
+        }),
+        child: const Text('Create'),
+      ),
+    ],
   );
 }
 
