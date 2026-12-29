@@ -2119,33 +2119,22 @@ void main() {
     });
 
 
-    test('rejects malformed private story media keys and unsupported audiences', () {
+    test('rejects non-Blogger Story media IDs and private-media audience mismatch', () {
       final api = BackendApi(
         baseUri: Uri.parse('https://api.blueski.top'),
         getAccessToken: ({bool forceRefresh = false}) async => 'jwt',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
       expect(
-        () => api.createSocialStory(
-          clientStoryId: 'story-client-0001',
-          mediaKey: 'users/owner/not-a-private-object-key',
-        ),
+        () => api.createSocialStory(body: 'Story', mediaAssetId: 'users/owner/not-a-media-id'),
         throwsArgumentError,
       );
       expect(
-        () => api.createSocialStory(
-          clientStoryId: 'story-client-0002',
-          mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
-          visibility: 'close_friends',
-        ),
+        () => api.createSocialStory(body: 'Story', audience: 'followers', mediaAssetId: 'med_abcdefghijklm'),
         throwsArgumentError,
       );
       expect(
-        () => api.createSocialStory(
-          clientStoryId: 'story-client-0003',
-          mediaKey: 'users/owner/0123456789abcdef0123456789abcdef',
-          caption: List.filled(1001, 'x').join(),
-        ),
+        () => api.createSocialStory(body: List.filled(2001, 'x').join()),
         throwsArgumentError,
       );
       api.close();
