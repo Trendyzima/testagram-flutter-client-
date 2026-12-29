@@ -44,6 +44,17 @@ void main() {
                 ],
                 'feeds': [{'name': 'Kenya tech'}],
               },
+              {
+                'id': 'pack-owner',
+                'name': 'My private pack',
+                'description': 'A personal set',
+                'owner_name': 'Me',
+                'member_count': 2,
+                'feed_count': 0,
+                'is_owner': 1,
+                'members': [],
+                'feeds': [],
+              },
             ],
           }), 200);
         }
@@ -75,7 +86,18 @@ void main() {
       request.url.path == '/api/starter-packs/pack-1/follow' &&
       request.method == 'POST'
     ), isTrue);
-    expect(find.text('Followed 2 people and 1 feeds.'), findsOneWidget);
+    expect(find.text('Followed 2 new people and 1 new feeds.'), findsOneWidget);
+
+    expect(find.text('My private pack'), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete starter pack'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(requests.any((request) =>
+      request.url.path == '/api/starter-packs/pack-owner' && request.method == 'DELETE'
+    ), isTrue);
     api.close();
   });
 }
