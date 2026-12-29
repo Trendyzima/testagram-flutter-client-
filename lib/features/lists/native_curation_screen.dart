@@ -95,10 +95,12 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
     setState(() => _busy = true);
     try {
       await widget.api.createCurationList(name: name.text, description: description.text, visibility: visibility);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your list is ready.')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your list is ready.')));
       await _load();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not create list: $error')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not create list: $error')));
     } finally {
       name.dispose(); description.dispose();
       if (mounted) setState(() => _busy = false);
@@ -210,7 +212,8 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       await widget.api.setCurationListMember(listId: listId, userId: userId, included: false);
       await _load();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not remove member: $error')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not remove member: $error')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -234,7 +237,8 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       await widget.api.deleteCurationList((list['id'] ?? '').toString());
       await _load();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete list: $error')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete list: $error')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -257,7 +261,8 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$summary.')));
       await _load();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not follow starter pack: $error')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not follow starter pack: $error')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -281,7 +286,8 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       await widget.api.deleteCurationStarterPack((pack['id'] ?? '').toString());
       await _load();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete starter pack: $error')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete starter pack: $error')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -405,10 +411,12 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
         visibility: visibility,
         memberIds: selected.map((item) => (item['id'] ?? '').toString()).where((id) => id.isNotEmpty).toList(),
       );
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your starter pack is ready to share.')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your starter pack is ready to share.')));
       await _load();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not create starter pack: $error')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not create starter pack: $error')));
     } finally {
       name.dispose(); description.dispose(); search.dispose();
       if (mounted) setState(() => _busy = false);
