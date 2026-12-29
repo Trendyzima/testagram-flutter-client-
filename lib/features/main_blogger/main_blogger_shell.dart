@@ -1271,9 +1271,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
 
   Widget _mixedVideoPostCard(BloggerVideoPost post) {
     final thumbnail = post.thumbnailUrl;
-    final canOpen = !_offlineFeed && (post.isFederated
+    final canOpen = post.isFederated
         ? (post.videoUrl?.isNotEmpty ?? false)
-        : post.postKey.isNotEmpty);
+        : post.postKey.isNotEmpty;
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -1311,8 +1311,22 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                   label: Text(_savingOfflineMedia.contains(post.postKey) ? 'Saving…' : 'Save offline'),
                 ),
                 TextButton.icon(
-                onPressed: !canOpen ? null : () {
-                  if (post.isFederated) {
+                onPressed: !canOpen ? null : () async {
+                  if (_offlineFeed) {
+                    final accountId = (_me['id'] ?? '').toString();
+                    final path = await _offlineContentStore.findSavedPath(
+                      accountId: accountId, url: post.videoUrl ?? '',
+                    );
+                    if (!mounted) return;
+                    if (path == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('This video was not saved for offline playback.')),
+                      );
+                      return;
+                    }
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+                      OfflineMediaPlayerScreen(filePath: path, title: post.title)));
+                  } else if (post.isFederated) {
                     final uri = Uri.tryParse(post.videoUrl ?? '');
                     if (uri != null && uri.scheme == 'https') {
                       unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
@@ -1325,7 +1339,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                   }
                 },
                 icon: const Icon(Icons.play_circle_outline_rounded),
-                label: Text(_offlineFeed ? 'Saved post · connect to play' : 'Play video'),
+                label: Text(_offlineFeed ? 'Play saved video' : 'Play video'),
               ),
               ],
             ),
