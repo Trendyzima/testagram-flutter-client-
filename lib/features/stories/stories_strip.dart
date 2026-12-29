@@ -347,12 +347,11 @@ class _StoryComposerState extends State<_StoryComposer> {
               items: [
                 const DropdownMenuItem(value: '', child: Text('No media')),
                 for (final item in _media)
+                for (final item in _media)
                   DropdownMenuItem(
                     value: item['id'].toString(),
-                    child: Text(
                     child: Text('${(item['mime_type'] ?? '').toString().startsWith('video/') ? 'Video' : 'Photo'} · ${(item['filename'] ?? item['id']).toString()}'),
                   ),
-              ],
               onChanged: !canAttach || _publishing ? null : (value) => setState(() => _mediaId = value ?? ''),
             ),
           if (_error != null) Padding(
@@ -509,16 +508,16 @@ class _StoryViewerState extends State<_StoryViewer> {
   }
 
   String _remaining() {
+  String _remaining() {
     final expiry = DateTime.tryParse((_story['expires_at'] ?? '').toString());
     if (expiry == null) return '24-hour Story';
     final minutes = expiry.difference(DateTime.now()).inMinutes;
     if (minutes <= 0) return 'Expiring';
-    if (minutes >= 60) return (minutes ~/ 60).toString() + 'h left';
-    if (minutes <= 0) return 'Expiring';
     if (minutes >= 60) return '${minutes ~/ 60}h left';
     return '${minutes < 1 ? 1 : minutes}m left';
+  }
+
   Widget _media() {
-    final path = (_story['media_url'] ?? '').toString();
     final mime = (_story['mime_type'] ?? '').toString().toLowerCase();
     if (path.isEmpty) return const SizedBox.shrink();
     final uri = widget.api.baseUri.resolve(path);
@@ -617,20 +616,20 @@ class _StoryViewerState extends State<_StoryViewer> {
               child: Row(
                 children: [
                   Text(viewerCount.toString() + ' views', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                  const SizedBox(width: 10),
                   Text('$viewerCount views', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                  const Spacer(),
+                  const SizedBox(width: 10),
                   Text('$reactionCount reactions', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                    ('heart', '❤️'), ('clap', '👏'), ('laugh', '😂'), ('fire', '🔥'),
-                  ])
-                    IconButton(
-                      tooltip: item.$1,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _busy ? null : () => _react(item.$1),
-                      icon: Text(item.$2, style: TextStyle(fontSize: 22, color: reaction == item.$1 ? Colors.amber : null)),
-                    ),
-                ],
-              ),
+                  const Spacer(),
+                  if (!_isMine)
+                    for (final item in const [
+                      ('heart', '❤️'), ('clap', '👏'), ('laugh', '😂'), ('fire', '🔥'),
+                    ])
+                      IconButton(
+                        tooltip: item.$1,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _busy ? null : () => _react(item.$1),
+                        icon: Text(item.$2, style: TextStyle(fontSize: 22, color: reaction == item.$1 ? Colors.amber : null)),
+                      ),
             ),
           ],
         ),
