@@ -113,17 +113,25 @@ void main() {
   test('evicts the least recently accessed media when the device budget is full', () async {
     final store = OfflineContentStore(
       directoryProvider: () async => tempDirectory,
-      client: _QueueClient([_media([1, 2, 3, 4]), _media([5, 6, 7, 8])]),
-      deviceBudgetBytes: 6,
+      client: _QueueClient([
+        _media([1, 2, 3, 4]),
+        _media([5, 6, 7, 8]),
+        _media([9, 10, 11, 12]),
+      ]),
+      deviceBudgetBytes: 8,
       itemLimitBytes: 4,
     );
     const firstUrl = 'https://media.example.com/first.mp4';
     const secondUrl = 'https://media.example.com/second.mp4';
-    await store.savePublicMedia(accountId: 'member-a', url: firstUrl);
-    final second = await store.savePublicMedia(accountId: 'member-a', url: secondUrl);
-    expect(await store.usedBytes(), 4);
-    expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), isNull);
-    expect(await store.findSavedPath(accountId: 'member-a', url: secondUrl), second);
+    const thirdUrl = 'https://media.example.com/third.mp4';
+    final first = await store.savePublicMedia(accountId: 'member-a', url: firstUrl);
+    await store.savePublicMedia(accountId: 'member-a', url: secondUrl);
+    expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), first);
+    final third = await store.savePublicMedia(accountId: 'member-a', url: thirdUrl);
+    expect(await store.usedBytes(), 8);
+    expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), first);
+    expect(await store.findSavedPath(accountId: 'member-a', url: secondUrl), isNull);
+    expect(await store.findSavedPath(accountId: 'member-a', url: thirdUrl), third);
     store.dispose();
   });
 }
