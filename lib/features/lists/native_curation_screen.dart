@@ -62,8 +62,8 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
   }
 
   Future<void> _createList() async {
-    final name = TextEditingController();
-    final description = TextEditingController();
+    var nameValue = '';
+    var descriptionValue = '';
     var visibility = 'private';
     final created = await showDialog<bool>(
       context: context,
@@ -72,10 +72,10 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
           title: const Text('Create a people list'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: name, autofocus: true, maxLength: 60, onChanged: (_) => setDialogState(() {}),
+              TextField(autofocus: true, maxLength: 60, onChanged: (value) => setDialogState(() => nameValue = value),
                 decoration: const InputDecoration(labelText: 'List name', hintText: 'e.g. East African tech voices')),
               const SizedBox(height: 10),
-              TextField(controller: description, maxLength: 240, maxLines: 3,
+              TextField(maxLength: 240, maxLines: 3, onChanged: (value) => descriptionValue = value,
                 decoration: const InputDecoration(labelText: 'What connects these people?')),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
@@ -93,17 +93,17 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
             FilledButton(
-              onPressed: name.text.trim().length < 2 ? null : () => Navigator.pop(dialogContext, true),
+              onPressed: nameValue.trim().length < 2 ? null : () => Navigator.pop(dialogContext, true),
               child: const Text('Create list'),
             ),
           ],
         ),
       ),
     );
-    if (created != true) { name.dispose(); description.dispose(); return; }
+    if (created != true) return;
     setState(() => _busy = true);
     try {
-      await widget.api.createCurationList(name: name.text, description: description.text, visibility: visibility);
+      await widget.api.createCurationList(name: nameValue, description: descriptionValue, visibility: visibility);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your list is ready.')));
       await _load();
@@ -111,7 +111,6 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not create list: $error')));
     } finally {
-      name.dispose(); description.dispose();
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -119,7 +118,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
   Future<void> _manageMembers(Map<String, dynamic> list) async {
     final listId = (list['id'] ?? '').toString();
     if (listId.isEmpty || list['is_owner'] != 1) return;
-    final query = TextEditingController();
+    var queryValue = '';
     var results = <Map<String, dynamic>>[];
     var searching = false;
     var dialogBusy = false;
@@ -128,10 +127,10 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
           Future<void> search() async {
-            if (query.text.trim().length < 2 || searching) return;
+            if (queryValue.trim().length < 2 || searching) return;
             setDialogState(() => searching = true);
             try {
-              final response = await widget.api.searchMembers(query.text.trim());
+              final response = await widget.api.searchMembers(queryValue.trim());
               if (!dialogContext.mounted) return;
               final raw = response['members'];
               setDialogState(() {
@@ -176,7 +175,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
               width: 420,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 TextField(
-                  controller: query,
+                  onChanged: (value) => queryValue = value,
                   decoration: InputDecoration(
                     labelText: 'Search members',
                     suffixIcon: IconButton(
@@ -212,7 +211,6 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
         },
       ),
     );
-    query.dispose();
   }
 
   Future<void> _removeMember(String listId, String userId) async {
@@ -303,9 +301,9 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
   }
 
   Future<void> _createPack() async {
-    final name = TextEditingController();
-    final description = TextEditingController();
-    final search = TextEditingController();
+    var nameValue = '';
+    var descriptionValue = '';
+    var searchValue = '';
     final selected = <Map<String, dynamic>>[];
     final selectedFeedIds = <String>[];
     var visibility = 'public';
@@ -316,10 +314,10 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
           Future<void> findMembers() async {
-            if (search.text.trim().length < 2 || searching) return;
+            if (searchValue.trim().length < 2 || searching) return;
             setDialogState(() => searching = true);
             try {
-              final response = await widget.api.searchMembers(search.text.trim());
+              final response = await widget.api.searchMembers(searchValue.trim());
               if (!dialogContext.mounted) return;
               setDialogState(() {
                 results = _rows(response['members']).take(15).toList();
@@ -339,10 +337,10 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
               width: 460,
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  TextField(controller: name, autofocus: true, maxLength: 60, onChanged: (_) => setDialogState(() {}),
+                  TextField(autofocus: true, maxLength: 60, onChanged: (value) => setDialogState(() => nameValue = value),
                     decoration: const InputDecoration(labelText: 'Pack name', hintText: 'e.g. Kenya’s next builders')),
                   const SizedBox(height: 8),
-                  TextField(controller: description, maxLength: 240, maxLines: 2,
+                  TextField(maxLength: 240, maxLines: 2, onChanged: (value) => descriptionValue = value,
                     decoration: const InputDecoration(labelText: 'Why follow these people?')),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
@@ -369,7 +367,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
                   ),
                   const SizedBox(height: 12),
                   TextField(
-                    controller: search,
+                    onChanged: (value) => searchValue = value,
                     decoration: InputDecoration(
                       labelText: 'Find members to include',
                       suffixIcon: IconButton(
@@ -454,7 +452,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
             actions: [
               TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
               FilledButton(
-                onPressed: name.text.trim().length < 3 || selected.length < 2
+                onPressed: nameValue.trim().length < 3 || selected.length < 2
                     ? null
                     : () => Navigator.pop(dialogContext, true),
                 child: const Text('Create pack'),
@@ -464,12 +462,12 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
         },
       ),
     );
-    if (created != true) { name.dispose(); description.dispose(); search.dispose(); return; }
+    if (created != true) return;
     setState(() => _busy = true);
     try {
       await widget.api.createCurationStarterPack(
-        name: name.text,
-        description: description.text,
+        name: nameValue,
+        description: descriptionValue,
         visibility: visibility,
         memberIds: selected.map((item) => (item['id'] ?? '').toString()).where((id) => id.isNotEmpty).toList(),
         feedIds: selectedFeedIds,
@@ -481,7 +479,6 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not create starter pack: $error')));
     } finally {
-      name.dispose(); description.dispose(); search.dispose();
       if (mounted) setState(() => _busy = false);
     }
   }
