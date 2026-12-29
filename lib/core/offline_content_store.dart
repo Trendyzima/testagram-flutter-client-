@@ -12,10 +12,18 @@ class OfflineContentStore {
   OfflineContentStore({
     http.Client? client,
     this._directoryProvider,
-  }) : _client = client ?? http.Client();
+    this.deviceBudgetBytes = maxDeviceBytes,
+    this.itemLimitBytes = maxItemBytes,
+  }) : _client = client ?? http.Client() {
+    if (deviceBudgetBytes <= 0 || itemLimitBytes <= 0) {
+      throw ArgumentError('Offline storage limits must be positive.');
+    }
+  }
 
   final http.Client _client;
   final Future<Directory> Function()? _directoryProvider;
+  final int deviceBudgetBytes;
+  final int itemLimitBytes;
   static const int maxDeviceBytes = 2 * 1024 * 1024 * 1024;
   static const int maxItemBytes = 512 * 1024 * 1024;
   static const String _indexName = 'index-v1.json';
@@ -129,9 +137,9 @@ class OfflineContentStore {
       throw const HttpException('Only image, video and audio media can be saved.');
     }
     final declared = int.tryParse(response.headers['content-length'] ?? '') ?? response.contentLength;
-    if (declared != null && declared > maxItemBytes) {
+    if (declared != null && declared > itemLimitBytes) {
       await response.stream.drain<void>();
-      throw const HttpException('This media file exceeds the 512 MiB per-item limit.');
+      throw HttpException('This media file exceeds the $itemLimitBytes byte per-item limit.');
     }
 
     final root = await _root();
@@ -144,8 +152,8 @@ class OfflineContentStore {
     try {
       await for (final chunk in response.stream) {
         written += chunk.length;
-        if (written > maxItemBytes) {
-          throw const HttpException('This media file exceeds the 512 MiB per-item limit.');
+        if (written > itemLimitBytes) {
+          throw HttpException('This media file exceeds the $itemLimitBytes byte per-item limit.');
         }
         sink.add(chunk);
       }
@@ -189,19 +197,19 @@ class OfflineContentStore {
   }
 
   Future<void> _makeRoom(List<Map<String, dynamic>> rows, int incoming) async {
-    if (incoming > maxDeviceBytes) {
-      throw const HttpException('Media exceeds the 2 GiB device offline budget.');
+    if (incoming > deviceBudgetBytes) {
+      throw HttpException('Media exceeds the $deviceBudgetBytes byte device offline budget.');
     }
     var used = rows.fold<int>(0, (sum, row) => sum + (row['bytes'] as int));
     final root = await _root();
     rows.sort((a, b) => (a['lastAccessed'] as int).compareTo(b['lastAccessed'] as int));
-    while (used + incoming > maxDeviceBytes && rows.isNotEmpty) {
+    while (used + incoming > deviceBudgetBytes && rows.isNotEmpty) {
       final victim = rows.removeAt(0);
       final file = File('${root.path}/${victim['file']}');
       if (await file.exists()) await file.delete();
       used -= victim['bytes'] as int;
     }
-    if (used + incoming > maxDeviceBytes) {
+    if (used + incoming > deviceBudgetBytes) {
       throw const FileSystemException('Unable to free enough space for offline media.');
     }
   }
@@ -209,7 +217,7 @@ class OfflineContentStore {
   Future<String?> findSavedPath({required String accountId, required String url}) =>
       _serialized(() async {
         final uri = Uri.tryParse(url.trim());
-        if (uri == null || !_isPublicHttps(uri)) return null;
+        if (accountId.trim().isEmpty || uri == null || !_isPublicHttps(uri)) return null;
         final key = _assetKey(accountId, uri);
         final rows = await _readIndex();
         for (final row in rows.where((item) =>
@@ -224,8 +232,8 @@ class OfflineContentStore {
         return null;
       });
 
-  Future<int> usedBytes() async => (await _readIndex()).fold<int>(
-      0, (sum, row) => sum + (row['bytes'] as int));
+  Future<int> usedBytes() => _serialized(() async => (await _readIndex()).fold<int>(
+      0, (sum, row) => sum + (row['bytes'] as int)));
 
   Future<void> removeAccount(String accountId) => _serialized(() async {
     final account = _accountKey(accountId);
