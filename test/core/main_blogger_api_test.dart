@@ -686,4 +686,98 @@ void main() {
   });
 
 
+
+  test('reads Main Stories through the authenticated public Stories endpoint', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'stories': [{
+            'id': 'story_123',
+            'user_id': 'user-1',
+            'body': 'A moment',
+            'audience': 'public',
+            'expires_at': '2026-12-29 12:00:00',
+            'viewer_count': 2,
+            'reaction_count': 1,
+            'viewed': 0,
+          }],
+          'expiresInHours': 24,
+        }), 200);
+      }),
+    );
+    final response = await api.getStories(limit: 80);
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/stories');
+    expect(captured.url.queryParameters['limit'], '80');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(response['stories'].single['id'], 'story_123');
+    expect(response['expiresInHours'], 24);
+    api.close();
+  });
+
+  test('creates text or media Stories without allowing public Blogger media in follower-only Stories', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'created': true, 'story': {'id': 'story_123'}}), 201);
+      }),
+    );
+    await api.createStory(body: 'A moment', audience: 'public');
+    await api.createStory(
+      body: '',
+      audience: 'public',
+      mediaAssetId: 'med_123456789012345678901234',
+    );
+    expect(requests.map((request) => request.url.path), ['/api/stories', '/api/stories']);
+    final textBody = jsonDecode(requests[0].body) as Map<String, dynamic>;
+    expect(textBody, {'body': 'A moment', 'audience': 'public'});
+    final mediaBody = jsonDecode(requests[1].body) as Map<String, dynamic>;
+    expect(mediaBody, {'audience': 'public', 'mediaAssetId': 'med_123456789012345678901234'});
+    expect(
+      () => api.createStory(
+        body: '',
+        audience: 'followers',
+        mediaAssetId: 'med_123456789012345678901234',
+      ),
+      throwsArgumentError,
+    );
+    expect(requests.length, 2, reason: 'Invalid private media combinations must be rejected before network I/O.');
+    api.close();
+  });
+
+  test('records views, reacts to Stories and deletes only validated Story identifiers', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true}), 200);
+      }),
+    );
+    await api.recordStoryView('story_123');
+    await api.reactToStory(storyId: 'story_123', reaction: 'heart');
+    await api.deleteStory('story_123');
+    expect(requests.map((request) => request.method), ['POST', 'POST', 'DELETE']);
+    expect(requests.map((request) => request.url.path), [
+      '/api/stories/view',
+      '/api/stories/reaction',
+      '/api/stories/story_123',
+    ]);
+    expect(jsonDecode(requests[0].body), {'storyId': 'story_123'});
+    expect(jsonDecode(requests[1].body), {'storyId': 'story_123', 'reaction': 'heart'});
+    expect(requests.every((request) => request.headers['authorization']?.startsWith('Bearer ') ?? false), isTrue);
+    expect(() => api.reactToStory(storyId: 'story_123', reaction: 'unknown'), throwsArgumentError);
+    expect(() => api.deleteStory('../unsafe'), throwsArgumentError);
+    api.close();
+  });
+
+
 }
