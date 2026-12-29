@@ -20,7 +20,7 @@ import '../../core/offline_feed_cache.dart';
 import '../../core/offline_content_store.dart';
 import '../video/blogger_video_feed_screen.dart';
 import '../stories/stories_strip.dart';
-import '../settings/mute_preferences_card.dart';
+import '../settings/mute_preferences_card.dart' as mute_preferences;
 import '../video/offline_media_player_screen.dart';
 import '../video/offline_storage_screen.dart';
 import 'profile_avatar_studio.dart';
@@ -1673,7 +1673,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       ),
       const SizedBox(height: 20),
       if ((_me['id'] ?? _me['user_id'] ?? '').toString().isNotEmpty)
-        MutePreferencesCard(
+        mute_preferences.MutePreferencesCard(
           api: widget.api,
           currentUserId: (_me['id'] ?? _me['user_id']).toString(),
         ),
