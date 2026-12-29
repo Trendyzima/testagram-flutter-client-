@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/backend_api.dart';
+import '../../core/main_blogger_api.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/widgets/testagram_state_view.dart';
 import '../../core/widgets/testagram_app_bar.dart';
 
 class KnowledgeHubScreen extends StatefulWidget {
   const KnowledgeHubScreen({super.key, required this.api});
-  final BackendApi api;
+  final MainBloggerApi api;
 
   @override
   State<KnowledgeHubScreen> createState() => _KnowledgeHubScreenState();
