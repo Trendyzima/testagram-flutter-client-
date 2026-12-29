@@ -54,10 +54,113 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     }
     return _request(
       'GET',
-      baseUri.resolve('/api/social/bookmarks').replace(queryParameters: {
+      baseUri.resolve('/api/bookmarks').replace(queryParameters: {
         'limit': '$limit',
         if (cursor != null && cursor.isNotEmpty) 'before': cursor,
       }),
+    );
+  }
+
+  Future<Map<String, dynamic>> getBookmarkCollections() =>
+      _request('GET', baseUri.resolve('/api/bookmark-collections'));
+
+  Future<Map<String, dynamic>> createBookmarkCollection({
+    required String name,
+    String description = '',
+  }) {
+    final normalizedName = name.trim();
+    final normalizedDescription = description.trim();
+    if (normalizedName.isEmpty || normalizedName.length > 80 ||
+        normalizedDescription.length > 280) {
+      throw ArgumentError('Collection names must be 1–80 characters and descriptions at most 280 characters.');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/bookmark-collections'),
+      body: {'name': normalizedName, 'description': normalizedDescription},
+    );
+  }
+
+  Future<Map<String, dynamic>> updateBookmarkCollection({
+    required String collectionId,
+    required String name,
+    String description = '',
+  }) {
+    final id = collectionId.trim();
+    final normalizedName = name.trim();
+    final normalizedDescription = description.trim();
+    if (id.isEmpty || id.length > 80 || normalizedName.isEmpty ||
+        normalizedName.length > 80 || normalizedDescription.length > 280) {
+      throw ArgumentError('A valid collection ID, name and description are required.');
+    }
+    return _request(
+      'PATCH',
+      baseUri.resolve('/api/bookmark-collections/${Uri.encodeComponent(id)}'),
+      body: {'name': normalizedName, 'description': normalizedDescription},
+    );
+  }
+
+  Future<Map<String, dynamic>> deleteBookmarkCollection(String collectionId) {
+    final id = collectionId.trim();
+    if (id.isEmpty || id.length > 80) throw ArgumentError.value(collectionId, 'collectionId');
+    return _request('DELETE', baseUri.resolve('/api/bookmark-collections/${Uri.encodeComponent(id)}'));
+  }
+
+  Future<Map<String, dynamic>> getBookmarkCollectionItems({
+    required String collectionId,
+    int limit = 20,
+    String? cursor,
+    String? query,
+  }) {
+    final id = collectionId.trim();
+    if (id.isEmpty || id.length > 80 || limit < 1 || limit > 50) {
+      throw ArgumentError('A valid collection ID and a limit between 1 and 50 are required.');
+    }
+    return _request(
+      'GET',
+      baseUri.resolve('/api/bookmark-collections/${Uri.encodeComponent(id)}/items').replace(queryParameters: {
+        'limit': '$limit',
+        if (cursor != null && cursor.isNotEmpty) 'before': cursor,
+        if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+      }),
+    );
+  }
+
+  Future<Map<String, dynamic>> addPostToBookmarkCollection({
+    required String collectionId,
+    required String postKey,
+    List<String> tags = const [],
+    String note = '',
+  }) {
+    final id = collectionId.trim();
+    final key = postKey.trim();
+    final normalizedTags = tags.map((tag) => tag.trim().toLowerCase()).where((tag) => tag.isNotEmpty).toSet().toList();
+    if (id.isEmpty || id.length > 80 || key.isEmpty || key.length > 2048 ||
+        normalizedTags.length > 10 || normalizedTags.any((tag) => tag.length > 32) ||
+        note.trim().length > 280) {
+      throw ArgumentError('Invalid collection item, tags or note.');
+    }
+    return _request(
+      'POST',
+      baseUri.resolve('/api/bookmark-collections/${Uri.encodeComponent(id)}/items'),
+      body: {'postKey': key, 'tags': normalizedTags, 'note': note.trim()},
+    );
+  }
+
+  Future<Map<String, dynamic>> removePostFromBookmarkCollection({
+    required String collectionId,
+    required String postKey,
+  }) {
+    final id = collectionId.trim();
+    final key = postKey.trim();
+    if (id.isEmpty || id.length > 80 || key.isEmpty || key.length > 2048) {
+      throw ArgumentError('A valid collection ID and post key are required.');
+    }
+    return _request(
+      'DELETE',
+      baseUri.resolve('/api/bookmark-collections/${Uri.encodeComponent(id)}/items'),
+      body: {'postKey': key},
+      includeDeleteBody: true,
     );
   }
 
@@ -2767,6 +2870,9 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
           case 'PUT':
             return await _client.put(uri, headers: headers, body: jsonEncode(body ?? {}))
                 .timeout(timeout);
+          case 'PATCH':
+            return await _client.patch(uri, headers: headers, body: jsonEncode(body ?? {}))
+                .timeout(timeout);
           case 'DELETE':
             return await _client.delete(uri, headers: headers,
               body: includeDeleteBody ? jsonEncode(body ?? {}) : null).timeout(timeout);
@@ -2787,7 +2893,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     var headers = <String, String>{
       if (authenticated) ...await _headers() else 'Accept': 'application/json',
       ...extraHeaders,
-      if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody)
+      if (body != null || method == 'POST' || method == 'PUT' || method == 'PATCH' || includeDeleteBody)
         'Content-Type': 'application/json',
     };
     var response = await send(headers);
@@ -2799,7 +2905,7 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
       headers = {
         ...await _headers(forceRefresh: true),
         ...extraHeaders,
-        if (body != null || method == 'POST' || method == 'PUT' || includeDeleteBody)
+        if (body != null || method == 'POST' || method == 'PUT' || method == 'PATCH' || includeDeleteBody)
           'Content-Type': 'application/json',
       };
       response = await send(headers);

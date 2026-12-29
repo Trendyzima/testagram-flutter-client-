@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/backend_api.dart';
 import '../threads/threads_screen.dart';
 import '../posts/post_detail_screen.dart';
+import 'bookmark_collections_screen.dart';
 
 class SavedPostsScreen extends StatefulWidget {
   const SavedPostsScreen({super.key, required this.api});
@@ -88,7 +89,18 @@ class _SavedPostsScreenState extends State<SavedPostsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Bookmarks')),
+      appBar: AppBar(
+        title: const Text('Bookmarks'),
+        actions: [
+          IconButton(
+            tooltip: 'Private collections',
+            icon: const Icon(Icons.folder_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => BookmarkCollectionsScreen(api: widget.api),
+            )),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () => _load(reset: true),
         child: _error != null && _posts.isEmpty
