@@ -609,22 +609,9 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     final topics = rawTopics.split(',').map((value) => value.trim())
         .where((value) => value.isNotEmpty).take(8).map((name) {
       final slug = name.toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-          .replaceAll(RegExp(r'^-+|-+
-    final lower = name.toLowerCase();
-    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-    if (lower.endsWith('.png')) return 'image/png';
-    if (lower.endsWith('.gif')) return 'image/gif';
-    if (lower.endsWith('.webp')) return 'image/webp';
-    if (lower.endsWith('.avif')) return 'image/avif';
-    if (lower.endsWith('.webm')) return 'video/webm';
-    if (lower.endsWith('.ogg')) return 'video/ogg';
-    return 'video/mp4';
-  }
-
-  void close() => _api.close();
-}
-), '');
+          .split(RegExp(r'[^a-z0-9]+'))
+          .where((part) => part.isNotEmpty)
+          .join('-');
       return <String, dynamic>{'name': name, 'slug': slug};
     }).toList();
     return <String, dynamic>{
@@ -660,8 +647,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     },
   };
 
-  /// Quora-inspired knowledge screens use the same canonical Main Worker
-  /// question and answer records as the web application.
+  /// Quora-inspired knowledge screens use canonical Main Worker records.
   Future<Map<String, dynamic>> getKnowledgeTopics({
     String? query,
     int limit = 30,
@@ -723,7 +709,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     bool topicsFollowing = false,
   }) async {
     final response = await _request('GET', '/api/questions', query: {
-      'limit': '${limit.clamp(1, 50)}',
+      'limit': limit.clamp(1, 50).toString(),
       'sort': status == 'unanswered' ? 'unanswered' : 'popular',
       if (mine) 'mine': 'true',
       if (following) 'following': 'true',
@@ -789,7 +775,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
       final user = me['user'];
       if (user is Map) viewerId = (user['id'] ?? '').toString();
     } catch (_) {
-      // Public question reads remain available when optional viewer lookup fails.
+      // Public reads remain available when optional viewer lookup fails.
     }
     if (answers.isNotEmpty) {
       try {
@@ -861,9 +847,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   }) =>
       _api.deleteAnswerCitation(answerId: answerId, citationId: citationId);
 
-
-  /// Curated people lists and starter packs are owned by Main and shared with
-  /// the web application through the same canonical endpoints.
+  /// Shared Lists and Starter Packs are canonical Main-owned curation records.
   Future<Map<String, dynamic>> getCuration() =>
       _request('GET', '/api/curation');
 
@@ -879,7 +863,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
       });
 
   Future<Map<String, dynamic>> deleteCurationList(String listId) =>
-      _request('DELETE', '/api/lists/${Uri.encodeComponent(listId)}');
+      _request('DELETE', '/api/lists/' + Uri.encodeComponent(listId));
 
   Future<Map<String, dynamic>> setCurationListMember({
     required String listId,
@@ -888,7 +872,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   }) =>
       _request(
         included ? 'POST' : 'DELETE',
-        '/api/lists/${Uri.encodeComponent(listId)}/members',
+        '/api/lists/' + Uri.encodeComponent(listId) + '/members',
         body: {'userId': userId},
       );
 
@@ -910,12 +894,12 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   Future<Map<String, dynamic>> followCurationStarterPack(String packId) =>
       _request(
         'POST',
-        '/api/starter-packs/${Uri.encodeComponent(packId)}/follow',
+        '/api/starter-packs/' + Uri.encodeComponent(packId) + '/follow',
         body: const {},
       );
 
   Future<Map<String, dynamic>> deleteCurationStarterPack(String packId) =>
-      _request('DELETE', '/api/starter-packs/${Uri.encodeComponent(packId)}');
+      _request('DELETE', '/api/starter-packs/' + Uri.encodeComponent(packId));
 
   static String _mimeFromName(String name) {
     final lower = name.toLowerCase();
