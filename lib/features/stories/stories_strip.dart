@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/backend_api.dart';
@@ -73,7 +73,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                 ),
               ),
               DropdownButtonFormField<String>(
-                value: audience,
+                initialValue: audience,
                 decoration: const InputDecoration(labelText: 'Audience'),
                 items: const [
                   DropdownMenuItem(value: 'public', child: Text('Public')),
@@ -142,6 +142,7 @@ class _StoriesStripState extends State<StoriesStrip> {
             final media = _mediaUri(story);
             final mime = (story['mime_type'] ?? '').toString();
             final activeReaction = (story['my_reaction'] ?? '').toString();
+            final viewerCount = story['viewer_count'] ?? 0;
             return AlertDialog(
               title: Text((story['display_name'] ?? 'Story').toString()),
               content: ConstrainedBox(
@@ -175,7 +176,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                       Navigator.pop(dialogContext);
                       await _viewers(story);
                     },
-                    child: Text('Viewers (' + (story['viewer_count'] ?? 0).toString() + ')'),
+                    child: Text('Viewers ($viewerCount)'),
                   )
                 else
                   for (final entry in const [('heart', '❤️'), ('clap', '👏'), ('laugh', '😂'), ('fire', '🔥')])
@@ -220,7 +221,8 @@ class _StoriesStripState extends State<StoriesStrip> {
                       if (confirmed != true) return;
                       try {
                         await widget.api.deleteSocialStory(id);
-                        if (mounted) Navigator.pop(dialogContext);
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
                         await _load();
                       } catch (error) {
                         if (mounted) _message(error.toString());
