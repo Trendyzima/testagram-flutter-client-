@@ -545,6 +545,44 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   Future<Map<String, dynamic>> getSuggestedMembers() =>
       _request('GET', '/api/members/suggested');
 
+  /// Search public member cards for the signed-in member's mute controls.
+  Future<Map<String, dynamic>> searchMembers(String query) {
+    final value = query.trim();
+    if (value.length < 2 || value.length > 80) {
+      throw ArgumentError.value(query, 'query', 'Member search must contain 2–80 characters.');
+    }
+    return _request('GET', '/api/members', query: {'q': value});
+  }
+
+  /// Read the authenticated member's private muted-account and keyword lists.
+  Future<Map<String, dynamic>> getMutePreferences() =>
+      _request('GET', '/api/mutes');
+
+  Future<Map<String, dynamic>> setMutedMember({
+    required String userId,
+    required bool muted,
+  }) {
+    final id = userId.trim();
+    if (id.isEmpty || id.length > 128) throw ArgumentError.value(userId, 'userId');
+    return _request(muted ? 'POST' : 'DELETE', '/api/mutes', body: {'userId': id});
+  }
+
+  Future<Map<String, dynamic>> setMutedKeyword({
+    required String keyword,
+    required bool muted,
+  }) {
+    final value = keyword.trim().toLowerCase();
+    if (value.length < 2 || value.length > 80) {
+      throw ArgumentError.value(keyword, 'keyword', 'Muted keywords must contain 2–80 characters.');
+    }
+    return _request(
+      muted ? 'POST' : 'DELETE',
+      '/api/mutes/keywords',
+      body: {'keyword': value},
+    );
+  }
+
+
   /// Reads metadata-only direct-message inbox. Message bodies are never returned.
   Future<Map<String, dynamic>> getMessageInbox() =>
       _request('GET', '/api/messages');
