@@ -28,7 +28,7 @@ void main() {
     });
 
     test('keeps compose separate from the Ask workspace', () {
-      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://compose')), 8);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://compose')), 9);
     });
   });
 }
