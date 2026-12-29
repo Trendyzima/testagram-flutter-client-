@@ -15,6 +15,7 @@ import '../../core/testagram_deep_link.dart';
 import 'main_blogger_navigation.dart';
 import '../video/blogger_video_feed_screen.dart';
 import '../stories/stories_strip.dart';
+import '../settings/mute_preferences_card.dart';
 import 'profile_avatar_studio.dart';
 
 class MainBloggerShell extends StatefulWidget {
@@ -1320,6 +1321,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         onSaved: _refreshAccount,
       ),
       const SizedBox(height: 20),
+      if ((_me['id'] ?? _me['user_id'] ?? '').toString().isNotEmpty)
+        MutePreferencesCard(
+          api: widget.api,
+          currentUserId: (_me['id'] ?? _me['user_id']).toString(),
+        ),
+      const SizedBox(height: 12),
       Card(
         child: ListTile(
           leading: const Icon(Icons.public_rounded),
