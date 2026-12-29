@@ -528,24 +528,26 @@ class OfflineContentStore {
     return '.media';
   }
 
-  Future<void> _makeRoom(List<Map<String, dynamic>> rows, int incoming) async {
+  Future<List<Map<String, dynamic>>> _makeRoom(
+    List<Map<String, dynamic>> rows,
+    int incoming,
+  ) async {
     if (incoming > deviceBudgetBytes) {
       throw HttpException('Media exceeds the $deviceBudgetBytes byte device offline budget.');
     }
     var used = rows.fold<int>(0, (sum, row) => sum + (row['bytes'] as int));
-    final root = await _root();
     rows.sort((a, b) => (a['lastAccessed'] as int).compareTo(b['lastAccessed'] as int));
+    final evicted = <Map<String, dynamic>>[];
     while (used + incoming > deviceBudgetBytes && rows.isNotEmpty) {
       final victim = rows.removeAt(0);
-      final file = File('${root.path}/${victim['file']}');
-      if (await file.exists()) await file.delete();
+      evicted.add(victim);
       used -= victim['bytes'] as int;
     }
     if (used + incoming > deviceBudgetBytes) {
       throw const FileSystemException('Unable to free enough space for offline media.');
     }
+    return evicted;
   }
-
   Future<String?> findSavedPath({required String accountId, required String url}) =>
       _serialized(() async {
         final uri = Uri.tryParse(url.trim());
