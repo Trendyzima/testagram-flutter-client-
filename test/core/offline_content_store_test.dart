@@ -192,4 +192,87 @@ void main() {
     expect(await store.findSavedPath(accountId: 'member-a', url: thirdUrl), third);
     store.dispose();
   });
+
+  test('reconciles missing and orphaned media before reporting usage', () async {
+    final store = OfflineContentStore(
+      directoryProvider: () async => tempDirectory,
+      client: _FixedClient(_media([1, 2, 3])),
+      deviceBudgetBytes: 16,
+      itemLimitBytes: 8,
+    );
+    final saved = await store.savePublicMedia(
+      accountId: 'member-a',
+      url: 'https://media.example.com/saved.mp4',
+    );
+    await File(saved).delete();
+
+    final root = Directory('${tempDirectory.path}/blueski-offline-content-v1');
+    final orphan = File('${root.path}/${List.filled(64, "c").join()}.mp4');
+    final partial = File('${root.path}/${List.filled(64, "d").join()}.mp4.part');
+    await orphan.writeAsBytes([9, 8]);
+    await partial.writeAsBytes([7]);
+
+    expect(await store.usedBytes(), 0);
+    expect(await orphan.exists(), isFalse);
+    expect(await partial.exists(), isFalse);
+    store.dispose();
+  });
+
+  test('preserves previous media when index persistence fails during eviction', () async {
+    var writes = 0;
+    final store = OfflineContentStore(
+      directoryProvider: () async => tempDirectory,
+      client: _QueueClient([_media([1, 2, 3, 4]), _media([5, 6, 7, 8])]),
+      deviceBudgetBytes: 4,
+      itemLimitBytes: 4,
+      indexWriter: (file, content) async {
+        writes++;
+        if (writes == 2) {
+          throw const FileSystemException('Simulated index persistence failure.');
+        }
+        final temporary = File('${file.path}.test-tmp');
+        await temporary.writeAsString(content, flush: true);
+        await temporary.rename(file.path);
+      },
+    );
+    const firstUrl = 'https://media.example.com/first.mp4';
+    const secondUrl = 'https://media.example.com/second.mp4';
+    final first = await store.savePublicMedia(accountId: 'member-a', url: firstUrl);
+
+    await expectLater(
+      store.savePublicMedia(accountId: 'member-a', url: secondUrl),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await File(first).exists(), isTrue);
+    expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), first);
+    expect(await store.usedBytes(), 4);
+    store.dispose();
+  });
+
+  test('failed media responses do not evict previously saved media', () async {
+    final store = OfflineContentStore(
+      directoryProvider: () async => tempDirectory,
+      client: _QueueClient([
+        _media([1, 2, 3, 4]),
+        http.StreamedResponse(const Stream<List<int>>.empty(), 503),
+      ]),
+      deviceBudgetBytes: 4,
+      itemLimitBytes: 4,
+    );
+    const firstUrl = 'https://media.example.com/first.mp4';
+    final first = await store.savePublicMedia(accountId: 'member-a', url: firstUrl);
+
+    await expectLater(
+      store.savePublicMedia(
+        accountId: 'member-a',
+        url: 'https://media.example.com/unavailable.mp4',
+      ),
+      throwsA(isA<HttpException>()),
+    );
+    expect(await File(first).exists(), isTrue);
+    expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), first);
+    expect(await store.usedBytes(), 4);
+    store.dispose();
+  });
+
 }
