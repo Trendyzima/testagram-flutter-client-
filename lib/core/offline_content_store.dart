@@ -116,8 +116,21 @@ class OfflineContentStore {
     final lastAccessed = row['lastAccessed'];
     final contentType = row['contentType'];
     final rawUrl = row['url'];
-    if (key is! String || !RegExp(r'^[a-f0-9]{64}
-
+    if (key is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(key) ||
+        account is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(account) ||
+        filename is! String ||
+        !RegExp('^' + RegExp.escape(key) + r'\.(?:webm|mp4|mp3|ogg|png|webp|gif|jpg|media)$').hasMatch(filename) ||
+        bytes is! int || bytes < 0 || bytes > itemLimitBytes ||
+        savedAt is! int || lastAccessed is! int ||
+        contentType is! String ||
+        !(contentType.startsWith('image/') || contentType.startsWith('video/') ||
+          contentType.startsWith('audio/')) ||
+        rawUrl is! String) {
+      return false;
+    }
+    final uri = Uri.tryParse(rawUrl);
+    return uri != null && _isPublicHttps(uri);
+  }
   /// Downloads an explicitly selected public asset. Authenticated/private
   /// endpoints are deliberately not supported by this store.
   Future<String> savePublicMedia({
