@@ -20,6 +20,8 @@ void main() {
     test('keeps the existing primary social destinations stable', () {
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://home')), 0);
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://explore')), 1);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://events')), 1);
+      expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('https://blueski.top/events')), 1);
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://search')), 2);
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://videos')), 3);
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('testagram://notifications')), 4);
