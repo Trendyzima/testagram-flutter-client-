@@ -113,7 +113,9 @@ class OfflineFeedCache {
   Future<Map<String, dynamic>?> readLatest({String? expectedAccountId}) async {
     final id = await _storage.read(key: _latestKey);
     if (id == null || id.isEmpty ||
-        (expectedAccountId != null && expectedAccountId.isNotEmpty && id != expectedAccountId)) return null;
+        (expectedAccountId != null && expectedAccountId.isNotEmpty && id != expectedAccountId)) {
+      return null;
+    }
     final raw = await _storage.read(key: _key(id));
     if (raw == null || raw.isEmpty) return null;
     try {
