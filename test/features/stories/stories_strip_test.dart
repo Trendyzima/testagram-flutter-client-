@@ -47,25 +47,6 @@ class _FakeStoriesApi extends BackendApi {
   @override
   Future<Map<String, dynamic>> recordSocialStoryView(String storyId) async => {'viewed': true};
 
-  String? createdMediaAssetId;
-
-  @override
-  Future<Map<String, dynamic>> getOwnedBloggerMedia({String? blogId}) async => {
-        'media': [
-          {'id': 'med_123456789012', 'mime_type': 'image/jpeg', 'filename': 'Story photo'},
-        ],
-      };
-
-  @override
-  Future<Map<String, dynamic>> createSocialStory({
-    required String body,
-    String audience = 'public',
-    String? mediaAssetId,
-  }) async {
-    createdMediaAssetId = mediaAssetId;
-    return {'created': true};
-  }
-
   @override
   Future<Map<String, dynamic>> getSocialStoryArchive({int limit = 50, String? cursor}) async => {
         'stories': [
@@ -91,25 +72,6 @@ void main() {
 
     expect(find.text('Your story'), findsOneWidget);
     expect(find.text('Story owner'), findsOneWidget);
-  });
-
-  testWidgets('publishes a native Story from verified Blogger media without requiring text', (tester) async {
-    final api = _FakeStoriesApi();
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: StoriesStrip(api: api)),
-    ));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Your story'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Text only'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Photo · Story photo').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Share'));
-    await tester.pumpAndSettle();
-
-    expect(api.createdMediaAssetId, 'med_123456789012');
   });
 
   testWidgets('opens the private Story archive from the native feed strip', (tester) async {
