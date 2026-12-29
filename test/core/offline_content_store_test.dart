@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -60,6 +61,52 @@ void main() {
     store.dispose();
   });
 
+  test('rejects IP literals and local/internal media hosts before network access', () async {
+    final store = OfflineContentStore(
+      directoryProvider: () async => tempDirectory,
+      client: _FixedClient(http.StreamedResponse(const Stream<List<int>>.empty(), 200)),
+    );
+    for (final url in <String>[
+      'https://127.0.0.1/video.mp4',
+      'https://192.168.1.10/video.mp4',
+      'https://[::1]/video.mp4',
+      'https://router.local/video.mp4',
+      'https://media.internal/video.mp4',
+    ]) {
+      await expectLater(
+        store.savePublicMedia(accountId: 'member-1', url: url),
+        throwsArgumentError,
+      );
+    }
+    store.dispose();
+  });
+
+  test('ignores index rows with path traversal filenames', () async {
+    final root = Directory('${tempDirectory.path}/blueski-offline-content-v1');
+    await root.create(recursive: true);
+    final victim = File('${tempDirectory.path}/victim.mp4');
+    await victim.writeAsBytes([1, 2, 3, 4]);
+    final index = File('${root.path}/index-v1.json');
+    await index.writeAsString(jsonEncode([
+      {
+        'key': 'b' * 64,
+        'account': 'a' * 64,
+        'file': '../victim.mp4',
+        'bytes': 4,
+        'contentType': 'video/mp4',
+        'savedAt': 1,
+        'lastAccessed': 1,
+        'url': 'https://media.example.com/victim.mp4',
+      },
+    ]));
+    final store = OfflineContentStore(
+      directoryProvider: () async => tempDirectory,
+      client: _FixedClient(http.StreamedResponse(const Stream<List<int>>.empty(), 200)),
+    );
+    expect(await store.usedBytes(), 0);
+    expect(await victim.exists(), isTrue);
+    store.dispose();
+  });
   test('rejects empty account scope', () async {
     final store = OfflineContentStore(
       directoryProvider: () async => tempDirectory,
