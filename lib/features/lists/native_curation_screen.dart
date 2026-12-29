@@ -246,13 +246,42 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
       final response = await widget.api.followCurationStarterPack((pack['id'] ?? '').toString());
       final followed = response['followed'] ?? 0;
       final feeds = response['followedFeeds'] ?? 0;
+      final already = response['alreadyFollowing'] ?? 0;
+      final alreadyFeeds = response['alreadyFollowingFeeds'] ?? 0;
+      final skipped = response['skipped'] ?? 0;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Followed $followed people and $feeds feeds.')),
-      );
+      final summary = StringBuffer('Followed $followed new people and $feeds new feeds');
+      if (already > 0) summary.write(' · already following $already people');
+      if (alreadyFeeds > 0) summary.write(' · already following $alreadyFeeds feeds');
+      if (skipped > 0) summary.write(' · $skipped private or unavailable accounts skipped');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$summary.')));
       await _load();
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not follow starter pack: $error')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _deletePack(Map<String, dynamic> pack) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this starter pack?'),
+        content: const Text('Existing follows are independent and will not be removed.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.deleteCurationStarterPack((pack['id'] ?? '').toString());
+      await _load();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete starter pack: $error')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -530,7 +559,17 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
                               child: Padding(
                                 padding: const EdgeInsets.all(12),
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text((pack['name'] ?? 'Starter pack').toString(), style: Theme.of(context).textTheme.titleMedium),
+                                  Row(children: [
+                                    Expanded(child: Text((pack['name'] ?? 'Starter pack').toString(), style: Theme.of(context).textTheme.titleMedium)),
+                                    if (pack['is_owner'] == 1)
+                                      PopupMenuButton<String>(
+                                        enabled: !_busy,
+                                        onSelected: (value) { if (value == 'delete') _deletePack(pack); },
+                                        itemBuilder: (_) => const [
+                                          PopupMenuItem(value: 'delete', child: Text('Delete starter pack')),
+                                        ],
+                                      ),
+                                  ]),
                                   if ((pack['description'] ?? '').toString().isNotEmpty)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 4),
