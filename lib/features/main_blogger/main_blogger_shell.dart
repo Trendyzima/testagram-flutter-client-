@@ -1269,13 +1269,17 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         await _offlineContentStore.savePublicMedia(accountId: accountId, url: url);
       }
       final used = await _offlineContentStore.usedBytes();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Saved post media offline · ${(used / (1024 * 1024)).toStringAsFixed(1)} MiB of 2 GiB used'),
-      ));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Saved post media offline · ${(used / (1024 * 1024)).toStringAsFixed(1)} MiB of 2 GiB used'),
+        ));
+      }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save post media: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save post media: $error')),
+        );
+      }
     }
   }
 
