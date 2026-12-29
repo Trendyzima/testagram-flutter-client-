@@ -111,11 +111,14 @@ class OfflineFeedCache {
   }
 
   Future<Map<String, dynamic>?> readLatest({String? expectedAccountId}) async {
-    final id = await _storage.read(key: _latestKey);
-    if (id == null || id.isEmpty ||
-        (expectedAccountId != null && expectedAccountId.isNotEmpty && id != expectedAccountId)) {
-      return null;
-    }
+    // Prefer the explicitly authenticated account's snapshot. The global
+    // latest pointer is only a fallback for startup before identity is known;
+    // it must never hide another account's independently cached feed.
+    final expected = expectedAccountId?.trim() ?? '';
+    final id = expected.isNotEmpty
+        ? expected
+        : await _storage.read(key: _latestKey);
+    if (id == null || id.isEmpty) return null;
     final raw = await _storage.read(key: _key(id));
     if (raw == null || raw.isEmpty) return null;
     try {
