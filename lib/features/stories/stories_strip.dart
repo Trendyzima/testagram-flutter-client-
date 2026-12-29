@@ -571,29 +571,42 @@ class _StoryViewerState extends State<_StoryViewer> with WidgetsBindingObserver 
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         titleSpacing: 0,
-        title: Row(children: [
-          CircleAvatar(
-            radius: 17,
-            backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
-            child: avatar.startsWith('https://') ? null : const Icon(Icons.person_outline, size: 18),
-          ),
-          const SizedBox(width: 9),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
-              Text(_remaining(), style: const TextStyle(fontSize: 11, color: Colors.white70)),
-            ],
-          )),
-        ]),
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 17,
+              backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+              child: avatar.startsWith('https://') ? null : const Icon(Icons.person_outline, size: 18),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+                  Text(_remaining(), style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                ],
+              ),
+            ),
+          ],
+        ),
         actions: [
-          if (_isMine) IconButton(tooltip: 'Delete Story', onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline)),
+          if (_isMine)
+            IconButton(
+              tooltip: 'Delete Story',
+              onPressed: _busy ? null : _delete,
+              icon: const Icon(Icons.delete_outline),
+            ),
         ],
       ),
       body: SafeArea(
         child: Column(
           children: [
-            LinearProgressIndicator(value: (_index + 1) / widget.stories.length, backgroundColor: Colors.white24, color: Colors.white),
+            LinearProgressIndicator(
+              value: (_index + 1) / widget.stories.length,
+              backgroundColor: Colors.white24,
+              color: Colors.white,
+            ),
             Expanded(
               child: GestureDetector(
                 onTapUp: (details) {
@@ -611,29 +624,41 @@ class _StoryViewerState extends State<_StoryViewer> with WidgetsBindingObserver 
                           width: double.infinity,
                           padding: const EdgeInsets.fromLTRB(20, 40, 20, 22),
                           decoration: const BoxDecoration(
-                            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black87]),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.transparent, Colors.black87],
+                            ),
                           ),
-                          child: Text(body, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w600)),
+                          child: Text(
+                            body,
+                            style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w600),
+                          ),
                         ),
                       ),
                     Positioned(
                       left: 8,
-                      child: IconButton(onPressed: _index == 0 ? null : () => unawaited(_move(-1)), icon: const Icon(Icons.chevron_left, color: Colors.white, size: 34)),
+                      child: IconButton(
+                        onPressed: _index == 0 ? null : () => unawaited(_move(-1)),
+                        icon: const Icon(Icons.chevron_left, color: Colors.white, size: 34),
+                      ),
                     ),
                     Positioned(
                       right: 8,
-                      child: IconButton(onPressed: _index >= widget.stories.length - 1 ? null : () => unawaited(_move(1)), icon: const Icon(Icons.chevron_right, color: Colors.white, size: 34)),
+                      child: IconButton(
+                        onPressed: _index >= widget.stories.length - 1 ? null : () => unawaited(_move(1)),
+                        icon: const Icon(Icons.chevron_right, color: Colors.white, size: 34),
+                      ),
                     ),
-              ),
                   ],
-              ),
                 ),
               ),
             ),
-            if (_error != null) Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
-            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
               child: Row(
@@ -644,16 +669,22 @@ class _StoryViewerState extends State<_StoryViewer> with WidgetsBindingObserver 
                   const Spacer(),
                   if (!_isMine)
                     for (final item in const [
-                      ('heart', '❤️'), ('clap', '👏'), ('laugh', '😂'), ('fire', '🔥'),
+                      ('heart', '❤️'),
+                      ('clap', '👏'),
+                      ('laugh', '😂'),
+                      ('fire', '🔥'),
                     ])
                       IconButton(
                         tooltip: item.$1,
                         visualDensity: VisualDensity.compact,
                         onPressed: _busy ? null : () => _react(item.$1),
-                        icon: Text(item.$2, style: TextStyle(fontSize: 22, color: reaction == item.$1 ? Colors.amber : null)),
+                        icon: Text(
+                          item.$2,
+                          style: TextStyle(fontSize: 22, color: reaction == item.$1 ? Colors.amber : null),
+                        ),
                       ),
                 ],
-            ),
+              ),
             ),
           ],
         ),
