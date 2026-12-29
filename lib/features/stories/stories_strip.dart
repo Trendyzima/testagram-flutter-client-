@@ -18,6 +18,7 @@ class _StoriesStripState extends State<StoriesStrip> {
   String _accountId = '';
   bool _loading = true;
   bool _busy = false;
+  bool _archiveAvailable = false;
   String? _error;
 
   Map<String, dynamic> _payload(Map<String, dynamic> value) {
@@ -30,10 +31,18 @@ class _StoriesStripState extends State<StoriesStrip> {
     try {
       final profile = _payload(await widget.api.getMyProfile());
       final response = _payload(await widget.api.getSocialStories(limit: 80));
+      var archiveAvailable = false;
+      try {
+        await widget.api.getSocialStoryArchive(limit: 1);
+        archiveAvailable = true;
+      } catch (_) {
+        archiveAvailable = false;
+      }
       final rows = response['stories'];
       if (!mounted) return;
       setState(() {
         _accountId = (profile['id'] ?? '').toString();
+        _archiveAvailable = archiveAvailable;
         _stories = rows is List
             ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
             : <Map<String, dynamic>>[];
@@ -232,13 +241,14 @@ class _StoriesStripState extends State<StoriesStrip> {
               ),
               actions: [
                 if (owner) ...[
-                  TextButton(
-                    onPressed: _busy ? null : () async {
-                      await _archive(story);
-                      if (dialogContext.mounted) Navigator.pop(dialogContext);
-                    },
-                    child: const Text('Archive'),
-                  ),
+                  if (_archiveAvailable)
+                    TextButton(
+                      onPressed: _busy ? null : () async {
+                        await _archive(story);
+                        if (dialogContext.mounted) Navigator.pop(dialogContext);
+                      },
+                      child: const Text('Archive'),
+                    ),
                   TextButton(
                     onPressed: () async {
                       Navigator.pop(dialogContext);
@@ -540,11 +550,12 @@ class _StoriesStripState extends State<StoriesStrip> {
                         imageUrl: (story['avatar_url'] ?? '').toString(),
                         onTap: _busy ? null : () => _open(story),
                       ),
-                    TextButton.icon(
-                      onPressed: _busy ? null : _showArchive,
-                      icon: const Icon(Icons.archive_outlined),
-                      label: const Text('Archive'),
-                    ),
+                    if (_archiveAvailable)
+                      TextButton.icon(
+                        onPressed: _busy ? null : _showArchive,
+                        icon: const Icon(Icons.archive_outlined),
+                        label: const Text('Archive'),
+                      ),
                   ],
                 ),
     );
