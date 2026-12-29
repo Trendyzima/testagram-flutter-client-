@@ -1,6 +1,6 @@
 # Testagram hybrid social + knowledge screen system
 
-Status: design and implementation contract; not a claim of shipped UI or backend readiness.
+Status: native Ask and Lists/Starter Packs implementation is in PR #313; the companion web navigation and Events workspace are in PR #930. These changes are under CI review and are not claimed as production-deployed.
 
 ## Product objective
 
@@ -15,13 +15,9 @@ These are interaction references only. Testagram owns its visual identity, code,
 ## Navigation information architecture
 
 ### Mobile primary navigation
-1. Home — default social timeline with For you / Following / Latest lanes.
-2. Discover — search, topics, people and curated discovery.
-3. Ask — dedicated Questions & Answers hub; a creation action opens the question composer.
-4. Notifications — mentions, replies, answer activity, follows and moderation notices.
-5. More — profile, video, shorts, threads, polls, communities/groups, Pages, Events, Marketplace, live sessions and settings. Each entry remains hidden or explicitly unavailable until its Main API journey is verified. Profile remains a first-class destination inside More until the mobile navigation can accommodate a sixth primary item.
+The current Main-authenticated Flutter shell retains its seven existing primary destinations: Home, Explore, Search, Reels, Notifications, Messages and Profile. Ask and Lists & Starter Packs are available as dedicated secondary workspaces from the app-bar actions; this keeps the bottom navigation focused rather than adding a crowded eighth or ninth destination. Compose remains a contextual action and keeps its own tab and return destination.
 
-Use a persistent bottom navigation bar with clear selected states, labels and safe-area handling. Compose is a contextual action, not a sixth destination. The Ask destination must not be linked to a fake local data source: until Backend Q&A routes are merged and deployed, show an explicit unavailable state and do not fabricate question cards or successful submissions.
+Use clear selected states, labels and safe-area handling. Ask is connected to MainBloggerApi and the canonical Main Worker topic/question/answer/citation routes; it is not a local mock. Lists & Starter Packs uses the Main-owned curation, list and starter-pack routes. Validated Ask and list deep links open their owning workspace. Events deep links currently fall back to the Communities destination in the native shell; the dedicated Events workspace is implemented in the web application.
 
 ### Tablet and desktop
 Use a three-column social layout at wide breakpoints:
@@ -48,6 +44,7 @@ At medium widths collapse the left rail to icons and hide the right rail. At mob
 - Do not expose remote protocol APIs or call Algorithm directly from Flutter.
 
 ### 3. Ask / knowledge hub
+- Status: implemented in the native shell through MainBloggerApi and the shared KnowledgeHubApi interface; web Ask/Questions remains a first-class route.
 - Tabs: For you, Following topics, Unanswered, Answered, Your questions.
 - Question card: title, short body excerpt, topic chips, author, answer count, freshness and visibility marker where authorized.
 - Question detail: full prompt, topics, author, status, accepted-answer marker, answer list, follow-question action and answer composer.
@@ -75,9 +72,12 @@ At medium widths collapse the left rail to icons and hide the right rail. At mob
 - Moderation, deletion, visibility and block rules are enforced by Backend, not hidden client-side heuristics.
 
 ### 7. Lists and custom feeds
-- User-created lists and list membership only after Backend routes exist.
+- Status: the native Lists & Starter Packs workspace is implemented in PR #313 and uses Main-owned `/api/curation`, `/api/lists` and `/api/starter-packs` routes.
+- Members can create private/public lists, search and add members, remove members and delete owned lists. Public/private visibility and blocked-account checks remain server-enforced.
+- Starter packs support member selection, public/private visibility and idempotent follow reconciliation. Following a pack never grants access to private profiles or feeds.
+- Custom feeds remain a separate capability with their own rules and ranking controls; do not merge their data model into people lists.
 - Chronological ordering must be available and clearly labeled.
-- Feed settings and lane context explain whether results are ranked or chronological. The Backend response's `ranking_mode` is authoritative: `algorithm` means the Algorithm supplied the ordering; `chronological` means the Backend returned chronological fallback/order. Do not infer successful ranking from the selected lane name.
+- Feed settings and lane context explain whether results are ranked or chronological. The Main response's `ranking_mode` is authoritative: `algorithm` means the Algorithm supplied the ordering; `chronological` means Main returned chronological fallback/order. Do not infer successful ranking from the selected lane name.
 
 ### 8. Federation-aware content
 - Show source network/provenance for remote items and a clear distinction between local and remote actions.
@@ -97,6 +97,7 @@ At medium widths collapse the left rail to icons and hide the right rail. At mob
 
 ## 11. Facebook-inspired Groups, Pages and Events
 
+- Status: the web application has a dedicated cross-community Events workspace in PR #930. It selects communities, reuses the existing event calendar/API, and preserves membership visibility and RSVP rules. The native shell currently routes Events deep links to Communities rather than claiming a dedicated native Events screen.
 - Group directory: public/private/hidden visibility, topic/category, member count, rules and join eligibility.
 - Group detail: feed, pinned rules/content, member roster where allowed, roles, join requests/invites, post approval, reports and moderation decisions.
 - Page experience: page identity and branding, owner/admin/editor roles, follower state, published content, events and action links.
@@ -110,7 +111,7 @@ At medium widths collapse the left rail to icons and hide the right rail. At mob
 - Composer: select media from the member's own Blogger publishing flow, set audience, preview, publish and show the canonical publishing result.
 - Viewer lists, reactions and replies are privacy-controlled. Expiry is enforced server-side, not only by hiding a client card.
 - Highlights/archive are opt-in and have explicit audience and deletion controls.
-- No Stories UI should imply availability until Main exposes authenticated create/read/viewer/reaction/delete routes and expiry cleanup.
+- The existing native Stories tray/viewer remains integrated with the current story service; do not add a second Stories model or duplicate route. Expiry, audience and viewer authorization remain server-enforced.
 
 ## 13. Live audio and video
 
