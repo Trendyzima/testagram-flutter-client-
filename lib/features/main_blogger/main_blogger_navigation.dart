@@ -19,7 +19,7 @@ int? mainBloggerTabForDeepLink(TestagramDeepLink? link) {
         'notifications' || 'follow-requests' || 'mentions' => 4,
         'messages' || 'inbox' || 'calls' => 5,
         'profile' || 'settings' || 'creator' || 'about' || 'moderation' || 'monetization' => 6,
-        'compose' => 8,
+        'compose' => 9,
         _ => null,
       };
     case TestagramDeepLinkKind.profileUsername:
