@@ -145,8 +145,8 @@ void main() {
     await tester.tap(find.text('Build pack'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).first, 'East African builders');
-    await tester.enterText(find.byType(TextField).last, 'Kenya');
+    await tester.enterText(find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.labelText == 'Pack name'), 'East African builders');
+    await tester.enterText(find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.labelText == 'Find members to include'), 'Kenya');
     await tester.tap(find.byIcon(Icons.search).last);
     await tester.pumpAndSettle();
 
