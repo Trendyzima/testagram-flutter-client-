@@ -25,8 +25,8 @@ class OfflineFeedCache {
     final rawContent = row['content'];
     final content = rawContent is Map ? (rawContent[r'$t'] ?? '').toString() : (rawContent ?? '').toString();
     final safeContent = content
-        .replaceAll(RegExp(r'<script\\b[^>]*>[\\s\\S]*?</script>', caseSensitive: false), ' ')
-        .replaceAll(RegExp(r'<style\\b[^>]*>[\\s\\S]*?</style>', caseSensitive: false), ' ');
+        .replaceAll(RegExp(r'<script\b[^>]*>[\s\S]*?</script>', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false), ' ');
     final links = row['link'];
     final safeLinks = links is List
         ? links.whereType<Map>().where((item) => item['rel'] == 'alternate' &&
