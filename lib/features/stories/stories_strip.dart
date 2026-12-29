@@ -170,15 +170,22 @@ class _StoriesStripState extends State<StoriesStrip> {
                 ),
               ),
               actions: [
-                if (owner)
+                if (owner) ...[
+                  TextButton(
+                    onPressed: _busy ? null : () async {
+                      await _archive(story);
+                      if (dialogContext.mounted) Navigator.pop(dialogContext);
+                    },
+                    child: const Text('Archive'),
+                  ),
                   TextButton(
                     onPressed: () async {
                       Navigator.pop(dialogContext);
                       await _viewers(story);
                     },
                     child: Text('Viewers ($viewerCount)'),
-                  )
-                else
+                  ),
+                ] else
                   for (final entry in const [('heart', '❤️'), ('clap', '👏'), ('laugh', '😂'), ('fire', '🔥')])
                     IconButton(
                       tooltip: entry.$1,
@@ -239,6 +246,108 @@ class _StoriesStripState extends State<StoriesStrip> {
     } catch (error) {
       if (mounted) _message(error.toString());
     }
+  }
+
+  Future<void> _archive(Map<String, dynamic> story) async {
+    final id = (story['id'] ?? '').toString();
+    if (id.isEmpty) return;
+    try {
+      await widget.api.archiveSocialStory(id);
+      if (mounted) _message('Story saved to your private archive.');
+    } catch (error) {
+      if (mounted) _message(error.toString());
+    }
+  }
+
+  Future<void> _showArchive() async {
+    final archived = <Map<String, dynamic>>[];
+    String? cursor;
+    var hasMore = true;
+    var loading = false;
+    var initialRequested = false;
+    String? error;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Future<void> loadMore() async {
+            if (loading || !hasMore) return;
+            setSheetState(() { loading = true; error = null; });
+            try {
+              final response = _payload(await widget.api.getSocialStoryArchive(limit: 50, cursor: cursor));
+              final rows = response['stories'];
+              if (rows is List) {
+                archived.addAll(rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)));
+              }
+              final next = (response['next_cursor'] ?? '').toString();
+              cursor = next.isEmpty ? null : next;
+              hasMore = response['has_more'] == true && cursor != null;
+            } catch (cause) {
+              error = cause.toString();
+            } finally {
+              if (sheetContext.mounted) setSheetState(() => loading = false);
+            }
+          }
+
+          if (!initialRequested) {
+            initialRequested = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) => loadMore());
+          }
+
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * .72,
+              child: Column(
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Your Story archive', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Text('Only you can see saved Stories after their 24-hour feed expiry.'),
+                  ),
+                  if (error != null) Padding(padding: const EdgeInsets.all(12), child: Text(error!)),
+                  Expanded(
+                    child: archived.isEmpty && !loading && error == null
+                        ? const Center(child: Text('Your archive is empty.'))
+                        : ListView(
+                            children: archived.map((story) => ListTile(
+                              title: Text((story['body'] ?? 'Photo or video Story').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                              subtitle: Text((story['archived_at'] ?? story['created_at'] ?? '').toString()),
+                              trailing: IconButton(
+                                tooltip: 'Remove from archive',
+                                icon: const Icon(Icons.archive_outlined),
+                                onPressed: () async {
+                                  try {
+                                    await widget.api.unarchiveSocialStory((story['id'] ?? '').toString());
+                                    archived.removeWhere(item => item['id'] == story['id']);
+                                    if (sheetContext.mounted) setSheetState(() {});
+                                  } catch (cause) {
+                                    if (sheetContext.mounted) setSheetState(() => error = cause.toString());
+                                  }
+                                },
+                              ),
+                            )).toList(),
+                          ),
+                  ),
+                  if (loading) const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()),
+                  if (hasMore && !loading)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: OutlinedButton(onPressed: loadMore, child: const Text('Load more')),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _viewers(Map<String, dynamic> story) async {
@@ -370,6 +479,11 @@ class _StoriesStripState extends State<StoriesStrip> {
                         imageUrl: (story['avatar_url'] ?? '').toString(),
                         onTap: _busy ? null : () => _open(story),
                       ),
+                    TextButton.icon(
+                      onPressed: _busy ? null : _showArchive,
+                      icon: const Icon(Icons.archive_outlined),
+                      label: const Text('Archive'),
+                    ),
                   ],
                 ),
     );
