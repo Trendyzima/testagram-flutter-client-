@@ -60,10 +60,23 @@ class _StoriesStripState extends State<StoriesStrip> {
       final response = _payload(await widget.api.getOwnedBloggerMedia());
       final rows = response['media'];
       if (rows is List) {
-        mediaAssets = rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).where((asset) {
+        mediaAssets = rows
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .where((asset) {
           final id = (asset['id'] ?? '').toString();
           final mime = (asset['mime_type'] ?? '').toString();
-          return RegExp(r'^med_[A-Za-z0-9_-]{12,80}
+          return id.startsWith('med_') &&
+              id.length >= 16 &&
+              id.length <= 84 &&
+              (mime.startsWith('image/') || mime.startsWith('video/'));
+        }).toList();
+      }
+    } catch (_) {
+      mediaAssets = [];
+    }
+
+    final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
@@ -101,7 +114,11 @@ class _StoriesStripState extends State<StoriesStrip> {
                   for (final asset in mediaAssets)
                     DropdownMenuItem(
                       value: (asset['id'] ?? '').toString(),
-                      child: Text('\${(asset['mime_type'] ?? '').toString().startsWith('video/') ? 'Video' : 'Photo'} · \${(asset['filename'] ?? asset['id'] ?? 'Media').toString()}'),
+                      child: Text(
+                        ((asset['mime_type'] ?? '').toString().startsWith('video/') ? 'Video' : 'Photo') +
+                            ' · ' +
+                            (asset['filename'] ?? asset['id'] ?? 'Media').toString(),
+                      ),
                     ),
                 ],
                 onChanged: audience == 'followers'
@@ -109,14 +126,22 @@ class _StoriesStripState extends State<StoriesStrip> {
                     : (value) => setDialogState(() => mediaAssetId = value ?? ''),
               ),
               if (audience == 'followers')
-                const Text('Followers-only Stories are text-only because Blogger media is publicly reachable.', style: TextStyle(fontSize: 12)),
+                const Text(
+                  'Followers-only Stories are text-only because Blogger media is publicly reachable.',
+                  style: TextStyle(fontSize: 12),
+                ),
               const SizedBox(height: 8),
-              const Text('Stories expire automatically after 24 hours. Followers-only Stories are text-only.',
-                  style: TextStyle(fontSize: 12)),
+              const Text(
+                'Stories expire automatically after 24 hours.',
+                style: TextStyle(fontSize: 12),
+              ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
               onPressed: () {
                 final text = controller.text.trim();
@@ -141,7 +166,9 @@ class _StoriesStripState extends State<StoriesStrip> {
       await widget.api.createSocialStory(
         body: result['body'] ?? '',
         audience: result['audience'] ?? 'public',
-        mediaAssetId: (result['mediaAssetId'] ?? '').isEmpty ? null : result['mediaAssetId'],
+        mediaAssetId: (result['mediaAssetId'] ?? '').isEmpty
+            ? null
+            : result['mediaAssetId'],
       );
       if (mounted) _message('Your Story is live for 24 hours.');
       await _load();
