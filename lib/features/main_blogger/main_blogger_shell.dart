@@ -478,11 +478,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         _offlineFeed = false;
       });
       final accountId = (user['id'] ?? '').toString();
-      await _offlineFeedCache.save(
-        accountId: accountId,
-        blogger: _entries,
-        federated: _federatedPosts,
-        videos: videoPosts.map((post) => {
+      try {
+        await _offlineFeedCache.save(
+          accountId: accountId,
+          blogger: _entries,
+          federated: _federatedPosts,
+          videos: videoPosts.map((post) => {
           'postKey': post.postKey,
           'title': post.title,
           'author': post.author,
@@ -492,8 +493,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           'canonicalUrl': post.canonicalUrl,
           'publishedAt': post.publishedAt,
           'mediaType': post.mediaType,
-        }).toList(),
-      );
+          }).toList(),
+        );
+      } catch (_) {
+        // A local-storage failure must not discard a successfully loaded feed.
+      }
     } catch (error) {
       final cached = await _offlineFeedCache.readLatest();
       if (cached != null && mounted) {
@@ -857,20 +861,29 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           ? 'Your Blogger posts are still syncing. Testagram will show them as soon as indexing finishes.'
           : 'No public posts yet. Follow creators on Testagram or the Fediverse to build your world feed.'));
     }
+    final offlineOffset = _offlineFeed ? 1 : 0;
+    final syncOffset = _blogSyncPending ? 1 : 0;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        itemCount: mixed.length + (_blogSyncPending ? 1 : 0),
+        itemCount: mixed.length + syncOffset + offlineOffset,
         itemBuilder: (context, index) {
-          if (_blogSyncPending && index == 0) {
+          if (_offlineFeed && index == 0) {
+            return const ListTile(
+              leading: Icon(Icons.cloud_off_outlined),
+              title: Text('Offline · showing your saved feed'),
+              subtitle: Text('Posts are read-only until you reconnect. Video playback may require internet.'),
+            );
+          }
+          if (_blogSyncPending && index == offlineOffset) {
             return const ListTile(
               leading: Icon(Icons.sync, color: Colors.orange),
               title: Text('Blogger posts are still syncing'),
               subtitle: Text('Your feed will update when the first posts finish indexing.'),
             );
           }
-          final item = mixed[index - (_blogSyncPending ? 1 : 0)];
+          final item = mixed[index - offlineOffset - syncOffset];
           if (item['_source'] == 'video' && item['_videoPost'] is BloggerVideoPost) {
             return _mixedVideoPostCard(item['_videoPost'] as BloggerVideoPost);
           }
