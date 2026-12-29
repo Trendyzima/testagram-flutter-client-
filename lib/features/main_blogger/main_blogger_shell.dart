@@ -1207,9 +1207,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
 
   Widget _mixedVideoPostCard(BloggerVideoPost post) {
     final thumbnail = post.thumbnailUrl;
-    final canOpen = post.isFederated
+    final canOpen = !_offlineFeed && (post.isFederated
         ? (post.videoUrl?.isNotEmpty ?? false)
-        : post.postKey.isNotEmpty;
+        : post.postKey.isNotEmpty);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
