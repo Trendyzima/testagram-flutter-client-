@@ -129,7 +129,11 @@ class OfflineContentStore {
     if (separator <= 0) return false;
     final key = filename.substring(0, separator);
     final extension = filename.substring(separator);
-    return RegExp(r'^[a-f0-9]{64}
+    final isHash = key.length == 64 && key.codeUnits.every((unit) =>
+        (unit >= 48 && unit <= 57) || (unit >= 97 && unit <= 102));
+    return isHash && const <String>{'.webm', '.mp4', '.mp3', '.ogg',
+      '.png', '.webp', '.gif', '.jpg', '.media'}.contains(extension);
+  }
 
   bool _isPublicHttps(Uri uri) {
     final host = uri.host.toLowerCase();
