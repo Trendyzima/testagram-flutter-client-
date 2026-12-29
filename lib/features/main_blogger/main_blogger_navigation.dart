@@ -31,9 +31,10 @@ int? mainBloggerTabForDeepLink(TestagramDeepLink? link) {
     case TestagramDeepLinkKind.post:
       return 0;
     case TestagramDeepLinkKind.thread:
-    case TestagramDeepLinkKind.socialList:
     case TestagramDeepLinkKind.hashtag:
       return 1;
+    case TestagramDeepLinkKind.socialList:
+      return 8;
     case TestagramDeepLinkKind.videoChannel:
       return 3;
   }
