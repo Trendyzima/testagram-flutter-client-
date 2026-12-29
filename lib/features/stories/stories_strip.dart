@@ -654,6 +654,7 @@ class _StoryViewerState extends State<_StoryViewer> with WidgetsBindingObserver 
                       ),
                 ],
             ),
+            ),
           ],
         ),
       ),
