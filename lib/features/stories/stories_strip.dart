@@ -145,6 +145,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                 ],
               ),
             ),
+            ),
         ],
       ),
     );
