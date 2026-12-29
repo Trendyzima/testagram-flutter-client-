@@ -14,6 +14,7 @@ import '../../core/main_blogger_api.dart';
 import '../../core/testagram_deep_link.dart';
 import 'main_blogger_navigation.dart';
 import '../video/blogger_video_feed_screen.dart';
+import '../stories/stories_strip.dart';
 import 'profile_avatar_studio.dart';
 
 class MainBloggerShell extends StatefulWidget {
@@ -813,25 +814,42 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       ));
     }
     final mixed = _mixedFeedEntries;
-    if (mixed.isEmpty) {
-      return Center(child: Text(_blogSyncPending
-          ? 'Your Blogger posts are still syncing. Testagram will show them as soon as indexing finishes.'
-          : 'No public posts yet. Follow creators on Testagram or the Fediverse to build your world feed.'));
-    }
+    final accountId = (_me['id'] ?? _me['user_id'] ?? '').toString();
+    final privateProfile = _me['isPrivate'] == true || _me['is_private'] == true;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        itemCount: mixed.length + (_blogSyncPending ? 1 : 0),
+        itemCount: mixed.length + 1 + (_blogSyncPending ? 1 : 0) + (mixed.isEmpty ? 1 : 0),
         itemBuilder: (context, index) {
-          if (_blogSyncPending && index == 0) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: StoriesStrip(
+                api: widget.api,
+                accountUserId: accountId,
+                privateProfile: privateProfile,
+              ),
+            );
+          }
+          var feedIndex = index - 1;
+          if (_blogSyncPending && feedIndex == 0) {
             return const ListTile(
               leading: Icon(Icons.sync, color: Colors.orange),
               title: Text('Blogger posts are still syncing'),
               subtitle: Text('Your feed will update when the first posts finish indexing.'),
             );
           }
-          final item = mixed[index - (_blogSyncPending ? 1 : 0)];
+          if (_blogSyncPending) feedIndex -= 1;
+          if (mixed.isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+              child: Text(_blogSyncPending
+                  ? 'Your Blogger posts are still syncing. Testagram will show them as soon as indexing finishes.'
+                  : 'No public posts yet. Follow creators on Testagram or the Fediverse to build your world feed.'),
+            );
+          }
+          final item = mixed[feedIndex];
           return item['_source'] == 'federation' ? _federatedPostCard(item) : _postCard(item);
         },
       ),
