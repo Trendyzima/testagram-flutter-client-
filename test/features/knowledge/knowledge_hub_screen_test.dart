@@ -4,12 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:testagram/core/backend_api.dart';
+import 'package:testagram/core/main_blogger_api.dart';
 import 'package:testagram/features/knowledge/knowledge_hub_screen.dart';
 
 void main() {
   testWidgets('knowledge hub loads authenticated question lanes and exposes composer', (tester) async {
-    final api = BackendApi(
+    final api = MainBloggerApi(
       baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async => http.Response(
@@ -34,7 +34,7 @@ void main() {
   });
 
   testWidgets('question composer validates title and offers visibility controls', (tester) async {
-    final api = BackendApi(
+    final api = MainBloggerApi(
       baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async => http.Response(
@@ -56,7 +56,7 @@ void main() {
 
   testWidgets('Knowledge topics can be discovered, followed and opened', (tester) async {
     var following = false;
-    final api = BackendApi(
+    final api = MainBloggerApi(
       baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async {
@@ -104,7 +104,7 @@ void main() {
   });
 
   testWidgets('Knowledge question feeds load the next cursor page', (tester) async {
-    final api = BackendApi(
+    final api = MainBloggerApi(
       baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async {
@@ -166,7 +166,7 @@ void main() {
   });
 
   testWidgets('answer sources are visible and citation controls are author-only', (tester) async {
-    final api = BackendApi(
+    final api = MainBloggerApi(
       baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async {
@@ -242,7 +242,7 @@ void main() {
 
   testWidgets('sidebar topic destination opens the canonical topic page', (tester) async {
     final requested = <String>[];
-    final api = BackendApi(
+    final api = MainBloggerApi(
       baseUri: Uri.parse('https://api.blueski.top'),
       getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
       client: MockClient((request) async {
