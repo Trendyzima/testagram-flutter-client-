@@ -129,7 +129,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                   style: TextStyle(fontSize: 12),
                 ),
               const SizedBox(height: 8),
-              const Text('Stories expire automatically after 24 hours. Followers-only Stories are text-only.',
+              const Text('Stories expire automatically after 24 hours.',
                   style: TextStyle(fontSize: 12)),
             ],
           ),
