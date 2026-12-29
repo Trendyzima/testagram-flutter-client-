@@ -184,6 +184,10 @@ void main() {
     const thirdUrl = 'https://media.example.com/third.mp4';
     final first = await store.savePublicMedia(accountId: 'member-a', url: firstUrl);
     await store.savePublicMedia(accountId: 'member-a', url: secondUrl);
+    // Refresh the first asset's access time before pressure is applied; this
+    // makes the expected LRU victim deterministic rather than relying on
+    // millisecond timestamp ordering for two consecutive downloads.
+    expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), first);
     final third = await store.savePublicMedia(accountId: 'member-a', url: thirdUrl);
     expect(await store.usedBytes(), 8);
     expect(await store.findSavedPath(accountId: 'member-a', url: firstUrl), first);
