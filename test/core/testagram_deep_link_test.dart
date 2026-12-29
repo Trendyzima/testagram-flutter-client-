@@ -202,8 +202,8 @@ void main() {
     test('maps supported top-level destinations to visible shell tabs', () {
       const expected = <String, int>{
         'home': 0, 'following': 0, 'for-you': 0, 'latest': 0, 'history': 0,
-        'explore': 1, 'discover': 1, 'communities': 1, 'lists': 1,
-        'bookmarks': 1, 'knowledge': 1, 'ask': 1, 'polls': 1,
+        'explore': 1, 'discover': 1, 'communities': 1, 'events': 1, 'lists': 8,
+        'bookmarks': 1, 'knowledge': 7, 'ask': 7, 'questions': 7, 'polls': 1,
         'spaces': 1, 'audio-spaces': 1, 'federated': 1, 'federation': 1,
         'topics': 1, 'hashtags': 1, 'search': 2,
         'video': 3, 'videos': 3, 'watch': 3, 'live': 3, 'shorts': 3, 'media': 3,
@@ -211,8 +211,8 @@ void main() {
         'messages': 5, 'inbox': 5, 'calls': 5,
         'mentions': 4, 'video-history': 3, 'posts': 0, 'people': 1,
         'trending': 1, 'news': 1, 'sports': 1, 'about': 6, 'moderation': 6, 'marketplace': 1,
-        'monetization': 6, 'feeds': 1, 'curation': 1, 'desk': 1,
-        'profile': 6, 'settings': 6, 'creator': 6, 'compose': 7,
+        'monetization': 6, 'feeds': 1, 'curation': 8, 'desk': 1,
+        'profile': 6, 'settings': 6, 'creator': 6, 'compose': 9,
       };
       for (final entry in expected.entries) {
         expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse('/${entry.key}')),
@@ -238,7 +238,7 @@ void main() {
         'home', 'mentions', 'post', 'videos', 'video-history', 'posts',
         'hashtags', 'search', 'explore', 'news', 'sports', 'notifications', 'messages',
         'profile', 'saved', 'people', 'trending', 'media', 'settings',
-        'about', 'pages', 'communities', 'questions', 'moderation',
+        'about', 'pages', 'communities', 'events', 'questions', 'moderation',
         'marketplace', 'monetization', 'feeds', 'curation', 'federation', 'desk',
       ];
       for (final route in routes) {
@@ -255,7 +255,7 @@ void main() {
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
         'https://blueski.top/#/pages?slug=builders')), 1);
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
-        'https://blueski.top/#/questions?questionId=question-123')), 1);
+        'https://blueski.top/#/questions?questionId=question-123')), 7);
       expect(mainBloggerTabForDeepLink(TestagramDeepLink.parse(
         'https://blueski.top/#/messages')), 5);
     });

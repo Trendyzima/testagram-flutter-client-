@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/backend_api.dart';
+import '../../core/knowledge_hub_api.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/widgets/testagram_state_view.dart';
 import '../../core/widgets/testagram_app_bar.dart';
 
 class KnowledgeHubScreen extends StatefulWidget {
   const KnowledgeHubScreen({super.key, required this.api});
-  final BackendApi api;
+  final KnowledgeHubApi api;
 
   @override
   State<KnowledgeHubScreen> createState() => _KnowledgeHubScreenState();
@@ -184,7 +184,7 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
             _KnowledgeQuestionList(api: widget.api, status: 'all'),
             _KnowledgeQuestionList(api: widget.api, status: 'all', following: true),
             _KnowledgeQuestionList(api: widget.api, status: 'all', topicsFollowing: true),
-            _KnowledgeQuestionList(api: widget.api, status: 'open'),
+            _KnowledgeQuestionList(api: widget.api, status: 'unanswered'),
             _KnowledgeQuestionList(api: widget.api, status: 'all', mine: true),
           ],
         ),
@@ -200,7 +200,7 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
 
 class _KnowledgeTopicsTab extends StatefulWidget {
   const _KnowledgeTopicsTab({required this.api});
-  final BackendApi api;
+  final KnowledgeHubApi api;
 
   @override
   State<_KnowledgeTopicsTab> createState() => _KnowledgeTopicsTabState();
@@ -420,7 +420,7 @@ class _KnowledgeTopicsTabState extends State<_KnowledgeTopicsTab> {
 
 class KnowledgeTopicScreen extends StatefulWidget {
   const KnowledgeTopicScreen({super.key, required this.api, required this.slug});
-  final BackendApi api;
+  final KnowledgeHubApi api;
   final String slug;
 
   @override
@@ -531,7 +531,7 @@ class _KnowledgeQuestionList extends StatefulWidget {
     this.topicsFollowing = false,
     this.topicSlug,
   });
-  final BackendApi api;
+  final KnowledgeHubApi api;
   final String status;
   final bool mine;
   final bool following;
@@ -730,7 +730,7 @@ class _KnowledgeQuestionListState extends State<_KnowledgeQuestionList> {
 
 class _KnowledgeQuestionDetail extends StatefulWidget {
   const _KnowledgeQuestionDetail({required this.api, required this.questionId});
-  final BackendApi api;
+  final KnowledgeHubApi api;
   final String questionId;
 
   @override
