@@ -499,7 +499,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         // A local-storage failure must not discard a successfully loaded feed.
       }
     } catch (error) {
-      final cached = await _offlineFeedCache.readLatest();
+      Map<String, dynamic>? cached;
+      try { cached = await _offlineFeedCache.readLatest(); } catch (_) {}
       if (cached != null && mounted) {
         final blogger = cached['blogger'];
         final federated = cached['federated'];
