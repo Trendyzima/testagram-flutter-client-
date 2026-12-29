@@ -9,9 +9,10 @@ import 'package:path_provider/path_provider.dart';
 /// Explicitly saved, public media stored in the app-private device directory.
 /// The single device-wide budget is 2 GiB across all signed-in accounts.
 class OfflineContentStore {
-  OfflineContentStore({http.Client? client, Future<Directory> Function()? directoryProvider})
-      : _client = client ?? http.Client(),
-        _directoryProvider = directoryProvider;
+  OfflineContentStore({
+    http.Client? client,
+    this._directoryProvider,
+  }) : _client = client ?? http.Client();
 
   final http.Client _client;
   final Future<Directory> Function()? _directoryProvider;
