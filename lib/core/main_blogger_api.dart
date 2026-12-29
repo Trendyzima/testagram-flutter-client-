@@ -603,6 +603,264 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
         body: {'notificationId': notificationId},
       );
 
+
+  Map<String, dynamic> _mapMainKnowledgeQuestion(Map row) {
+    final rawTopics = (row['topics'] ?? '').toString();
+    final topics = rawTopics.split(',').map((value) => value.trim())
+        .where((value) => value.isNotEmpty).take(8).map((name) {
+      final slug = name.toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-+|-+
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.avif')) return 'image/avif';
+    if (lower.endsWith('.webm')) return 'video/webm';
+    if (lower.endsWith('.ogg')) return 'video/ogg';
+    return 'video/mp4';
+  }
+
+  void close() => _api.close();
+}
+), '');
+      return <String, dynamic>{'name': name, 'slug': slug};
+    }).toList();
+    return <String, dynamic>{
+      'id': row['id'],
+      'title': row['title'] ?? '',
+      'body': row['body'] ?? '',
+      'status': 'open',
+      'answers_count': row['answers'] ?? 0,
+      'upvotes': row['upvotes'] ?? 0,
+      'created_at': row['created_at'],
+      'topics': topics,
+      'author': <String, dynamic>{
+        'id': row['user_id'],
+        'username': row['username'] ?? 'member',
+        'display_name': row['display_name'] ?? 'Testagram member',
+        'avatar_url': row['avatar_url'],
+      },
+    };
+  }
+
+  Map<String, dynamic> _mapMainKnowledgeAnswer(Map row) => <String, dynamic>{
+    'id': row['id'],
+    'body': row['body'] ?? '',
+    'accepted': row['accepted'] == true || row['accepted'] == 1,
+    'featured': row['featured'] == true || row['featured'] == 1,
+    'score': row['score'] ?? 0,
+    'created_at': row['created_at'],
+    'author': <String, dynamic>{
+      'id': row['user_id'],
+      'username': row['username'] ?? 'member',
+      'display_name': row['display_name'] ?? 'Testagram member',
+      'avatar_url': row['avatar_url'],
+    },
+  };
+
+  /// Quora-inspired knowledge screens use the same canonical Main Worker
+  /// question and answer records as the web application.
+  Future<Map<String, dynamic>> getKnowledgeTopics({
+    String? query,
+    int limit = 30,
+    String? after,
+  }) async {
+    final response = await _request('GET', '/api/topics', query: {
+      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+    });
+    final raw = response['topics'];
+    final items = raw is List
+        ? raw.whereType<Map>().take(limit.clamp(1, 100).toInt()).map((entry) {
+            final topic = Map<String, dynamic>.from(entry);
+            return <String, dynamic>{
+              'slug': topic['key'] ?? '',
+              'name': topic['name'] ?? '',
+              'mentions_count': topic['count'] ?? 0,
+              'is_following': topic['following'] == true,
+            };
+          }).toList()
+        : <Map<String, dynamic>>[];
+    return <String, dynamic>{
+      'data': <String, dynamic>{'items': items, 'has_more': false, 'next_cursor': ''},
+    };
+  }
+
+  Future<Map<String, dynamic>> getKnowledgeTopic(String slug) async {
+    final response = await getKnowledgeTopics(query: slug, limit: 100);
+    final data = response['data'];
+    final items = data is Map && data['items'] is List ? data['items'] as List : const [];
+    final matches = items.whereType<Map>().map((item) => Map<String, dynamic>.from(item))
+        .where((item) => item['slug'] == slug ||
+            item['name'].toString().toLowerCase() == slug.replaceAll('-', ' ').toLowerCase())
+        .toList();
+    if (matches.isEmpty) throw StateError('Topic not found.');
+    return <String, dynamic>{'data': matches.first};
+  }
+
+  Future<Map<String, dynamic>> followKnowledgeTopic(String slug) async {
+    final topicResponse = await getKnowledgeTopic(slug);
+    final topic = topicResponse['data'];
+    final name = topic is Map ? (topic['name'] ?? slug).toString() : slug;
+    return _request('POST', '/api/topics/follow', body: {'topic': name});
+  }
+
+  Future<Map<String, dynamic>> unfollowKnowledgeTopic(String slug) async {
+    final topicResponse = await getKnowledgeTopic(slug);
+    final topic = topicResponse['data'];
+    final name = topic is Map ? (topic['name'] ?? slug).toString() : slug;
+    return _request('DELETE', '/api/topics/follow', body: {'topic': name});
+  }
+
+  Future<Map<String, dynamic>> getKnowledgeQuestions({
+    int limit = 20,
+    String status = 'all',
+    bool mine = false,
+    bool following = false,
+    String? before,
+    String? topicSlug,
+    bool topicsFollowing = false,
+  }) async {
+    final response = await _request('GET', '/api/questions', query: {
+      'limit': '${limit.clamp(1, 50)}',
+      'sort': status == 'unanswered' ? 'unanswered' : 'popular',
+      if (mine) 'mine': 'true',
+      if (following) 'following': 'true',
+      if (topicsFollowing) 'topicsFollowing': 'true',
+      if (topicSlug != null && topicSlug.isNotEmpty) 'topic': topicSlug.replaceAll('-', ' '),
+      if (before != null && before.isNotEmpty) 'cursor': before,
+    });
+    final raw = response['questions'];
+    final items = raw is List
+        ? raw.whereType<Map>().map(_mapMainKnowledgeQuestion).toList()
+        : <Map<String, dynamic>>[];
+    return <String, dynamic>{
+      'data': <String, dynamic>{
+        'items': items,
+        'has_more': response['hasMore'] == true,
+        'next_cursor': response['nextCursor'] ?? '',
+      },
+    };
+  }
+
+  Future<Map<String, dynamic>> createKnowledgeQuestion({
+    required String title,
+    String body = '',
+    String visibility = 'public',
+    String language = '',
+    List<String> topicSlugs = const [],
+    required String idempotencyKey,
+  }) async {
+    if (visibility != 'public') {
+      throw StateError('Standalone restricted questions are not supported. Ask inside a private community to restrict access.');
+    }
+    final response = await _request(
+      'POST',
+      '/api/questions',
+      body: {
+        'title': title,
+        'body': body,
+        'topics': topicSlugs.take(8).map((slug) => slug.replaceAll('-', ' ')).join(','),
+      },
+      extraHeaders: {'Idempotency-Key': idempotencyKey},
+    );
+    return <String, dynamic>{'data': response['question'] ?? response};
+  }
+
+  Future<Map<String, dynamic>> getKnowledgeQuestion(String questionId) async {
+    final questionResponse = await _request('GET', '/api/questions', query: {
+      'questionId': questionId,
+      'limit': '1',
+    });
+    final questions = questionResponse['questions'];
+    if (questions is! List || questions.isEmpty || questions.first is! Map) {
+      throw StateError('Question not found or no longer visible.');
+    }
+    final question = Map<String, dynamic>.from(questions.first as Map);
+    final answerResponse = await _request('GET', '/api/answers', query: {'questionId': questionId});
+    final rawAnswers = answerResponse['answers'];
+    final answers = rawAnswers is List
+        ? rawAnswers.whereType<Map>().map(_mapMainKnowledgeAnswer).toList()
+        : <Map<String, dynamic>>[];
+    var viewerId = '';
+    try {
+      final me = await getMe();
+      final user = me['user'];
+      if (user is Map) viewerId = (user['id'] ?? '').toString();
+    } catch (_) {
+      // Public question reads remain available when optional viewer lookup fails.
+    }
+    if (answers.isNotEmpty) {
+      try {
+        final citations = await _api.listAnswerCitations(
+          answers.map((answer) => (answer['id'] ?? '').toString()).where((id) => id.isNotEmpty).toList(),
+        );
+        final grouped = citations['citationsByAnswer'];
+        if (grouped is Map) {
+          for (final answer in answers) {
+            final rows = grouped[answer['id']];
+            answer['citations'] = rows is List ? rows : <dynamic>[];
+          }
+        }
+      } catch (_) {
+        for (final answer in answers) {
+          answer['citations'] = <dynamic>[];
+        }
+      }
+    }
+    for (var i = 0; i < answers.length; i++) {
+      final original = rawAnswers is List && i < rawAnswers.length && rawAnswers[i] is Map
+          ? Map<String, dynamic>.from(rawAnswers[i] as Map)
+          : <String, dynamic>{};
+      answers[i]['can_manage_citations'] = viewerId.isNotEmpty && original['user_id'] == viewerId;
+    }
+    final mapped = _mapMainKnowledgeQuestion(question);
+    mapped['answers'] = answers;
+    mapped['viewer_id'] = viewerId;
+    mapped['can_accept_answer'] = viewerId.isNotEmpty && question['user_id'] == viewerId;
+    return <String, dynamic>{'data': mapped};
+  }
+
+  Future<Map<String, dynamic>> createKnowledgeAnswer({
+    required String questionId,
+    required String body,
+    required String idempotencyKey,
+  }) =>
+      _request(
+        'POST',
+        '/api/answers',
+        body: {'questionId': questionId, 'body': body},
+        extraHeaders: {'Idempotency-Key': idempotencyKey},
+      );
+
+  Future<Map<String, dynamic>> acceptKnowledgeAnswer({
+    required String questionId,
+    required String answerId,
+  }) =>
+      _request('POST', '/api/answers/accept', body: {'answerId': answerId});
+
+  Future<Map<String, dynamic>> createKnowledgeAnswerCitation({
+    required String answerId,
+    required String url,
+    String title = '',
+    String sourceName = '',
+    String excerpt = '',
+  }) =>
+      _api.createAnswerCitation(
+        answerId: answerId,
+        url: url,
+        title: title,
+        sourceName: sourceName,
+        excerpt: excerpt,
+      );
+
+  Future<Map<String, dynamic>> deleteKnowledgeAnswerCitation({
+    required String answerId,
+    required String citationId,
+  }) =>
+      _api.deleteAnswerCitation(answerId: answerId, citationId: citationId);
+
   static String _mimeFromName(String name) {
     final lower = name.toLowerCase();
     if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
