@@ -7,6 +7,87 @@ import 'package:http/testing.dart';
 import 'package:testagram/core/backend_api.dart';
 
 void main() {
+  test('uses one canonical Main bookmark route with cursor pagination', () async {
+    late http.Request captured;
+    final api = BackendApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'access-token',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'data': {'posts': [], 'next_cursor': 'cursor-next', 'has_more': true},
+        }), 200);
+      }),
+    );
+
+    await api.getBookmarkedPosts(limit: 25, cursor: 'cursor-before');
+
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/bookmarks');
+    expect(captured.url.queryParameters, {'limit': '25', 'before': 'cursor-before'});
+    api.close();
+  });
+
+  test('creates, lists, searches and mutates private bookmark collections through Main', () async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'access-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({'ok': true, 'collections': []}), 200);
+      }),
+    );
+
+    await api.getBookmarkCollections();
+    await api.createBookmarkCollection(name: 'Research', description: 'Saved sources');
+    await api.getBookmarkCollectionItems(
+      collectionId: 'bkc_123',
+      limit: 15,
+      cursor: 'before',
+      query: 'climate',
+    );
+    await api.addPostToBookmarkCollection(
+      collectionId: 'bkc_123',
+      postKey: 'https://example.com/post/1',
+      tags: ['Science', 'Research'],
+      note: 'Read later',
+    );
+    await api.removePostFromBookmarkCollection(
+      collectionId: 'bkc_123',
+      postKey: 'https://example.com/post/1',
+    );
+    await api.updateBookmarkCollection(
+      collectionId: 'bkc_123',
+      name: 'Research 2026',
+      description: 'Updated',
+    );
+    await api.deleteBookmarkCollection('bkc_123');
+
+    expect(requests.map((request) => request.url.path), [
+      '/api/bookmark-collections',
+      '/api/bookmark-collections',
+      '/api/bookmark-collections/bkc_123/items',
+      '/api/bookmark-collections/bkc_123/items',
+      '/api/bookmark-collections/bkc_123/items',
+      '/api/bookmark-collections/bkc_123',
+      '/api/bookmark-collections/bkc_123',
+    ]);
+    expect(requests.map((request) => request.method), [
+      'GET', 'POST', 'GET', 'POST', 'DELETE', 'PATCH', 'DELETE',
+    ]);
+    expect(requests[2].url.queryParameters, {
+      'limit': '15', 'before': 'before', 'q': 'climate',
+    });
+    expect(jsonDecode(requests[3].body), {
+      'postKey': 'https://example.com/post/1',
+      'tags': ['science', 'research'],
+      'note': 'Read later',
+    });
+    expect(jsonDecode(requests[4].body), {'postKey': 'https://example.com/post/1'});
+    api.close();
+  });
+
   test('loads bookmarked posts from the authenticated saved timeline', () async {
     late http.Request captured;
     final api = BackendApi(
@@ -24,7 +105,7 @@ void main() {
     await api.getBookmarkedPosts(limit: 25, cursor: 'bookmark-cursor');
 
     expect(captured.method, 'GET');
-    expect(captured.url.path, '/api/social/bookmarks');
+    expect(captured.url.path, '/api/bookmarks');
     expect(captured.url.queryParameters, {
       'limit': '25',
       'before': 'bookmark-cursor',
