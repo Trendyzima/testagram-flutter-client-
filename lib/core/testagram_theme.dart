@@ -9,29 +9,30 @@ class TestagramTheme {
 
   // These values mirror the authoritative web tokens in src/theme.css.
   // Keep Android surfaces, focus states and selected navigation visually aligned.
-  static const blue = Color(0xFF4968ED);
-  static const blueDark = Color(0xFF91A8FF);
-  static const ink = Color(0xFF18243A);
-  static const mutedInk = Color(0xFF71809A);
-  static const aqua = Color(0xFF168B70);
+  static const blue = Color(0xFF176FB5);
+  static const blueDark = Color(0xFF75BFFF);
+  static const ink = Color(0xFF14243B);
+  static const mutedInk = Color(0xFF687B94);
+  static const aqua = Color(0xFF147D5A);
+  static const aquaDark = Color(0xFF69D3AD);
 
   // Compatibility aliases used by existing decorative background widgets.
   static const green = blue;
   static const greenDark = blueDark;
 
-  static const lightBackground = Color(0xFFF4F6FB);
+  static const lightBackground = Color(0xFFF3F6FB);
   static const lightSurface = Color(0xFFFFFFFF);
   static const lightRaised = Color(0xFFF7F9FD);
-  static const lightBorder = Color(0xFFE3E9F2);
-  static const darkBackground = Color(0xFF0C1321);
-  static const darkSurface = Color(0xFF141E30);
-  static const darkRaised = Color(0xFF1A2940);
-  static const darkBorder = Color(0xFF2A3952);
+  static const lightBorder = Color(0xFFE3EAF3);
+  static const darkBackground = Color(0xFF0B1422);
+  static const darkSurface = Color(0xFF121F31);
+  static const darkRaised = Color(0xFF192A40);
+  static const darkBorder = Color(0xFF2A3D56);
 
   static const pagePadding = 20.0;
   static const contentMaxWidth = 1180.0;
-  static const cardRadius = 22.0;
-  static const controlRadius = 12.0;
+  static const cardRadius = 20.0;
+  static const controlRadius = 13.0;
 
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
@@ -43,16 +44,16 @@ class TestagramTheme {
     final raised = isDark ? darkRaised : lightRaised;
     final border = isDark ? darkBorder : lightBorder;
     final primary = isDark ? blueDark : blue;
-    final foreground = isDark ? const Color(0xFFF3F7FC) : ink;
+    final foreground = isDark ? const Color(0xFFEDF4FF) : ink;
     final secondaryForeground = isDark
-        ? const Color(0xFFA7B5C8)
+        ? const Color(0xFFA8B9CF)
         : mutedInk;
     final scheme = ColorScheme.fromSeed(
       seedColor: blue,
       brightness: brightness,
       surface: surface,
       primary: primary,
-      secondary: isDark ? const Color(0xFF55D7C8) : aqua,
+      secondary: isDark ? aquaDark : aqua,
       outline: border,
     );
 
@@ -62,28 +63,28 @@ class TestagramTheme {
     final textTheme = baseText.copyWith(
       displayLarge: baseText.displayLarge?.copyWith(
         color: foreground,
-        fontWeight: FontWeight.w900,
+        fontWeight: FontWeight.w850,
         letterSpacing: -1.8,
       ),
       displayMedium: baseText.displayMedium?.copyWith(
         color: foreground,
-        fontWeight: FontWeight.w900,
+        fontWeight: FontWeight.w850,
         letterSpacing: -1.4,
       ),
       headlineLarge: baseText.headlineLarge?.copyWith(
         color: foreground,
         fontWeight: FontWeight.w800,
-        letterSpacing: -1.0,
+        letterSpacing: -0.9,
       ),
       headlineMedium: baseText.headlineMedium?.copyWith(
         color: foreground,
         fontWeight: FontWeight.w800,
-        letterSpacing: -0.8,
+        letterSpacing: -0.7,
       ),
       headlineSmall: baseText.headlineSmall?.copyWith(
         color: foreground,
         fontWeight: FontWeight.w800,
-        letterSpacing: -0.55,
+        letterSpacing: -0.5,
       ),
       titleLarge: baseText.titleLarge?.copyWith(
         color: foreground,
@@ -197,7 +198,7 @@ class TestagramTheme {
         style: TextButton.styleFrom(
           minimumSize: const Size(44, 44),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(controlRadius),
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
         ),
@@ -239,8 +240,8 @@ class TestagramTheme {
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: primary,
-        foregroundColor: Colors.white,
-        elevation: 3,
+        foregroundColor: isDark ? const Color(0xFF10243A) : Colors.white,
+        elevation: 2,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
         ),
