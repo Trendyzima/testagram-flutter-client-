@@ -120,7 +120,7 @@ class OfflineContentStore {
       throw const HttpException('Only image, video and audio media can be saved.');
     }
     final declared = response.contentLength;
-    if (declared > maxItemBytes) {
+    if (declared != null && declared > maxItemBytes) {
       await response.stream.drain<void>();
       throw const HttpException('This media file exceeds the 512 MiB per-item limit.');
     }
@@ -142,7 +142,7 @@ class OfflineContentStore {
       }
       await sink.flush();
       await sink.close();
-      if (declared >= 0 && written != declared) {
+      if (declared != null && declared >= 0 && written != declared) {
         throw const HttpException('Downloaded media size did not match its response.');
       }
       await _makeRoom(rows, written);
