@@ -1,0 +1,136 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+/// Account-scoped, encrypted snapshot of public feed metadata for read-only
+/// offline browsing. Never stores messages, tokens, private posts or mutations.
+class OfflineFeedCache {
+  OfflineFeedCache({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  final FlutterSecureStorage _storage;
+  static const _latestKey = 'testagram.offline.feed.latest.v1';
+  static const _activeKey = 'testagram.offline.feed.active-account.v1';
+  static const _prefix = 'testagram.offline.feed.account.v1.';
+  static const _maxBytes = 220 * 1024;
+  static const _maxEntries = 40;
+  static const _maxAge = Duration(days: 7);
+
+  String _key(String accountId) =>
+      '$_prefix${base64Url.encode(utf8.encode(accountId)).replaceAll('=', '')}';
+
+  Map<String, dynamic> _publicBloggerEntry(Map<String, dynamic> row) {
+    final author = row['author'];
+    final authorName = author is List && author.isNotEmpty && author.first is Map
+        ? (author.first as Map)['name'] : null;
+    final rawContent = row['content'];
+    final content = rawContent is Map ? (rawContent[r'$t'] ?? '').toString() : (rawContent ?? '').toString();
+    final safeContent = content
+        .replaceAll(RegExp(r'<script\b[^>]*>[\s\S]*?</script>', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false), ' ');
+    final links = row['link'];
+    final safeLinks = links is List
+        ? links.whereType<Map>().where((item) => item['rel'] == 'alternate' &&
+            Uri.tryParse((item['href'] ?? '').toString())?.scheme == 'https')
+            .take(1).map((item) => {'rel': 'alternate', 'href': item['href']}).toList()
+        : const [];
+    return {
+      'id': row['id'],
+      'title': row['title'],
+      'content': safeContent,
+      'published': row['published'],
+      'author': authorName == null ? const [] : [{'name': authorName}],
+      'link': safeLinks,
+      r'media$thumbnail': row[r'media$thumbnail'],
+    };
+  }
+
+  Map<String, dynamic> _publicFederatedEntry(Map<String, dynamic> row) {
+    final attachments = row['attachments'];
+    final safeAttachments = attachments is List
+        ? attachments.whereType<Map>().where((item) {
+            final uri = Uri.tryParse((item['url'] ?? '').toString());
+            return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+                uri.userInfo.isEmpty && !uri.hasFragment;
+          }).take(4).map((item) => {
+            'type': item['type'],
+            'mediaType': item['mediaType'],
+            'url': item['url'],
+            'name': item['name'],
+          }).toList()
+        : const [];
+    return {
+      'objectId': row['objectId'],
+      'url': row['url'],
+      'actorUrl': row['actorUrl'],
+      'author': row['author'],
+      'handle': row['handle'],
+      'title': row['title'],
+      'published': row['published'],
+      'attachments': safeAttachments,
+      'likes': row['likes'],
+      'replies': row['replies'],
+      'boosted': row['boosted'],
+      'liked': row['liked'],
+    };
+  }
+
+  Future<void> save({
+    required String accountId,
+    required List<Map<String, dynamic>> blogger,
+    required List<Map<String, dynamic>> federated,
+    required List<Map<String, dynamic>> videos,
+  }) async {
+    final id = accountId.trim();
+    if (id.isEmpty) return;
+    final payload = <String, dynamic>{
+      'version': 1,
+      'accountId': id,
+      'savedAt': DateTime.now().toUtc().toIso8601String(),
+      'blogger': blogger.take(_maxEntries).map(_publicBloggerEntry).toList(),
+      'federated': federated.take(_maxEntries).map(_publicFederatedEntry).toList(),
+      'videos': videos.take(_maxEntries).toList(),
+    };
+    final encoded = jsonEncode(payload);
+    if (utf8.encode(encoded).length > _maxBytes) {
+      // Retry with smaller post counts before declining to persist the snapshot.
+      payload['blogger'] = (payload['blogger'] as List).take(15).toList();
+      payload['federated'] = (payload['federated'] as List).take(10).toList();
+      payload['videos'] = (payload['videos'] as List).take(10).toList();
+    }
+    final compact = jsonEncode(payload);
+    if (utf8.encode(compact).length > _maxBytes) return;
+    await _storage.write(key: _key(id), value: compact);
+    await _storage.write(key: _latestKey, value: id);
+    await _storage.write(key: _activeKey, value: id);
+  }
+
+  Future<String?> readActiveAccountId() async {
+    final id = await _storage.read(key: _activeKey);
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  Future<Map<String, dynamic>?> readLatest({String? expectedAccountId}) async {
+    final id = await _storage.read(key: _latestKey);
+    if (id == null || id.isEmpty ||
+        (expectedAccountId != null && expectedAccountId.isNotEmpty && id != expectedAccountId)) {
+      return null;
+    }
+    final raw = await _storage.read(key: _key(id));
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final value = jsonDecode(raw);
+      if (value is! Map || value['version'] != 1 || value['accountId'] != id) return null;
+      final savedAt = DateTime.tryParse((value['savedAt'] ?? '').toString());
+      if (savedAt == null || DateTime.now().toUtc().difference(savedAt.toUtc()) > _maxAge) return null;
+      return Map<String, dynamic>.from(value);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearLatest() async {
+    await _storage.delete(key: _latestKey);
+    await _storage.delete(key: _activeKey);
+  }
+}
