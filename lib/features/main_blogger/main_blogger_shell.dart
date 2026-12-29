@@ -397,8 +397,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   }
 
   void _openComposer() {
-    _composeReturnTab = _tab < 7 ? _tab : 0;
-    setState(() => _tab = 7);
+    _composeReturnTab = _tab < 8 ? _tab : 0;
+    setState(() => _tab = 8);
   }
 
   Future<void> _onPublished() async {
@@ -583,8 +583,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     ];
     final composing = _tab == 8;
     final isVideo = _tab == 3;
+    final isKnowledge = _tab == 7;
     return Scaffold(
-      appBar: isVideo ? null : AppBar(
+      appBar: (isVideo || isKnowledge) ? null : AppBar(
         leading: composing
             ? IconButton(
                 tooltip: 'Back',
@@ -594,7 +595,13 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             : null,
         title: Text(composing ? 'Create post' : _tab == 7 ? 'Ask the community' : 'testagram'),
         actions: [
-          if (!composing && _tab != 7)
+          if (!composing && !isKnowledge)
+            IconButton(
+              tooltip: 'Ask the community',
+              onPressed: () => setState(() => _tab = 7),
+              icon: const Icon(Icons.question_answer_outlined),
+            ),
+          if (!composing && !isKnowledge)
             IconButton(
               tooltip: 'Refresh',
               onPressed: _loading || _exploreLoading || _notificationsLoading
@@ -619,7 +626,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         ],
       ),
       body: IndexedStack(index: _tab, children: pages),
-      floatingActionButton: composing ? null : FloatingActionButton.extended(
+      floatingActionButton: (composing || isKnowledge) ? null : FloatingActionButton.extended(
         onPressed: _openComposer,
         icon: const Icon(Icons.add_rounded),
         label: const Text('Post'),
