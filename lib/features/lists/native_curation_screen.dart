@@ -85,15 +85,7 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
                   DropdownMenuItem(value: 'private', child: Text('Private · only me')),
                   DropdownMenuItem(value: 'public', child: Text('Public · discoverable')),
                 ],
-                onChanged: (value) {
-                      if (value == null) return;
-                      setDialogState(() {
-                        visibility = value;
-                        if (value == 'public') {
-                          selectedFeedIds.removeWhere((id) => _feeds.firstWhere((feed) => feed['id'] == id, orElse: () => <String, dynamic>{})['visibility'] != 'public');
-                        }
-                      });
-                    },
+                onChanged: (value) { if (value != null) setDialogState(() => visibility = value); },
               ),
             ]),
           ),
@@ -359,7 +351,19 @@ class _NativeCurationScreenState extends State<NativeCurationScreen>
                       DropdownMenuItem(value: 'public', child: Text('Public · share with everyone')),
                       DropdownMenuItem(value: 'private', child: Text('Private · only me')),
                     ],
-                    onChanged: (value) { if (value != null) setDialogState(() => visibility = value); },
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setDialogState(() {
+                        visibility = value;
+                        if (value == 'public') {
+                          selectedFeedIds.removeWhere((id) =>
+                              _feeds.firstWhere(
+                                (feed) => feed['id'] == id,
+                                orElse: () => <String, dynamic>{},
+                              )['visibility'] != 'public');
+                        }
+                      });
+                    },
                   ),
                   const SizedBox(height: 12),
                   TextField(
