@@ -468,7 +468,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
     if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(id)) {
       throw ArgumentError.value(storyId, 'storyId');
     }
-    return _request('DELETE', '/api/stories/' + Uri.encodeComponent(id));
+    return _request('DELETE', '/api/stories/${Uri.encodeComponent(id)}');
   }
 
 
