@@ -63,12 +63,12 @@ class TestagramTheme {
     final textTheme = baseText.copyWith(
       displayLarge: baseText.displayLarge?.copyWith(
         color: foreground,
-        fontWeight: FontWeight.w850,
+        fontWeight: FontWeight.w800,
         letterSpacing: -1.8,
       ),
       displayMedium: baseText.displayMedium?.copyWith(
         color: foreground,
-        fontWeight: FontWeight.w850,
+        fontWeight: FontWeight.w800,
         letterSpacing: -1.4,
       ),
       headlineLarge: baseText.headlineLarge?.copyWith(
