@@ -483,6 +483,93 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
     if (!item.isLiked && (!item.isFederated || _isActivityPub(item))) await _toggleLike(item);
   }
 
+  Future<void> _reportVideo(ShortsFeedItem item) async {
+    final targetKey = (item.post['url'] ?? item.post['canonical_url'] ?? item.postId)
+        .toString()
+        .trim();
+    if (targetKey.isEmpty) return;
+    const reasons = <String>[
+      'Spam or misleading content',
+      'Harassment or abusive behaviour',
+      'Hate or hateful conduct',
+      'Violence or dangerous activity',
+      'Nudity or sexual content',
+      'Copyright or intellectual property',
+      'Something else',
+    ];
+    var reason = reasons.first;
+    final detailsController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Report this video'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Choose the reason that best describes the problem.'),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: reason,
+                  isExpanded: true,
+                  items: reasons.map((value) => DropdownMenuItem(
+                    value: value,
+                    child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => reason = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: detailsController,
+                  maxLength: 1000,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Additional details (optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Submit report'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final details = detailsController.text;
+    detailsController.dispose();
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.api.reportContent(
+        targetType: 'post',
+        targetKey: targetKey,
+        reason: reason,
+        details: details,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Report submitted. Thank you for helping keep Blueski safe.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not submit report: $error')),
+      );
+    }
+  }
+
   Future<void> _shareVideo(ShortsFeedItem item) async {
     final link = ShortsFeedPolicy.shareLink(item);
     if (link.isEmpty) return;
@@ -611,6 +698,11 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
                 tooltip: 'Refresh videos',
                 onPressed: _loading ? null : () => _load(reset: true),
                 icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+              ),
+              IconButton(
+                tooltip: 'Report this video',
+                onPressed: () => _reportVideo(_items[_activeIndex]),
+                icon: const Icon(Icons.flag_outlined, color: Colors.white),
               ),
             ],
           ),
