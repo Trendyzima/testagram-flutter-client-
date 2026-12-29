@@ -190,7 +190,9 @@ jobs:
           bundle="build/app/outputs/bundle/release/app-release.aab"
           test -s "$apk"
           test -s "$bundle"
-          apksigner_path="$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          apksigner_path="$(find "$sdk_root/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$apksigner_path"
           "$apksigner_path" verify --verbose --print-certs "$apk"
           jarsigner -verify -verbose "$bundle" > /tmp/blueski-aab-signature-check.log 2>&1
