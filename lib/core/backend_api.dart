@@ -410,59 +410,6 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
   Future<Map<String, dynamic>> deleteSocialList(String listId) =>
       _request('DELETE', baseUri.resolve('/api/social/lists/$listId'));
 
-  // Private drafts are always scoped by the Backend to the authenticated owner.
-  Future<Map<String, dynamic>> getSocialDrafts() =>
-      _request('GET', baseUri.resolve('/api/social/drafts'));
-
-  Future<Map<String, dynamic>> createSocialDraft({
-    required String clientDraftId,
-    required String content,
-    String visibility = 'public',
-    List<String> mediaKeys = const [],
-    Map<String, dynamic> pollPayload = const {},
-  }) {
-    final id = clientDraftId.trim();
-    if (id.length < 8 || id.length > 128) {
-      throw ArgumentError.value(clientDraftId, 'clientDraftId', 'Draft idempotency key must contain 8 to 128 characters');
-    }
-    return _request('POST', baseUri.resolve('/api/social/drafts'), body: {
-      'client_draft_id': id,
-      'content': content,
-      'visibility': visibility,
-      'media_keys': mediaKeys,
-      'poll_payload': pollPayload,
-    });
-  }
-
-  Future<Map<String, dynamic>> getSocialDraft(String draftId) {
-    final id = draftId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(draftId, 'draftId', 'Invalid Testagram Draft UUID');
-    return _request('GET', baseUri.resolve('/api/social/drafts/${Uri.encodeComponent(id)}'));
-  }
-
-  Future<Map<String, dynamic>> updateSocialDraft({
-    required String draftId,
-    required String content,
-    String visibility = 'public',
-    List<String> mediaKeys = const [],
-    Map<String, dynamic> pollPayload = const {},
-  }) {
-    final id = draftId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(draftId, 'draftId', 'Invalid Testagram Draft UUID');
-    return _request('PUT', baseUri.resolve('/api/social/drafts/${Uri.encodeComponent(id)}'), body: {
-      'content': content,
-      'visibility': visibility,
-      'media_keys': mediaKeys,
-      'poll_payload': pollPayload,
-    });
-  }
-
-  Future<Map<String, dynamic>> deleteSocialDraft(String draftId) {
-    final id = draftId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(draftId, 'draftId', 'Invalid Testagram Draft UUID');
-    return _request('DELETE', baseUri.resolve('/api/social/drafts/${Uri.encodeComponent(id)}'));
-  }
-
   bool _isValidStoryId(String value) =>
       RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value);
 
@@ -564,27 +511,6 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi {
         if (cursor != null && cursor.isNotEmpty) 'before': cursor,
       }),
     );
-  }
-
-  Future<Map<String, dynamic>> createModerationAppeal({
-    required String actionId,
-    required String reason,
-  }) {
-    final id = actionId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(actionId, 'actionId', 'Invalid moderation action UUID');
-    if (reason.trim().runes.length < 8 || reason.trim().runes.length > 2000) {
-      throw ArgumentError.value(reason, 'reason', 'Appeal reason must contain 8 to 2000 characters');
-    }
-    return _request('POST', baseUri.resolve('/api/social/moderation/appeals'), body: {
-      'action_id': id,
-      'reason': reason.trim(),
-    });
-  }
-
-  Future<Map<String, dynamic>> getModerationAppealStatus(String appealId) {
-    final id = appealId.trim().toLowerCase();
-    if (!_isCanonicalAccountId(id)) throw ArgumentError.value(appealId, 'appealId', 'Invalid moderation appeal UUID');
-    return _request('GET', baseUri.resolve('/api/social/moderation/appeals/${Uri.encodeComponent(id)}'));
   }
 
   Future<Map<String, dynamic>> getThreads({int limit = 20, String? cursor, String tab = 'for-you'}) =>
