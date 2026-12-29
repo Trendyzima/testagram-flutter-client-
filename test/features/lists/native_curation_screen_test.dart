@@ -1,0 +1,81 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:testagram/core/main_blogger_api.dart';
+import 'package:testagram/features/lists/native_curation_screen.dart';
+
+void main() {
+  testWidgets('Lists and Starter Packs render from the Main curation directory', (tester) async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'native-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/curation') {
+          return http.Response(jsonEncode({
+            'lists': [
+              {
+                'id': 'list-1',
+                'name': 'Kenya builders',
+                'description': 'People building useful things',
+                'visibility': 'private',
+                'is_owner': 1,
+                'member_count': 1,
+                'members': [
+                  {'id': 'member-1', 'display_name': 'Builder One', 'username': 'builder-one'},
+                ],
+              },
+            ],
+            'packs': [
+              {
+                'id': 'pack-1',
+                'name': 'East African creators',
+                'description': 'A good starting point',
+                'owner_name': 'Community curator',
+                'member_count': 3,
+                'feed_count': 1,
+                'is_owner': 0,
+                'members': [
+                  {'id': 'member-2', 'display_name': 'Creator Two'},
+                ],
+                'feeds': [{'name': 'Kenya tech'}],
+              },
+            ],
+          }), 200);
+        }
+        return http.Response(jsonEncode({
+          'followed': 2,
+          'skipped': 0,
+          'alreadyFollowing': 0,
+          'followedFeeds': 1,
+          'alreadyFollowingFeeds': 0,
+        }), 200);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(home: NativeCurationScreen(api: api)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lists & starter packs'), findsOneWidget);
+    expect(find.text('Kenya builders'), findsOneWidget);
+    expect(find.text('Builder One'), findsOneWidget);
+    await tester.tap(find.text('Starter packs · 1'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('East African creators'), findsOneWidget);
+    expect(find.text('Follow people + feeds'), findsOneWidget);
+    await tester.tap(find.text('Follow people + feeds'));
+    await tester.pumpAndSettle();
+
+    expect(requests.any((request) =>
+      request.url.path == '/api/starter-packs/pack-1/follow' &&
+      request.method == 'POST'
+    ), isTrue);
+    expect(find.text('Followed 2 people and 1 feeds.'), findsOneWidget);
+    api.close();
+  });
+}
