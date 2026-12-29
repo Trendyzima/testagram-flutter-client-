@@ -200,7 +200,7 @@ class _KnowledgeHubScreenState extends State<KnowledgeHubScreen> {
 
 class _KnowledgeTopicsTab extends StatefulWidget {
   const _KnowledgeTopicsTab({required this.api});
-  final BackendApi api;
+  final MainBloggerApi api;
 
   @override
   State<_KnowledgeTopicsTab> createState() => _KnowledgeTopicsTabState();
@@ -420,7 +420,7 @@ class _KnowledgeTopicsTabState extends State<_KnowledgeTopicsTab> {
 
 class KnowledgeTopicScreen extends StatefulWidget {
   const KnowledgeTopicScreen({super.key, required this.api, required this.slug});
-  final BackendApi api;
+  final MainBloggerApi api;
   final String slug;
 
   @override
@@ -531,7 +531,7 @@ class _KnowledgeQuestionList extends StatefulWidget {
     this.topicsFollowing = false,
     this.topicSlug,
   });
-  final BackendApi api;
+  final MainBloggerApi api;
   final String status;
   final bool mine;
   final bool following;
@@ -730,7 +730,7 @@ class _KnowledgeQuestionListState extends State<_KnowledgeQuestionList> {
 
 class _KnowledgeQuestionDetail extends StatefulWidget {
   const _KnowledgeQuestionDetail({required this.api, required this.questionId});
-  final BackendApi api;
+  final MainBloggerApi api;
   final String questionId;
 
   @override
