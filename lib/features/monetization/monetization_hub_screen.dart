@@ -260,7 +260,7 @@ class _CreatorEarningsSummaryCardState
     final shillings = minor ~/ 100;
     final cents = (minor % 100).abs().toString().padLeft(2, '0');
     final grouped = shillings.toString().replaceAllMapped(
-      RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
       (_) => ',',
     );
     return 'KES $grouped.$cents';
