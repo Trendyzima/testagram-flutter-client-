@@ -2230,6 +2230,11 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
   Future<Map<String, dynamic>> getWalletBalance({String currency = 'KES'}) =>
       callCapability('testagram.wallet.balance', input: {'currency': currency});
 
+  /// Reads the signed-in creator's private earnings wallet from the Main runtime.
+  /// This is a read-only projection; all balances remain server-authoritative.
+  Future<Map<String, dynamic>> getCreatorEarningsWallet() =>
+      _request('GET', baseUri.resolve('/api/me/wallet'));
+
   /// Lists the authenticated user's wallet transactions (Backend maximum: 100).
   Future<Map<String, dynamic>> listWalletTransactions({int limit = 50}) {
     if (limit < 1 || limit > 100) {
