@@ -29,6 +29,7 @@ class _WalletScreenState extends State<WalletScreen> {
   bool _sending = false;
   String? _error;
   Map<String, dynamic> _wallet = const {};
+  Map<String, dynamic>? _creatorWallet;
   List<Map<String, dynamic>> _transactions = const [];
   late final WalletTopUpAttemptStore _topUpAttemptStore =
       widget.topUpAttemptStore ?? SecureWalletTopUpAttemptStore();
@@ -107,9 +108,16 @@ class _WalletScreenState extends State<WalletScreen> {
       final attemptResolved = matchingAttempt != null && (matchingCheckout || matchingTerminal);
       if (attemptResolved) await _topUpAttemptStore.clear();
       final unresolvedAttempt = attemptResolved ? null : storedAttempt;
+      Map<String, dynamic>? creatorWallet;
+      try {
+        creatorWallet = await widget.api.getCreatorEarningsWallet();
+      } catch (_) {
+        // Main creator-wallet availability must not break the existing wallet.
+      }
       if (!mounted) return;
       setState(() {
         _wallet = values[0];
+        _creatorWallet = creatorWallet;
         _transactions = transactions;
         _pendingTransferAttempt = pendingTransfer;
         // A provider checkout ID is recoverable from the Backend ledger.
@@ -572,6 +580,11 @@ class _WalletScreenState extends State<WalletScreen> {
       if (mounted) setState(() => _sending = false);
     }
   }
+  String _minorKes(Object? value) {
+    final minor = value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+    return (minor / 100).toStringAsFixed(2);
+  }
+
   String _newIdempotencyKey() {
     final random = Random.secure();
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
@@ -653,6 +666,36 @@ class _WalletScreenState extends State<WalletScreen> {
                       ),
                     ),
                   ),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Creator earnings', style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 8),
+                          if (_creatorWallet == null)
+                            const Text('Creator earnings are not connected yet. Your regular wallet remains available.')
+                          else ...[
+                            Text('Available · KES \${_minorKes(_creatorWallet!['availableMinor'])}', style: Theme.of(context).textTheme.titleLarge),
+                            const SizedBox(height: 4),
+                            Text('Pending · KES \${_minorKes(_creatorWallet!['pendingMinor'])}'),
+                            Text('Reserved · KES \${_minorKes(_creatorWallet!['reservedMinor'])}'),
+                            Text('Lifetime earned · KES \${_minorKes(_creatorWallet!['lifetimeEarnedMinor'])}'),
+                            Text('Lifetime paid · KES \${_minorKes(_creatorWallet!['lifetimePaidMinor'])}'),
+                            const SizedBox(height: 8),
+                            Text(
+                              _creatorWallet!['payoutsEnabled'] == true
+                                  ? 'Payout availability is subject to verified settlement status.'
+                                  : 'Creator withdrawals are not enabled yet. Pending earnings are not withdrawable.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Text(_error!,
