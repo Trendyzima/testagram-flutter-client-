@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../monetization/monetization_hub_screen.dart';
 import '../posts/post_detail_screen.dart';
 import '../video/blogger_video_feed_screen.dart';
 
@@ -442,6 +443,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
           if (_profile?['is_self'] == true) ...[
+            IconButton(
+              tooltip: 'Creator wallet and monetization',
+              onPressed: _busy ? null : () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => MonetizationHubScreen(api: widget.api),
+                ),
+              ),
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+            ),
             IconButton(
               tooltip: 'Follow requests',
               onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(
