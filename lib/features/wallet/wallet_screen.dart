@@ -677,12 +677,12 @@ class _WalletScreenState extends State<WalletScreen> {
                           if (_creatorWallet == null)
                             const Text('Creator earnings are not connected yet. Your regular wallet remains available.')
                           else ...[
-                            Text('Available · KES \${_minorKes(_creatorWallet!['availableMinor'])}', style: Theme.of(context).textTheme.titleLarge),
+                            Text('Available · KES ${_minorKes(_creatorWallet!['availableMinor'])}', style: Theme.of(context).textTheme.titleLarge),
                             const SizedBox(height: 4),
-                            Text('Pending · KES \${_minorKes(_creatorWallet!['pendingMinor'])}'),
-                            Text('Reserved · KES \${_minorKes(_creatorWallet!['reservedMinor'])}'),
-                            Text('Lifetime earned · KES \${_minorKes(_creatorWallet!['lifetimeEarnedMinor'])}'),
-                            Text('Lifetime paid · KES \${_minorKes(_creatorWallet!['lifetimePaidMinor'])}'),
+                            Text('Pending · KES ${_minorKes(_creatorWallet!['pendingMinor'])}'),
+                            Text('Reserved · KES ${_minorKes(_creatorWallet!['reservedMinor'])}'),
+                            Text('Lifetime earned · KES ${_minorKes(_creatorWallet!['lifetimeEarnedMinor'])}'),
+                            Text('Lifetime paid · KES ${_minorKes(_creatorWallet!['lifetimePaidMinor'])}'),
                             const SizedBox(height: 8),
                             Text(
                               _creatorWallet!['payoutsEnabled'] == true
