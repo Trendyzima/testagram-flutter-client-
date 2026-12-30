@@ -88,6 +88,20 @@ The production entrypoint defaults to MainMobileAuthClient and MainBloggerShell/
 
 Archived HLS/video-manifest client screens are inactive and are not part of the new mobile product. They must not be routed from main navigation or reintroduced as a parallel publishing or storage pipeline.
 
+## Download Android CI artifacts
+
+The latest verified Android CI run on `main` is [Flutter client CI #2444](https://github.com/Trendyzima/testagram-flutter-client-/actions/runs/52623133409) (commit `49da88197e04a3f8fd42d48a262f03f30b482be1`, 2026-12-29). Its analysis, tests, Android builds, temporary QA signing verification and artifact uploads completed successfully.
+
+Download the generated ZIP artifacts from GitHub Actions:
+
+| Android artifact | Download | Intended use |
+|---|---|---|
+| Debug APK | [Download debug APK artifact](https://github.com/Trendyzima/testagram-flutter-client-/actions/runs/52623133409/artifacts/18189010511) | Development and debugging |
+| Release-mode QA APK/AAB | [Download release QA artifacts](https://github.com/Trendyzima/testagram-flutter-client-/actions/runs/52623133409/artifacts/18186779127) | QA only; not production-signed |
+| Temporarily signed internal-QA APK/AAB | [Download signed internal-QA artifacts](https://github.com/Trendyzima/testagram-flutter-client-/actions/runs/52623133409/artifacts/18187869045) | Internal installation/testing only; signed with an ephemeral QA key |
+
+**Important:** These are GitHub Actions artifacts, not permanent public downloads. You may need repository access to download them, and GitHub automatically expires them (the temporary signed QA artifact expires 2027-01-05; the other two expire 2027-01-12). The temporary QA signing key is not the production upload key. None of these artifacts is evidence of a Google Play production release. Use the protected native store-release workflow for a production-signed AAB after its production readiness gates pass.
+
 ## Local validation
 
 ```bash
