@@ -2221,6 +2221,11 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     );
   }
 
+  /// Reads the authenticated creator's profile-linked earnings projection from Main.
+  /// Values are integer KES minor units; this is separate from the general spendable wallet.
+  Future<Map<String, dynamic>> getCreatorEarningsSummary() =>
+      _request('GET', baseUri.resolve('/api/me/wallet'));
+
   /// Reads the authenticated user's wallet from the native Backend ledger.
   Future<Map<String, dynamic>> getWalletBalance({String currency = 'KES'}) =>
       callCapability('testagram.wallet.balance', input: {'currency': currency});
