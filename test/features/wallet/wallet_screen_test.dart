@@ -13,6 +13,13 @@ import 'package:testagram/features/wallet/transfer_idempotency.dart';
 void main() {
   testWidgets('wallet shows KES balance and M-Pesa deposit action', (tester) async {
     final client = MockClient((request) async {
+      if (request.url.path == '/api/me/wallet') {
+        return http.Response(jsonEncode({
+          'currency': 'KES', 'availableMinor': 123450, 'pendingMinor': 5000,
+          'reservedMinor': 2500, 'lifetimeEarnedMinor': 180000,
+          'lifetimePaidMinor': 50000, 'payoutsEnabled': false,
+        }), 200);
+      }
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final capability = body['capability'];
       if (capability == 'testagram.wallet.balance') {
@@ -38,6 +45,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('KES 250.00'), findsOneWidget);
+    expect(find.text('Creator earnings'), findsOneWidget);
+    expect(find.text('Available · KES 1234.50'), findsOneWidget);
+    expect(find.text('Pending · KES 50.00'), findsOneWidget);
+    expect(find.textContaining('withdrawals are not enabled yet'), findsOneWidget);
     expect(find.text('Add with M-Pesa'), findsOneWidget);
     expect(find.text('Send money'), findsOneWidget);
     api.close();
