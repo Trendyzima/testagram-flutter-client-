@@ -114,7 +114,9 @@ class MonetizationHubScreen extends StatelessWidget {
                 'Manage your Testagram wallet and explore creator revenue tools. Each service is shown with its real integration status.',
                 style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+              CreatorEarningsSummaryCard(api: api),
+              const SizedBox(height: 12),
               Card(
                 child: ListTile(
                   leading: const CircleAvatar(
@@ -208,6 +210,126 @@ class _MonetizationFeatureScreen extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+class CreatorEarningsSummaryCard extends StatefulWidget {
+  const CreatorEarningsSummaryCard({super.key, required this.api});
+  final BackendApi api;
+
+  @override
+  State<CreatorEarningsSummaryCard> createState() =>
+      _CreatorEarningsSummaryCardState();
+}
+
+class _CreatorEarningsSummaryCardState
+    extends State<CreatorEarningsSummaryCard> {
+  Map<String, dynamic>? _summary;
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final value = await widget.api.getCreatorEarningsSummary();
+      if (!mounted) return;
+      setState(() {
+        _summary = value;
+        _error = null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  String _kes(Object? raw) {
+    final minor = raw is num ? raw.toInt() : int.tryParse('$raw') ?? 0;
+    final shillings = minor ~/ 100;
+    final cents = (minor % 100).abs().toString().padLeft(2, '0');
+    final grouped = shillings.toString().replaceAllMapped(
+      RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),
+      (_) => ',',
+    );
+    return 'KES $grouped.$cents';
+  }
+
+  Widget _amount(String label, Object? value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.labelSmall),
+      const SizedBox(height: 4),
+      Text(_kes(value), style: Theme.of(context).textTheme.titleMedium),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: _loading
+            ? const Center(child: Padding(
+                padding: EdgeInsets.all(12),
+                child: CircularProgressIndicator(),
+              ))
+            : _error != null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Creator wallet', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      Text(_error!, style: theme.textTheme.bodySmall),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(onPressed: _load, child: const Text('Retry')),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.account_balance_wallet_outlined),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text('Creator wallet', style: theme.textTheme.titleMedium),
+                          ),
+                          const Chip(label: Text('KES')),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 22,
+                        runSpacing: 16,
+                        children: [
+                          _amount('Available', _summary?['availableMinor']),
+                          _amount('Reserved', _summary?['reservedMinor']),
+                          _amount('Pending', _summary?['pendingMinor']),
+                          _amount('Lifetime paid', _summary?['lifetimePaidMinor']),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Advertising: not live yet · Withdrawals: not enabled',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
       ),
     );
   }
