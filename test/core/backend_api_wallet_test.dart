@@ -154,4 +154,32 @@ void main() {
     api.close();
   });
 
+  test('creator earnings summary reads the authenticated Main profile wallet', () async {
+    http.Request? captured;
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'currency': 'KES',
+          'availableMinor': 12000,
+          'reservedMinor': 3000,
+          'pendingMinor': 5000,
+          'lifetimePaidMinor': 8000,
+          'payoutsEnabled': false,
+        }), 200);
+      }),
+    );
+
+    final result = await api.getCreatorEarningsSummary();
+
+    expect(captured!.method, 'GET');
+    expect(captured!.url.path, '/api/me/wallet');
+    expect(captured!.headers['Authorization'], 'Bearer session-jwt');
+    expect(result['availableMinor'], 12000);
+    expect(result['payoutsEnabled'], false);
+    api.close();
+  });
+
 }
