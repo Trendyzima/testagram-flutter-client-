@@ -146,6 +146,43 @@ void main() {
     expect(api.resolvedPostKey, isNull);
   });
 
+  test('rejects local, private-address and reserved federated video origins', () {
+    for (final url in [
+      'https://localhost/video.mp4',
+      'https://127.0.0.1/video.mp4',
+      'https://192.168.1.10/video.mp4',
+      'https://media.example.local/video.mp4',
+      'https://media.nip.io/video.mp4',
+    ]) {
+      final post = BloggerVideoPost.fromFederated({
+        'id': 'https://remote.example/objects/private-video',
+        'objectId': 'https://remote.example/objects/private-video',
+        'url': 'https://remote.example/@alex/private-video',
+        'attachments': [
+          {'type': 'Video', 'url': url, 'mediaType': 'video/mp4'},
+        ],
+      });
+      expect(post, isNull, reason: 'Unsafe federated media URL must be rejected: $url');
+    }
+  });
+
+  test('classifies opaque Blogger video.g as a consent-gated federated player reference', () {
+    const tokenUrl = 'https://www.blogger.com/video.g?token=opaque-federated-token';
+    final post = BloggerVideoPost.fromFederated({
+      'id': 'https://remote.example/objects/blogger-video',
+      'objectId': 'https://remote.example/objects/blogger-video',
+      'url': 'https://remote.example/@alex/blogger-video',
+      'attachments': [
+        {'type': 'Document', 'url': tokenUrl, 'mediaType': 'text/html'},
+      ],
+    });
+    expect(post, isNotNull);
+    expect(post!.videoUrl, tokenUrl);
+    final playback = BloggerVideoFeedClient(_FakeFederatedBloggerVideoApi()).resolveFederated(post);
+    expect(playback.mode, BloggerPlaybackMode.bloggerNative);
+    expect(playback.url.toString(), tokenUrl);
+  });
+
   test('requests later Blogger Reels pages using the Main public-video offset', () async {
     final api = _FakeBloggerVideoApi(feed: {'feed': {'entry': []}});
     final client = BloggerVideoFeedClient(api);
