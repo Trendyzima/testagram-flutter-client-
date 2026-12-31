@@ -186,6 +186,18 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         },
       );
 
+  /// Returns a privacy-minimized global revision for newly indexed public Blogger content.
+  Future<Map<String, dynamic>> getPublicBloggerFeedRevision() =>
+      _request(
+        'GET',
+        '/api/public/blogger-feed-revision',
+        authenticated: false,
+        extraHeaders: const {
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        },
+      );
+
   Future<Map<String, dynamic>> refreshConnectedBlogs() =>
       _request('POST', '/api/blogs/refresh');
 

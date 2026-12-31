@@ -71,6 +71,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   bool _blogSyncPending = false;
   String? _blogDiscoveryError;
   Timer? _blogRefreshTimer;
+  Timer? _blogSyncStatusTimer;
+  bool _blogSyncStatusChecking = false;
+  String _lastBloggerSyncMarker = '';
+  String _lastBloggerVideoSyncMarker = '';
   bool _exploreLoading = false;
   bool _notificationsLoading = false;
   bool _messagesLoading = false;
@@ -190,9 +194,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _refreshBloggerOnResume && mounted) {
-      _refreshBloggerOnResume = false;
-      unawaited(_refreshBlogs());
+    if (state == AppLifecycleState.resumed && mounted) {
+      if (_refreshBloggerOnResume) {
+        _refreshBloggerOnResume = false;
+        unawaited(_refreshBlogs());
+      }
+      unawaited(_pollBloggerFeedSync());
     }
   }
 
@@ -217,12 +224,16 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         unawaited(_refreshBlogs().catchError((Object _) {}));
       }
     });
+    _blogSyncStatusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && _tab == 0) unawaited(_pollBloggerFeedSync());
+    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _blogRefreshTimer?.cancel();
+    _blogSyncStatusTimer?.cancel();
     _bloggerLinkSubscription?.cancel();
     _searchController.dispose();
     _offlineContentStore.dispose();
@@ -1597,6 +1608,54 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     onPublished: _onPublished,
     api: widget.api,
   );
+
+  Future<void> _pollBloggerFeedSync() async {
+    if (!mounted || _tab != 0 || _blogSyncStatusChecking) return;
+    _blogSyncStatusChecking = true;
+    try {
+      final status = await widget.api.getPublicBloggerFeedRevision();
+      final marker = (status['revision'] as num?)?.toInt().toString() ?? '0';
+      final needsFeedRefresh = marker != _lastBloggerSyncMarker;
+      final needsVideoRefresh = marker != _lastBloggerVideoSyncMarker;
+      if (!needsFeedRefresh && !needsVideoRefresh) return;
+
+      Map<String, dynamic>? feedResponse;
+      List<BloggerVideoPost>? refreshedVideos;
+      if (needsFeedRefresh) {
+        try {
+          feedResponse = await widget.api.getPublicFeed(maxResults: 40);
+        } catch (_) {
+          // Keep the previous timeline and retry this revision on the next poll.
+        }
+      }
+      if (needsVideoRefresh) {
+        try {
+          refreshedVideos = (await _videoFeedClient.loadVideoPage()).posts;
+        } catch (_) {
+          // A text/photo refresh must not depend on video-feed availability.
+        }
+      }
+      final feed = feedResponse?['feed'];
+      final rawEntries = feed is Map ? feed['entry'] : null;
+      if (!mounted) return;
+      if (feedResponse != null || refreshedVideos != null) {
+        setState(() {
+          if (rawEntries is List) {
+            _entries = rawEntries.whereType<Map>()
+                .map((value) => Map<String, dynamic>.from(value)).toList();
+          }
+          if (refreshedVideos != null) _videoPosts = refreshedVideos;
+        });
+      }
+      if (feedResponse != null) _lastBloggerSyncMarker = marker;
+      if (refreshedVideos != null) _lastBloggerVideoSyncMarker = marker;
+    } catch (_) {
+      // Polling is opportunistic; the normal feed and scheduled reconciliation
+      // remain usable when revision lookup is temporarily unavailable.
+    } finally {
+      _blogSyncStatusChecking = false;
+    }
+  }
 
   Future<void> _refreshBlogs() async {
     if (mounted) {

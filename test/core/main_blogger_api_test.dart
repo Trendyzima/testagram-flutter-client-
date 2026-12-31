@@ -109,6 +109,26 @@ void main() {
     api.close();
   });
 
+  test('reads the public global Blogger feed revision without requiring a connected Blogger account', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => null,
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'revision': 42, 'updatedAt': '2026-12-31 15:00:00'}), 200);
+      }),
+    );
+
+    final status = await api.getPublicBloggerFeedRevision();
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/public/blogger-feed-revision');
+    expect(captured.headers.containsKey('authorization'), isFalse);
+    expect(captured.headers['cache-control'], 'no-cache');
+    expect(status['revision'], 42);
+    api.close();
+  });
+
   test('reads authenticated first-sync readiness for member-owned Blogger blogs', () async {
     late http.Request captured;
     final api = MainBloggerApi(
