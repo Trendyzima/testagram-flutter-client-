@@ -422,7 +422,9 @@ class _FeedScreenState extends State<FeedScreen> {
     if (origin != 'local' || id.isEmpty ||
         !const {'like', 'repost', 'bookmark'}.contains(kind)) return;
     final operationKey = '$id:$kind';
-    if (!_busy.add(operationKey)) return;
+    if (!_busy.add(operationKey)) {
+      return;
+    }
     if (mounted) setState(() {});
     try {
       if (kind == 'like') {
