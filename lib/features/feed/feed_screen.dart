@@ -607,6 +607,27 @@ class _FeedScreenState extends State<FeedScreen> {
       }),
     );
     controller.dispose();
+
+    // A successful reply changes the server-owned reply count. Re-read the
+    // interaction summary when the composer closes so the feed card does not
+    // keep showing a stale count until the next full feed refresh.
+    if (!mounted) return;
+    try {
+      final summary = _data(await widget.api.getPostInteractionSummary(id));
+      if (!mounted) return;
+      setState(() {
+        post['is_liked'] = summary['is_liked'] == true;
+        post['is_reposted'] = summary['is_reposted'] == true;
+        post['is_bookmarked'] = summary['is_bookmarked'] == true;
+        post['likes_count'] = summary['likes'] ?? post['likes_count'];
+        post['replies_count'] = summary['replies'] ?? post['replies_count'];
+        post['reposts_count'] = summary['reposts'] ?? post['reposts_count'];
+        post['quotes_count'] = summary['quotes'] ?? post['quotes_count'];
+      });
+    } catch (error) {
+      // The reply may already have been persisted. Do not report it as failed
+      // merely because the follow-up counter refresh was temporarily unavailable.
+    }
   }
 
   String _newIdempotencyKey() {
