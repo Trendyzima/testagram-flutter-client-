@@ -2022,13 +2022,13 @@ class _PostCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       if (canReply)
-                        _Action(icon: Icons.mode_comment_outlined, label: (post['replies_count'] ?? 0).toString(), onTap: onReplies),
+                        _Action(icon: Icons.mode_comment_outlined, label: (post['replies_count'] ?? 0).toString(), semanticLabel: 'Open replies', onTap: onReplies),
                       if (canRepost)
-                        _Action(icon: post['is_reposted'] == true ? Icons.repeat_on_rounded : Icons.repeat_rounded, label: (post['reposts_count'] ?? 0).toString(), active: post['is_reposted'] == true, onTap: busy ? null : onRepost),
+                        _Action(icon: post['is_reposted'] == true ? Icons.repeat_on_rounded : Icons.repeat_rounded, label: (post['reposts_count'] ?? 0).toString(), semanticLabel: post['is_reposted'] == true ? 'Remove repost' : 'Repost', active: post['is_reposted'] == true, onTap: busy ? null : onRepost),
                       if (canLike)
-                        _Action(icon: post['is_liked'] == true ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: (post['likes_count'] ?? 0).toString(), active: post['is_liked'] == true, onTap: busy ? null : onLike),
+                        _Action(icon: post['is_liked'] == true ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: (post['likes_count'] ?? 0).toString(), semanticLabel: post['is_liked'] == true ? 'Unlike post' : 'Like post', active: post['is_liked'] == true, onTap: busy ? null : onLike),
                       if (!isRemote)
-                        _Action(icon: post['is_bookmarked'] == true ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, label: '', active: post['is_bookmarked'] == true, onTap: busy ? null : onBookmark),
+                        _Action(icon: post['is_bookmarked'] == true ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, label: '', semanticLabel: post['is_bookmarked'] == true ? 'Remove bookmark' : 'Bookmark post', active: post['is_bookmarked'] == true, onTap: busy ? null : onBookmark),
                     ],
                   ),
                 ],
@@ -2040,30 +2040,58 @@ class _PostCard extends StatelessWidget {
   }
 }
 class _Action extends StatelessWidget {
-  const _Action({required this.icon, required this.label, required this.onTap, this.active = false});
+  const _Action({
+    required this.icon,
+    required this.label,
+    required this.semanticLabel,
+    required this.onTap,
+    this.active = false,
+  });
   final IconData icon;
   final String label;
+  final String semanticLabel;
   final VoidCallback? onTap;
   final bool active;
+
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(12),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 18, color: active ? Theme.of(context).colorScheme.primary : Theme.of(context).hintColor),
-          if (label.isNotEmpty) ...[
-            const SizedBox(width: 6),
-            Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: active ? Theme.of(context).colorScheme.primary : Theme.of(context).hintColor,
-              fontWeight: active ? FontWeight.w800 : FontWeight.w500,
-            )),
-          ],
-        ],
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: label.isEmpty ? semanticLabel : '$semanticLabel, $label',
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: active
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).hintColor,
+                  ),
+                  if (label.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: active
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).hintColor,
+                            fontWeight:
+                                active ? FontWeight.w800 : FontWeight.w500,
+                          ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
 }
