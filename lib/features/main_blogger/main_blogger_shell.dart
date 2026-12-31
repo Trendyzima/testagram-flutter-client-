@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../video/blogger_feed_video_player.dart';
 import '../../core/main_blogger_api.dart';
 import '../../core/backend_api.dart';
 import '../../core/testagram_deep_link.dart';
@@ -1525,9 +1526,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         iframeUri.host == 'www.blogger.com' && iframeUri.path == '/video.g' &&
         (iframeUri.queryParameters['token'] ?? '').length >= 8;
     final videoUri = video == null ? null : Uri.tryParse(video);
+    final isBloggerDirectVideo = videoUri != null &&
+        BloggerFeedVideoPlayer.isTrustedBloggerMediaUrl(video);
     final safeVideo = videoUri != null && videoUri.scheme == 'https' &&
-        (videoUri.host == 'blogger.googleusercontent.com' ||
-         videoUri.host.endsWith('.blogger.googleusercontent.com') ||
+        (BloggerFeedVideoPlayer.isTrustedBloggerMediaUrl(video) ||
          videoUri.host == 'googlevideo.com' ||
          videoUri.host.endsWith('.googlevideo.com')) ? video : null;
     final imageUri = image == null ? null : Uri.tryParse(image);
@@ -1559,9 +1561,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           ] else if (safeIframeUrl != null) ...[
             const SizedBox(height: 10),
             _mediaLink(safeIframeUrl, 'Open video'),
+          ] else if (safeVideo != null && isBloggerDirectVideo) ...[
+            const SizedBox(height: 10),
+            BloggerFeedVideoPlayer(key: ValueKey(safeVideo), url: safeVideo),
           ] else if (safeVideo != null) ...[
             const SizedBox(height: 10),
-            _mediaLink(safeVideo, 'Open Blogger video'),
+            _mediaLink(safeVideo, 'Open video'),
           ] else if (safeImage != null) ...[
             const SizedBox(height: 10),
             ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(safeImage, width: double.infinity, fit: BoxFit.cover,
