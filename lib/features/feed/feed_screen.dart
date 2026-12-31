@@ -553,11 +553,17 @@ class _FeedScreenState extends State<FeedScreen> {
         content: quote.trim(),
         idempotencyKey: _newIdempotencyKey(),
       );
-      final summary = _data(await widget.api.getPostInteractionSummary(id));
-      if (!mounted) return;
-      setState(() => _applyInteractionSummary(post, summary));
-      final blogName = (selectedBlog['name'] ?? 'your Blogger blog').toString();
       final status = (result['publishStatus'] ?? '').toString();
+      // Publication and counter reconciliation are separate outcomes. A
+      // failed summary read must never turn an accepted Blogger publish into
+      // a misleading "publish failed" message.
+      try {
+        await _refreshInteractionSummary(post, id);
+      } catch (_) {
+        // Counts can be reconciled on the next feed refresh.
+      }
+      if (!mounted) return;
+      final blogName = (selectedBlog['name'] ?? 'your Blogger blog').toString();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(status == 'unknown'
             ? 'Blogger is checking the quote publication. Do not submit it again yet.'
@@ -580,7 +586,7 @@ class _FeedScreenState extends State<FeedScreen> {
     final origin = (post['origin'] ?? '').toString().toLowerCase();
     if (origin != 'local' || id.isEmpty) return;
     final controller = TextEditingController();
-    var loading = true, sending = false;
+    var loading = true, sending = false, outcomeUnconfirmed = false;
     String? error;
     List<Map<String, dynamic>> replies = [];
     await showModalBottomSheet<void>(
@@ -597,13 +603,21 @@ class _FeedScreenState extends State<FeedScreen> {
         }
         Future<void> send() async {
           final value = controller.text.trim();
-          if (value.isEmpty || sending) return;
+          if (value.isEmpty || sending || outcomeUnconfirmed) return;
           setSheet(() => sending = true);
           try {
             await widget.api.createPostReply(id, value);
             controller.clear();
             await load();
-          } catch (e) { setSheet(() => error = e.toString()); }
+          } catch (e) {
+            // A timeout or dropped response does not prove that the server
+            // rejected the reply. Keep the draft and require an explicit
+            // user decision before another non-idempotent POST is attempted.
+            outcomeUnconfirmed = true;
+            await load();
+            setSheet(() => error =
+                'The reply outcome could not be confirmed. Check the replies above before retrying; the server may already have saved it. ($e)');
+          }
           setSheet(() => sending = false);
         }
         if (loading && replies.isEmpty && error == null) {
@@ -630,10 +644,20 @@ class _FeedScreenState extends State<FeedScreen> {
                           final name = profile is Map ? (profile['display_name'] ?? profile['username'] ?? 'Testagram user') : 'Testagram user';
                           return ListTile(title: Text(name.toString()), subtitle: Text((row['content'] ?? '').toString()));
                         })),
-              if (error != null && replies.isNotEmpty) Text(error!),
+              if (error != null) Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+              if (outcomeUnconfirmed) Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextButton(
+                  onPressed: () => setSheet(() => outcomeUnconfirmed = false),
+                  child: const Text('Retry anyway — may create a duplicate'),
+                ),
+              ),
               Row(children: [
                 Expanded(child: TextField(controller: controller, minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Write a reply'))),
-                IconButton.filled(onPressed: sending ? null : send, icon: sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send)),
+                IconButton.filled(onPressed: sending || outcomeUnconfirmed ? null : send, icon: sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send)),
               ]),
             ]),
           ),
