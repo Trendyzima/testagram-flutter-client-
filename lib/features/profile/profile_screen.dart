@@ -272,13 +272,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ? Icons.audio_file_outlined
             : Icons.image_outlined;
 
-    if (url.startsWith('https://') || url.startsWith('http://')) {
+    if (url.startsWith('https://')) {
+      // Profile grids render many small thumbnails. Bound decoded image size
+      // to the physical thumbnail dimensions instead of retaining full-size
+      // creator uploads in the image cache while scrolling.
+      final thumbnailPixels = (64 * MediaQuery.devicePixelRatioOf(context)).round();
       return ClipRRect(
         borderRadius: BorderRadius.circular(9),
         child: Image.network(
           url,
           width: 64,
           height: 64,
+          cacheWidth: thumbnailPixels,
+          cacheHeight: thumbnailPixels,
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => SizedBox(
             width: 64,
