@@ -273,7 +273,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       }
       return;
     }
-    if ((kind == 'mention' || kind == 'social.reactions.aggregated') && postId.isNotEmpty) {
+    // Any non-wallet notification carrying a post reference should open the
+    // referenced post. This covers replies, comments, likes, reposts and future
+    // post-linked notification kinds without hard-coding every event name.
+    if (postId.isNotEmpty) {
       Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => PostDetailScreen(api: widget.api, postId: postId),
       ));
