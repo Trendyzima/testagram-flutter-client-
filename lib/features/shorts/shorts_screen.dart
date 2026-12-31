@@ -76,11 +76,12 @@ class _ShortsScreenState extends State<ShortsScreen> with WidgetsBindingObserver
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appResumed = state == AppLifecycleState.resumed;
     if (_appResumed) {
+      // Recreate only the active and next players after returning to the app.
+      // Backgrounded video decoders and textures are released rather than
+      // remaining resident for the full time the app is suspended.
       unawaited(_syncPlayers());
     } else {
-      for (final player in _players.values) {
-        unawaited(player.pause());
-      }
+      unawaited(_disposePlayers());
     }
   }
 
