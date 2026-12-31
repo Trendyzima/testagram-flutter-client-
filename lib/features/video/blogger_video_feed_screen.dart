@@ -725,7 +725,11 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _reposted = widget.engagement['reposted'] == true || widget.post.boosted;
     _repostCount = _count(widget.engagement['repostCount'] ?? widget.post.reposts);
     _following = widget.post.following;
-    if (widget.active && !widget.post.isFederated) _start();
+    if (widget.active && !widget.post.isFederated) {
+      unawaited(_start());
+    } else if (widget.post.isFederated) {
+      _loading = false;
+    }
   }
 
   @override
@@ -753,6 +757,10 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
       _player = null;
       if (previousPlayer != null) unawaited(previousPlayer.dispose());
       if (_web != null) unawaited(_web!.loadRequest(Uri.parse('about:blank')));
+      _loading = !widget.post.isFederated;
+      if (widget.active && _appResumed && !widget.post.isFederated) {
+        unawaited(_start());
+      }
     }
     if (oldWidget.active != widget.active) {
       if (widget.active && _appResumed &&
