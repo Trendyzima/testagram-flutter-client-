@@ -843,6 +843,7 @@ class _FeedChoice extends StatelessWidget {
         button: true,
         selected: selected,
         enabled: onTap != null,
+        onTap: onTap,
         label: '$label feed',
         child: ExcludeSemantics(
           child: InkWell(
@@ -970,6 +971,7 @@ class _ShortAction extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         button: true,
         enabled: !busy,
+        onTap: busy ? null : onTap,
         label: count == null ? tooltip : '$tooltip, $count',
         child: ExcludeSemantics(
           child: Column(
