@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:testagram/features/video/blogger_video_feed_screen.dart';
+import 'package:testagram/features/video/blogger_feed_video_player.dart';
 
 void main() {
   group('Blogger native player URL validation', () {
@@ -62,4 +63,24 @@ void main() {
       }
     });
   });
+  group('Ordinary Blogger feed video URL validation', () {
+    test('accepts HTTPS Blogger CDN media without rewriting its signed query', () {
+      const url = 'https://blogger.googleusercontent.com/video/clip.mp4?token=opaque%2Fvalue&sig=provider';
+      expect(BloggerFeedVideoPlayer.isTrustedBloggerMediaUrl(url), isTrue);
+    });
+
+    test('rejects untrusted and unsafe media origins', () {
+      for (final url in [
+        'http://blogger.googleusercontent.com/video/clip.mp4',
+        'https://attacker.example/video/clip.mp4',
+        'https://user@blogger.googleusercontent.com/video/clip.mp4',
+        'https://blogger.googleusercontent.com:8443/video/clip.mp4',
+        'https://blogger.googleusercontent.com/video/clip.mp4#fragment',
+      ]) {
+        expect(BloggerFeedVideoPlayer.isTrustedBloggerMediaUrl(url), isFalse,
+            reason: url);
+      }
+    });
+  });
+
 }
