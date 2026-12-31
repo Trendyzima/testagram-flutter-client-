@@ -6,9 +6,11 @@ import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../../core/main_blogger_api.dart';
 import '../../core/backend_api.dart';
@@ -2537,12 +2539,18 @@ class BloggerNativeVideoPlayer extends StatefulWidget {
   State<BloggerNativeVideoPlayer> createState() => _BloggerNativeVideoPlayerState();
 }
 
-class _BloggerNativeVideoPlayerState extends State<BloggerNativeVideoPlayer> {
+class _BloggerNativeVideoPlayerState extends State<BloggerNativeVideoPlayer>
+    with WidgetsBindingObserver {
   late final WebViewController _controller;
+  ScrollPosition? _scrollPosition;
+  Uri? _uri;
   String? _error;
+  bool _controllerReady = false;
+  bool _pageLoaded = false;
+  bool _appResumed = true;
 
   bool _allowed(Uri uri) {
-    if (uri.scheme != 'https' || uri.userInfo.isNotEmpty || uri.port != 0) return false;
+    if (uri.scheme != 'https' || uri.userInfo.isNotEmpty || (uri.hasPort && uri.port != 443)) return false;
     final host = uri.host.toLowerCase();
     return host == 'www.blogger.com' ||
         host == 'blogger.googleusercontent.com' ||
@@ -2556,30 +2564,131 @@ class _BloggerNativeVideoPlayerState extends State<BloggerNativeVideoPlayer> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final uri = Uri.tryParse(widget.url);
-    if (uri == null || !_allowed(uri) || uri.host != 'www.blogger.com' || uri.path != '/video.g' || (uri.queryParameters['token'] ?? '').length < 8) {
+    if (uri == null || !_allowed(uri) || uri.host.toLowerCase() != 'www.blogger.com' ||
+        uri.path != '/video.g' || (uri.queryParameters['token'] ?? '').length < 8) {
       _error = 'This is not a verified Blogger native video embed.';
       return;
     }
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(NavigationDelegate(
+    _uri = uri;
+    _controller = WebViewController();
+    unawaited(_configureController());
+  }
+
+  Future<void> _configureController() async {
+    try {
+      await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await _controller.setBackgroundColor(Colors.black);
+      // Android WebView otherwise blocks provider-initiated muted autoplay
+      // even when the active Blogger player iframe permits autoplay.
+      if (_controller.platform is AndroidWebViewController) {
+        await (_controller.platform as AndroidWebViewController)
+            .setMediaPlaybackRequiresUserGesture(false);
+      }
+      await _controller.setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (request) {
           final target = Uri.tryParse(request.url);
           return target != null && _allowed(target)
               ? NavigationDecision.navigate
               : NavigationDecision.prevent;
         },
-      ))
-      ..loadRequest(uri);
+        onWebResourceError: (error) {
+          if (error.isForMainFrame == true && mounted) {
+            setState(() => _error = error.description);
+          }
+        },
+      ));
+      if (!mounted) return;
+      setState(() => _controllerReady = true);
+      _scheduleVisibilityCheck();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = Scrollable.maybeOf(context)?.position;
+    if (!identical(next, _scrollPosition)) {
+      _scrollPosition?.removeListener(_scheduleVisibilityCheck);
+      _scrollPosition = next;
+      _scrollPosition?.addListener(_scheduleVisibilityCheck);
+    }
+    _scheduleVisibilityCheck();
+  }
+
+  void _scheduleVisibilityCheck() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncVisibility();
+    });
+  }
+
+  bool _isAtLeastHalfVisible() {
+    final object = context.findRenderObject();
+    if (object is! RenderBox || !object.attached || !object.hasSize) return false;
+    final position = _scrollPosition;
+    if (position != null && position.hasContentDimensions && position.viewportDimension > 0) {
+      try {
+        final viewport = RenderAbstractViewport.of(object);
+        final leading = viewport.getOffsetToReveal(object, 0).offset;
+        final trailing = viewport.getOffsetToReveal(object, 1).offset;
+        final extent = trailing - leading;
+        if (extent <= 0) return false;
+        final visibleStart = position.pixels;
+        final visibleEnd = visibleStart + position.viewportDimension;
+        final overlap = (min(trailing, visibleEnd) - max(leading, visibleStart))
+            .clamp(0.0, extent);
+        return overlap / extent >= 0.5;
+      } catch (_) {
+        // Fall through to screen geometry for unusual nested viewports.
+      }
+    }
+    final rect = object.localToGlobal(Offset.zero) & object.size;
+    final screen = MediaQuery.sizeOf(context);
+    final clipped = rect.intersect(Rect.fromLTWH(0, 0, screen.width, screen.height));
+    return !clipped.isEmpty && clipped.height / max(1.0, rect.height) >= 0.5;
+  }
+
+  void _syncVisibility() {
+    if (!_controllerReady || _uri == null) return;
+    final shouldLoad = _appResumed && _isAtLeastHalfVisible();
+    if (shouldLoad == _pageLoaded) return;
+    _pageLoaded = shouldLoad;
+    unawaited(_controller.loadRequest(
+      shouldLoad ? _uri! : Uri.parse('about:blank'),
+    ).catchError((Object error) {
+      if (mounted && shouldLoad) setState(() => _error = error.toString());
+    }));
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    _scheduleVisibilityCheck();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scrollPosition?.removeListener(_scheduleVisibilityCheck);
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_error != null) return Container(height: 190, alignment: Alignment.center, child: Text(_error!));
+    if (_error != null) {
+      return Container(height: 190, alignment: Alignment.center,
+          child: Text(_error!, textAlign: TextAlign.center));
+    }
     return SizedBox(height: 230, child: ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: WebViewWidget(controller: _controller),
+      child: _controllerReady && _pageLoaded
+          ? WebViewWidget(controller: _controller)
+          : const ColoredBox(color: Colors.black,
+              child: Center(child: Icon(Icons.play_circle_outline, color: Colors.white70, size: 42))),
     ));
   }
 }
