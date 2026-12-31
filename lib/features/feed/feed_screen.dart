@@ -420,7 +420,9 @@ class _FeedScreenState extends State<FeedScreen> {
     // a like, while duplicate taps on the same operation are rejected.
     // Federation candidates remain read-only until dedicated remote handlers ship.
     if (origin != 'local' || id.isEmpty ||
-        !const {'like', 'repost', 'bookmark'}.contains(kind)) return;
+        !const {'like', 'repost', 'bookmark'}.contains(kind)) {
+      return;
+    }
     final operationKey = '$id:$kind';
     if (!_busy.add(operationKey)) {
       return;
