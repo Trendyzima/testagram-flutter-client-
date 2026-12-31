@@ -680,6 +680,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   bool _loading = true;
   bool _failed = false;
   bool _muted = true;
+  bool _appResumed = true;
   String? _error;
   bool _resolving = false;
   bool _liked = false;
@@ -724,7 +725,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
       });
     }
     if (oldWidget.active != widget.active) {
-      if (widget.active) {
+      if (widget.active && _appResumed) {
         final player = _player;
         if (player?.value.isInitialized == true) {
           unawaited(player!.play());
@@ -733,9 +734,9 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
           // initialization is still finishing. _start coalesces the request.
           unawaited(_start());
         }
-      } else {
+      } else if (!widget.active) {
         final player = _player;
-        if (player != null) unawaited(player.pause());
+        if (player?.value.isInitialized == true) unawaited(player!.pause());
         if (_playback?.mode == BloggerPlaybackMode.bloggerNative) {
           _web?.loadRequest(Uri.parse('about:blank'));
         }
@@ -745,8 +746,10 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
-      _player?.pause();
+    _appResumed = state == AppLifecycleState.resumed;
+    if (!_appResumed) {
+      final player = _player;
+      if (player?.value.isInitialized == true) unawaited(player!.pause());
       if (_playback?.mode == BloggerPlaybackMode.bloggerNative) {
         _web?.loadRequest(Uri.parse('about:blank'));
       }
@@ -1038,7 +1041,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   }
 
   Future<void> _start() async {
-    if (_resolving || !widget.active) return;
+    if (_resolving || !widget.active || !_appResumed) return;
     _resolving = true;
     setState(() { _loading = true; _failed = false; _error = null; });
     try {
@@ -1063,7 +1066,13 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
           await player.dispose();
           return;
         }
-        await player.play();
+        // Initialization may complete after Android/iOS has already sent the
+        // app to the background. Never start playback from that late completion.
+        if (_appResumed) {
+          await player.play();
+        } else {
+          await player.pause();
+        }
       } else if (kIsWeb) {
         // The Blogger token player is rendered inline by BloggerNativePlayer.
       } else {
