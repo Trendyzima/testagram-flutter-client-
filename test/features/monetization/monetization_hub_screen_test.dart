@@ -43,6 +43,11 @@ void main() {
       );
       expect(find.text(label), findsOneWidget);
     }
+    await tester.scrollUntilVisible(
+      find.textContaining('invented earnings'),
+      320,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('invented earnings'), findsOneWidget);
   });
 
