@@ -115,6 +115,8 @@ class MonetizationHubScreen extends StatelessWidget {
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: 16),
+              CreatorAnalyticsSummaryCard(api: api),
+              const SizedBox(height: 12),
               CreatorEarningsSummaryCard(api: api),
               const SizedBox(height: 12),
               Card(
@@ -210,6 +212,179 @@ class _MonetizationFeatureScreen extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+
+class CreatorAnalyticsSummaryCard extends StatefulWidget {
+  const CreatorAnalyticsSummaryCard({super.key, required this.api});
+  final BackendApi api;
+
+  @override
+  State<CreatorAnalyticsSummaryCard> createState() =>
+      _CreatorAnalyticsSummaryCardState();
+}
+
+class _CreatorAnalyticsSummaryCardState
+    extends State<CreatorAnalyticsSummaryCard> {
+  Map<String, dynamic>? _analytics;
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final value = await widget.api.getCreatorAnalytics();
+      if (!mounted) return;
+      final rawTotals = value['totals'];
+      setState(() {
+        _analytics = {
+          ...value,
+          'totals': rawTotals is Map
+              ? Map<String, dynamic>.from(rawTotals)
+              : <String, dynamic>{},
+        };
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  int _number(Object? value) =>
+      value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+
+  Widget _metric(String label, Object? raw, IconData icon) {
+    final value = _number(raw);
+    return SizedBox(
+      width: 142,
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: Theme.of(context).colorScheme.secondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value.toString(),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(label, style: Theme.of(context).textTheme.labelSmall),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final totals = _analytics?['totals'] is Map
+        ? _analytics!['totals'] as Map<String, dynamic>
+        : <String, dynamic>{};
+    final topPosts = _analytics?['topPosts'] is List
+        ? (_analytics!['topPosts'] as List)
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .take(5)
+            .toList()
+        : <Map<String, dynamic>>[];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: _loading
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            : _error != null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Creator activity', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      Text(_error!, style: theme.textTheme.bodySmall),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Retry'),
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Creator activity', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Measured activity on your connected Blogger-owned posts.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 14,
+                        children: [
+                          _metric('Posts', totals['posts'], Icons.article_outlined),
+                          _metric('Followers', totals['followers'], Icons.people_outline),
+                          _metric('Following', totals['following'], Icons.person_add_alt_outlined),
+                          _metric('Views', totals['views'], Icons.visibility_outlined),
+                          _metric('Likes', totals['likes'], Icons.favorite_border),
+                          _metric('Reposts', totals['reposts'], Icons.repeat),
+                          _metric('Replies', totals['comments'], Icons.chat_bubble_outline),
+                          _metric('Bookmarks', totals['bookmarks'], Icons.bookmark_border),
+                        ],
+                      ),
+                      if (topPosts.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Text('Top posts', style: theme.textTheme.titleSmall),
+                        const SizedBox(height: 6),
+                        for (final post in topPosts)
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              (post['title'] ?? 'Untitled post').toString(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              '${_number(post['views'])} views · ${_number(post['likes'])} likes · ${_number(post['reposts'])} reposts',
+                            ),
+                          ),
+                      ],
+                      const SizedBox(height: 4),
+                      TextButton.icon(
+                        onPressed: _load,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Refresh activity'),
+                      ),
+                    ],
+                  ),
       ),
     );
   }
