@@ -142,6 +142,32 @@ class BloggerVideoPost {
       reposts: count(row['reposts']),
     );
   }
+
+  static bool isBloggerNativePlayerUrl(Uri uri) =>
+      uri.scheme == 'https' && uri.host.toLowerCase() == 'www.blogger.com' &&
+      uri.path == '/video.g' && uri.queryParametersAll['token']?.length == 1 &&
+      (uri.queryParameters['token'] ?? '').length >= 8;
+
+  static bool _isSafeFederatedMediaUri(Uri uri) {
+    if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.hasPort || uri.hasFragment) return false;
+    final host = uri.host.toLowerCase();
+    if (host == 'localhost' || host.endsWith('.localhost') ||
+        host.endsWith('.local') || host.endsWith('.internal') ||
+        host.endsWith('.test') || host.endsWith('.invalid') ||
+        host == 'nip.io' || host.endsWith('.nip.io') ||
+        host == 'sslip.io' || host.endsWith('.sslip.io') ||
+        host == 'xip.io' || host.endsWith('.xip.io') || host.contains(':')) {
+      return false;
+    }
+    final octets = host.split('.');
+    final isIpv4 = octets.length == 4 && octets.every((part) {
+      final value = int.tryParse(part);
+      return value != null && value >= 0 && value <= 255;
+    });
+    if (isIpv4) return false;
+    return host.contains('.') && !host.startsWith('.') && !host.endsWith('.');
+  }
 }
 
 enum BloggerPlaybackMode { native, remoteNative, bloggerNative }
@@ -338,27 +364,6 @@ class BloggerVideoFeedClient {
       uri.path == '/video.g' && uri.queryParametersAll['token']?.length == 1 &&
       (uri.queryParameters['token'] ?? '').length >= 8;
 
-  static bool _isSafeFederatedMediaUri(Uri uri) {
-    if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
-        uri.hasPort || uri.hasFragment) return false;
-    final host = uri.host.toLowerCase();
-    if (host == 'localhost' || host.endsWith('.localhost') ||
-        host.endsWith('.local') || host.endsWith('.internal') ||
-        host.endsWith('.test') || host.endsWith('.invalid') ||
-        host == 'nip.io' || host.endsWith('.nip.io') ||
-        host == 'sslip.io' || host.endsWith('.sslip.io') ||
-        host == 'xip.io' || host.endsWith('.xip.io') || host.contains(':')) {
-      return false;
-    }
-    final octets = host.split('.');
-    final isIpv4 = octets.length == 4 && octets.every((part) {
-      final value = int.tryParse(part);
-      return value != null && value >= 0 && value <= 255;
-    });
-    if (isIpv4) return false;
-    return host.contains('.') && !host.startsWith('.') && !host.endsWith('.');
-  }
-
   static bool isDirectBloggerUrl(Uri uri) {
     final host = uri.host.toLowerCase();
     final trusted = host == 'blogger.googleusercontent.com' ||
@@ -369,10 +374,6 @@ class BloggerVideoFeedClient {
         (path.endsWith('.mp4') || path.endsWith('.webm') ||
          path.endsWith('.m4v') || path.endsWith('.ogg') || path.endsWith('.ogv') || path.contains('/video/'));
   }
-
-  static bool isBloggerNativePlayerUrl(Uri uri) =>
-      uri.scheme == 'https' && uri.host.toLowerCase() == 'www.blogger.com' &&
-      uri.path == '/video.g' && (uri.queryParameters['token'] ?? '').isNotEmpty;
 
   void close() {}
 }
