@@ -999,7 +999,10 @@ class _FeedScreenState extends State<FeedScreen> {
                       post: post,
                       onHashtagTap: _openHashtag,
                       onMentionTap: _openMention,
-                      busy: _busy.contains(id),
+                      busy: _busy.contains('$id:like') ||
+                          _busy.contains('$id:repost') ||
+                          _busy.contains('$id:bookmark') ||
+                          _busy.contains('$id:quote'),
                       onOpen: id.isEmpty || (!isRemote && !_isCanonicalFeedPostUuid(id))
                           ? null
                           : () => Navigator.of(context).push(
