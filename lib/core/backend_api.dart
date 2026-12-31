@@ -2221,6 +2221,11 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     );
   }
 
+  /// Reads measured creator activity for the authenticated member's own content.
+  /// Main scopes the query to the member's Blogger-owned posts and applies visibility rules.
+  Future<Map<String, dynamic>> getCreatorAnalytics() =>
+      _request('GET', baseUri.resolve('/api/creator/analytics'));
+
   /// Reads the authenticated creator's profile-linked earnings projection from Main.
   /// Values are integer KES minor units; this is separate from the general spendable wallet.
   Future<Map<String, dynamic>> getCreatorEarningsSummary() =>
