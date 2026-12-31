@@ -20,6 +20,8 @@ void main() {
       expect(expectedVideoTitle, isNotEmpty, reason: 'Exact Blogger video title is required');
 
       final baseUri = Uri.parse(mainWorkerUrl);
+      expect(baseUri.host, isNot('api.blueski.top'),
+          reason: 'Android video acceptance must use an isolated non-production Worker');
       final api = MainBloggerApi(
         baseUri: baseUri,
         getAccessToken: ({bool forceRefresh = false}) async => null,
@@ -59,6 +61,20 @@ void main() {
       expect(controller.value.isPlaying, isTrue);
       expect(controller.value.volume, 0,
           reason: 'The first active Reel must autoplay muted without a tap');
+
+      // Background transitions must pause playback and resume the active
+      // item automatically, without requiring another user tap.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(controller.value.isPlaying, isFalse,
+          reason: 'Native Blogger video must pause when the app backgrounds');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (var attempt = 0; attempt < 20; attempt++) {
+        await tester.pump(const Duration(milliseconds: 250));
+        if (controller.value.isPlaying) break;
+      }
+      expect(controller.value.isPlaying, isTrue,
+          reason: 'Active Blogger video must resume muted after the app foregrounds');
 
       // Moving the feed off-screen must stop the current player; returning to
       // the feed must resume the active item without requiring another tap.

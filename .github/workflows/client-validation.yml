@@ -84,6 +84,8 @@ jobs:
           assert "'/api/posts'" in main_api and "'/api/media/upload'" in main_api, "Flutter publishing must use Main's Blogger-first routes"
           assert "'/api/public/posts'" in main_api and "sourceMediaAssetId" in main_api, "Feed and media publishing must use Main canonical contracts"
           assert "BloggerNativeVideoPlayer" in mobile_shell and "draft-sync" in main_api, "Blogger-native video and media reconciliation must be present"
+          assert "setMediaPlaybackRequiresUserGesture(false)" in mobile_shell, "Android Blogger iframe playback must use the supported WebView autoplay permission"
+          assert "Scrollable.maybeOf(context)" in mobile_shell and "RenderAbstractViewport.of(object)" in mobile_shell and "about:blank" in mobile_shell, "Blogger iframe loading must be visibility- and lifecycle-gated with an explicit stop path"
 
           pages_validation = Path(".github/workflows/validate-pages-build.yml").read_text()
           for workflow, name in ((pages_production, "production Pages"), (pages_preview, "Pages preview"), (web_container, "web container"), (pages_validation, "Pages validation")):
@@ -91,7 +93,7 @@ jobs:
 
           assert "TESTAGRAM_MOBILE_API_READY" in store_release and "api.blueski.top" in store_release, "Android store signing must use Main API and require mobile acceptance gate"
           assert "api.blueski.top" in staging and "api.blueski.top" in staging_signup, "Android staging must reject Main production API"
-          assert "integration_test/video_feed_staging_test.dart" in video_staging and "api.blueski.top" in video_staging, "Android video staging must exercise real Blogger Reels playback against an isolated non-production Worker"
+          assert "integration_test/video_feed_staging_test.dart" in video_staging and "TESTAGRAM_STAGING_MAIN_WORKER_URL" in video_staging and "api.blueski.top" in video_staging, "Android video staging must exercise real Blogger Reels playback against an isolated non-production Worker"
           assert "TESTAGRAM_STAGING_BLOGGER_POST_URL" in video_staging and "TESTAGRAM_STAGING_VIDEO_TITLE" in video_staging, "Android Reels staging must use an exact public Blogger video fixture"
           assert "api.blueski.top" in flutter_ci, "CI must block Main production API for QA builds"
           assert "api.blueski.top" in tv_monitor, "TV monitor must use Main's Worker origin"
