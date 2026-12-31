@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../../core/blogger_video_social_api.dart';
 import 'blogger_native_player.dart';
@@ -1073,6 +1074,14 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
           final web = WebViewController();
           await web.setJavaScriptMode(JavaScriptMode.unrestricted);
           await web.setBackgroundColor(Colors.black);
+          // Android WebView otherwise requires a user gesture before the
+          // cross-origin Blogger native player may begin media playback.
+          // This is scoped to the active, visible video card; inactive cards
+          // unload the player in didUpdateWidget and app lifecycle handling.
+          if (web.platform is AndroidWebViewController) {
+            await (web.platform as AndroidWebViewController)
+                .setMediaPlaybackRequiresUserGesture(false);
+          }
           await web.setNavigationDelegate(NavigationDelegate(
             onNavigationRequest: (request) {
               final uri = Uri.tryParse(request.url);
