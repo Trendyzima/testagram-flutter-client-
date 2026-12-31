@@ -14,7 +14,7 @@ dependencies:
   testagram_api:
     git:
       url: https://github.com/Trendyzima/testagram-api.git
-      ref: f213d48e77de6638a5b2c0543dc267f210012316
+      ref: bec90137a7482d243a3ffa7097f11724a1f5267b
       path: packages/dart
   app_links: ^6.4.1
   crypto: ^3.0.6
