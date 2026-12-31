@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:testagram_api/testagram_api.dart';
 
 import '../../core/backend_api.dart';
 import '../../core/main_api_client.dart';
@@ -624,12 +625,23 @@ class _FeedScreenState extends State<FeedScreen> {
             controller.clear();
             await load();
           } catch (e) {
-            // The same key is retained so retrying this logical submission
-            // replays the original comment if the first response was lost.
-            outcomeUnconfirmed = true;
-            await load();
-            setSheet(() => error =
-                'The reply outcome could not be confirmed. Check the replies above; retrying will reuse the same safe submission key. ($e)');
+            final definitiveRejection = e is TestagramApiException &&
+                e.statusCode >= 400 &&
+                e.statusCode < 500 &&
+                e.statusCode != 429;
+            if (definitiveRejection) {
+              pendingReplyKey = null;
+              pendingReplyBody = null;
+              outcomeUnconfirmed = false;
+              setSheet(() => error = 'The reply was rejected: $e');
+            } else {
+              // The same key is retained so retrying this logical submission
+              // replays the original comment if the first response was lost.
+              outcomeUnconfirmed = true;
+              await load();
+              setSheet(() => error =
+                  'The reply outcome could not be confirmed. Check the replies above; retrying will reuse the same safe submission key. ($e)');
+            }
           }
           setSheet(() => sending = false);
         }
