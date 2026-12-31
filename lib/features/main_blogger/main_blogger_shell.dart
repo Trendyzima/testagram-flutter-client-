@@ -1528,9 +1528,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         iframeUri.queryParametersAll['token']?.length == 1 &&
         (iframeUri.queryParameters['token'] ?? '').length >= 8;
     final videoUri = video == null ? null : Uri.tryParse(video);
-    final isBloggerDirectVideo = videoUri != null &&
+    final isBloggerDirectVideo = video != null && videoUri != null &&
         BloggerFeedVideoPlayer.isTrustedBloggerMediaUrl(video);
-    final safeVideo = videoUri != null && videoUri.scheme == 'https' &&
+    final safeVideo = video != null && videoUri != null &&
+        videoUri.scheme == 'https' &&
         (BloggerFeedVideoPlayer.isTrustedBloggerMediaUrl(video) ||
          videoUri.host == 'googlevideo.com' ||
          videoUri.host.endsWith('.googlevideo.com')) ? video : null;
