@@ -868,8 +868,104 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
+  Future<void> _openMoreDestinations() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        final sections = <(String, List<int>)>[
+          ('Watch & create', [5, 6, 11]),
+          ('Conversations', [7, 12, 13]),
+          ('Your spaces', [8, 14]),
+          ('Your library', [15, 16]),
+          ('Money & account', [9, 10]),
+        ];
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.82,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'More on Testagram',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Everything you need, organised in one place.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final section in sections) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 5),
+                  child: Text(
+                    section.$1,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < section.$2.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        Builder(builder: (itemContext) {
+                          final item = _destinations[section.$2[i]];
+                          final selected = _index == item.$1;
+                          return ListTile(
+                            selected: selected,
+                            leading: Icon(selected ? item.$3 : item.$2),
+                            title: Text(item.$4),
+                            trailing: selected
+                                ? Icon(Icons.check_circle_rounded,
+                                    color: theme.colorScheme.primary)
+                                : const Icon(Icons.chevron_right_rounded),
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              _selectDestination(item.$1);
+                            },
+                          );
+                        }),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildBottomNavigation(BuildContext context) {
     final theme = Theme.of(context);
+    const primaryIndexes = [0, 1, 2, 3, 4];
+    final moreSelected = !primaryIndexes.contains(_index);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 190),
       curve: Curves.easeOutCubic,
@@ -887,50 +983,103 @@ class _MainShellState extends State<MainShell> {
               child: Material(
                 color: theme.colorScheme.surface,
                 elevation: 8,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: _destinations.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 2),
-                  itemBuilder: (context, position) {
-                    final item = _destinations[position];
-                    final selected = _index == item.$1;
-                    final color = selected
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant;
-                    return Semantics(
-                      button: true,
-                      selected: selected,
-                      label: item.$4,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => _selectDestination(item.$1),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 68, maxWidth: 94),
+                child: Row(
+                  children: [
+                    for (final index in primaryIndexes)
+                      Expanded(
+                        child: _buildBottomDestination(
+                          context,
+                          _destinations[index],
+                          selected: _index == index,
+                        ),
+                      ),
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: moreSelected,
+                        label: 'More destinations',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: _openMoreDestinations,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 7,
+                            ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(selected ? item.$3 : item.$2, color: color, size: 23),
+                                Icon(
+                                  Icons.more_horiz_rounded,
+                                  color: moreSelected
+                                      ? theme.colorScheme.primary
+                                      : theme.colorScheme.onSurfaceVariant,
+                                  size: 24,
+                                ),
                                 const SizedBox(height: 4),
-                                Text(item.$4, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                Text(
+                                  'More',
+                                  maxLines: 1,
                                   style: theme.textTheme.labelSmall?.copyWith(
-                                    color: color,
-                                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                                  )),
+                                    color: moreSelected
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.onSurfaceVariant,
+                                    fontWeight: moreSelected
+                                        ? FontWeight.w800
+                                        : FontWeight.w500,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
                         ),
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomDestination(
+    BuildContext context,
+    (int, IconData, IconData, String) item, {
+    required bool selected,
+  }) {
+    final theme = Theme.of(context);
+    final color = selected
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: item.$4,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _selectDestination(item.$1),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(selected ? item.$3 : item.$2, color: color, size: 23),
+              const SizedBox(height: 4),
+              Text(
+                item.$4,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: color,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                ),
+              ),
+            ],
           ),
         ),
       ),
