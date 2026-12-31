@@ -20,6 +20,8 @@ void main() {
       expect(expectedVideoTitle, isNotEmpty, reason: 'Exact Blogger video title is required');
 
       final baseUri = Uri.parse(mainWorkerUrl);
+      expect(baseUri.host, isNot('api.blueski.top'),
+          reason: 'Android video acceptance must use an isolated non-production Worker');
       final api = MainBloggerApi(
         baseUri: baseUri,
         getAccessToken: ({bool forceRefresh = false}) async => null,
