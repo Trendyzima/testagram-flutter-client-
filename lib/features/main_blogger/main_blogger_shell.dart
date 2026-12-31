@@ -2588,6 +2588,7 @@ class _BloggerNativeVideoPlayerState extends State<BloggerNativeVideoPlayer>
       }
       await _controller.setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (request) {
+          if (request.url == 'about:blank') return NavigationDecision.navigate;
           final target = Uri.tryParse(request.url);
           return target != null && _allowed(target)
               ? NavigationDecision.navigate
