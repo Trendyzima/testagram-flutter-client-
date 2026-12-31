@@ -182,4 +182,40 @@ void main() {
     api.close();
   });
 
+  test('creator analytics reads server-measured owner-scoped activity', () async {
+    http.Request? captured;
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'session-jwt',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'totals': {
+            'posts': 12,
+            'followers': 45,
+            'following': 20,
+            'likes': 90,
+            'reposts': 7,
+            'comments': 11,
+            'bookmarks': 5,
+            'views': 1300,
+          },
+          'topPosts': [],
+          'dailyPosts': [],
+          'dailyFollowers': [],
+          'measuredMetrics': ['published posts', 'followers', 'qualified views'],
+        }), 200);
+      }),
+    );
+
+    final result = await api.getCreatorAnalytics();
+
+    expect(captured!.method, 'GET');
+    expect(captured!.url.path, '/api/creator/analytics');
+    expect(captured!.headers['Authorization'], 'Bearer session-jwt');
+    expect((result['totals'] as Map)['views'], 1300);
+    expect(result['measuredMetrics'], contains('qualified views'));
+    api.close();
+  });
+
 }
