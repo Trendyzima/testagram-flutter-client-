@@ -391,13 +391,39 @@ class _FeedScreenState extends State<FeedScreen> {
     }
   }
 
+  void _applyInteractionSummary(
+    Map<String, dynamic> post,
+    Map<String, dynamic> summary,
+  ) {
+    post['is_liked'] = summary['is_liked'] == true;
+    post['is_reposted'] = summary['is_reposted'] == true;
+    post['is_bookmarked'] = summary['is_bookmarked'] == true;
+    post['likes_count'] = summary['likes'] ?? post['likes_count'];
+    post['replies_count'] = summary['replies'] ?? post['replies_count'];
+    post['reposts_count'] = summary['reposts'] ?? post['reposts_count'];
+    post['quotes_count'] = summary['quotes'] ?? post['quotes_count'];
+  }
+
+  Future<void> _refreshInteractionSummary(
+    Map<String, dynamic> post,
+    String id,
+  ) async {
+    final summary = _data(await widget.api.getPostInteractionSummary(id));
+    if (!mounted) return;
+    setState(() => _applyInteractionSummary(post, summary));
+  }
+
   Future<void> _action(Map<String, dynamic> post, String kind) async {
     final id = (post['id'] ?? '').toString();
     final origin = (post['origin'] ?? '').toString().toLowerCase();
-    // Current public social mutation handlers are UUID-backed and local-only.
-    // Federation feed candidates are read-only until dedicated remote handlers ship.
-    if (origin != 'local' || id.isEmpty || _busy.contains(id)) return;
-    setState(() => _busy.add(id));
+    // Mutations are independently guarded: a pending bookmark does not block
+    // a like, while duplicate taps on the same operation are rejected.
+    // Federation candidates remain read-only until dedicated remote handlers ship.
+    if (origin != 'local' || id.isEmpty ||
+        !const {'like', 'repost', 'bookmark'}.contains(kind)) return;
+    final operationKey = '$id:$kind';
+    if (!_busy.add(operationKey)) return;
+    if (mounted) setState(() {});
     try {
       if (kind == 'like') {
         if (post['is_liked'] == true) { await widget.api.removePostReaction(id); }
@@ -405,24 +431,33 @@ class _FeedScreenState extends State<FeedScreen> {
       } else if (kind == 'repost') {
         if (post['is_reposted'] == true) { await widget.api.removePostRepost(id); }
         else { await widget.api.repostPost(id); }
-      } else if (kind == 'bookmark') {
+      } else {
         if (post['is_bookmarked'] == true) { await widget.api.removePostBookmark(id); }
         else { await widget.api.bookmarkPost(id); }
       }
-      final summary = _data(await widget.api.getPostInteractionSummary(id));
-      if (!mounted) return;
-      setState(() {
-        post['is_liked'] = summary['is_liked'] == true;
-        post['is_reposted'] = summary['is_reposted'] == true;
-        post['is_bookmarked'] = summary['is_bookmarked'] == true;
-        post['likes_count'] = summary['likes'] ?? post['likes_count'];
-        post['replies_count'] = summary['replies'] ?? post['replies_count'];
-        post['reposts_count'] = summary['reposts'] ?? post['reposts_count'];
-      });
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      try {
+        await _refreshInteractionSummary(post, id);
+      } catch (_) {
+        // The mutation may have succeeded even if the summary read failed.
+        // Keep the previous server-confirmed UI state; do not report the
+        // completed mutation as failed solely because reconciliation is down.
+      }
+    } catch (error) {
+      // A transport error can occur after the server committed the mutation.
+      // Re-read authoritative state before presenting the operation error.
+      try {
+        await _refreshInteractionSummary(post, id);
+      } catch (_) {
+        // Preserve the last known server state when reconciliation is unavailable.
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not confirm $kind. Refresh the post state before trying again. ($error)')),
+        );
+      }
     } finally {
-      if (mounted) setState(() => _busy.remove(id));
+      _busy.remove(operationKey);
+      if (mounted) setState(() {});
     }
   }
 
@@ -479,7 +514,7 @@ class _FeedScreenState extends State<FeedScreen> {
   Future<void> _quotePost(Map<String, dynamic> post) async {
     final id = (post['id'] ?? '').toString();
     final origin = (post['origin'] ?? '').toString().toLowerCase();
-    if (origin != 'local' || id.isEmpty || _busy.contains(id)) return;
+    if (origin != 'local' || id.isEmpty || _busy.contains('$id:quote')) return;
     final quote = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -489,7 +524,9 @@ class _FeedScreenState extends State<FeedScreen> {
     );
     if (!mounted || quote == null || quote.trim().isEmpty) return;
 
-    setState(() => _busy.add(id));
+    final operationKey = '$id:quote';
+    if (!_busy.add(operationKey)) return;
+    setState(() {});
     try {
       final blogs = await widget.api.getConnectedBloggerBlogs();
       if (!mounted) return;
@@ -518,11 +555,7 @@ class _FeedScreenState extends State<FeedScreen> {
       );
       final summary = _data(await widget.api.getPostInteractionSummary(id));
       if (!mounted) return;
-      setState(() {
-        post['is_reposted'] = summary['is_reposted'] == true;
-        post['reposts_count'] = summary['reposts'] ?? post['reposts_count'];
-        post['quotes_count'] = summary['quotes'] ?? post['quotes_count'];
-      });
+      setState(() => _applyInteractionSummary(post, summary));
       final blogName = (selectedBlog['name'] ?? 'your Blogger blog').toString();
       final status = (result['publishStatus'] ?? '').toString();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -537,7 +570,8 @@ class _FeedScreenState extends State<FeedScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _busy.remove(id));
+      _busy.remove(operationKey);
+      if (mounted) setState(() {});
     }
   }
 
