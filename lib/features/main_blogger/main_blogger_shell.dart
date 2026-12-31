@@ -74,6 +74,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   Timer? _blogSyncStatusTimer;
   bool _blogSyncStatusChecking = false;
   String _lastBloggerSyncMarker = '';
+  String _lastBloggerVideoSyncMarker = '';
   bool _exploreLoading = false;
   bool _notificationsLoading = false;
   bool _messagesLoading = false;
@@ -1614,37 +1615,43 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     try {
       final status = await widget.api.getPublicBloggerFeedRevision();
       final marker = (status['revision'] as num?)?.toInt().toString() ?? '0';
-      final changed = _lastBloggerSyncMarker.isEmpty || marker != _lastBloggerSyncMarker;
-      _lastBloggerSyncMarker = marker;
-      if (!changed) return;
+      final needsFeedRefresh = marker != _lastBloggerSyncMarker;
+      final needsVideoRefresh = marker != _lastBloggerVideoSyncMarker;
+      if (!needsFeedRefresh && !needsVideoRefresh) return;
 
-      final feedFuture = widget.api.getPublicFeed(maxResults: 40);
-      final videoFuture = _videoFeedClient.loadVideoPage();
       Map<String, dynamic>? feedResponse;
       List<BloggerVideoPost>? refreshedVideos;
-      try {
-        feedResponse = await feedFuture;
-      } catch (_) {
-        // Keep the last usable unified feed when a feed refresh is unavailable.
+      if (needsFeedRefresh) {
+        try {
+          feedResponse = await widget.api.getPublicFeed(maxResults: 40);
+        } catch (_) {
+          // Keep the previous timeline and retry this revision on the next poll.
+        }
       }
-      try {
-        refreshedVideos = (await videoFuture).posts;
-      } catch (_) {
-        // A Blogger text/photo refresh must not depend on video-feed availability.
+      if (needsVideoRefresh) {
+        try {
+          refreshedVideos = (await _videoFeedClient.loadVideoPage()).posts;
+        } catch (_) {
+          // A text/photo refresh must not depend on video-feed availability.
+        }
       }
       final feed = feedResponse?['feed'];
       final rawEntries = feed is Map ? feed['entry'] : null;
       if (!mounted) return;
-      setState(() {
-        if (rawEntries is List) {
-          _entries = rawEntries.whereType<Map>()
-              .map((value) => Map<String, dynamic>.from(value)).toList();
-        }
-        if (refreshedVideos != null) _videoPosts = refreshedVideos;
-      });
+      if (feedResponse != null || refreshedVideos != null) {
+        setState(() {
+          if (rawEntries is List) {
+            _entries = rawEntries.whereType<Map>()
+                .map((value) => Map<String, dynamic>.from(value)).toList();
+          }
+          if (refreshedVideos != null) _videoPosts = refreshedVideos;
+        });
+      }
+      if (feedResponse != null) _lastBloggerSyncMarker = marker;
+      if (refreshedVideos != null) _lastBloggerVideoSyncMarker = marker;
     } catch (_) {
       // Polling is opportunistic; the normal feed and scheduled reconciliation
-      // remain usable when sync status is temporarily unavailable.
+      // remain usable when revision lookup is temporarily unavailable.
     } finally {
       _blogSyncStatusChecking = false;
     }
