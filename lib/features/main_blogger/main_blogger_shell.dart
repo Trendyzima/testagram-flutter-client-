@@ -71,6 +71,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   bool _blogSyncPending = false;
   String? _blogDiscoveryError;
   Timer? _blogRefreshTimer;
+  Timer? _blogSyncStatusTimer;
   bool _blogSyncStatusChecking = false;
   String _lastBloggerSyncMarker = '';
   bool _exploreLoading = false;
@@ -217,10 +218,13 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     _loadExplore();
     _loadNotifications();
     _loadMessages();
-    _blogRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _blogRefreshTimer = Timer.periodic(const Duration(minutes: 15), (_) {
       if (mounted && _blogs.isNotEmpty && !_blogDiscoveryLoading) {
-        unawaited(_pollBloggerFeedSync());
+        unawaited(_refreshBlogs().catchError((Object _) {}));
       }
+    });
+    _blogSyncStatusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && _blogs.isNotEmpty) unawaited(_pollBloggerFeedSync());
     });
   }
 
@@ -228,6 +232,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _blogRefreshTimer?.cancel();
+    _blogSyncStatusTimer?.cancel();
     _bloggerLinkSubscription?.cancel();
     _searchController.dispose();
     _offlineContentStore.dispose();
