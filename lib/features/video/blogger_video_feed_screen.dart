@@ -11,25 +11,6 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../../core/blogger_video_social_api.dart';
 import 'blogger_native_player.dart';
 
-bool _isSafeFederatedVideoUri(Uri uri) {
-  if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
-      uri.hasPort || uri.hasFragment) return false;
-  final host = uri.host.toLowerCase();
-  final ipv4Parts = host.split('.');
-  final isIpv4 = ipv4Parts.length == 4 && ipv4Parts.every((part) {
-    final value = int.tryParse(part);
-    return value != null && value >= 0 && value <= 255;
-  });
-  if (!host.contains('.') || host.endsWith('.') || host.contains(':') ||
-      host.startsWith('[') || isIpv4) return false;
-  const blockedSuffixes = [
-    '.localhost', '.local', '.internal', '.test', '.invalid', '.example',
-    '.onion', '.lan', '.home', '.corp', '.arpa', '.nip.io', '.sslip.io',
-    '.xip.io', '.localtest.me', '.lvh.me', '.traefik.me', '.vcap.me',
-  ];
-  return host != 'localhost' && !blockedSuffixes.any((suffix) => host.endsWith(suffix));
-}
-
 class BloggerVideoPost {
   const BloggerVideoPost({
     required this.postKey,
@@ -1082,7 +1063,9 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
 
   Future<void> _start() async {
     if (_resolving || !widget.active || !_appResumed ||
-        (widget.post.isFederated && !_federatedConsentGranted)) return;
+        (widget.post.isFederated && !_federatedConsentGranted)) {
+      return;
+    }
     _resolving = true;
     setState(() { _loading = true; _failed = false; _error = null; });
     try {
