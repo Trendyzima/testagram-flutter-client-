@@ -2548,6 +2548,7 @@ class _BloggerNativeVideoPlayerState extends State<BloggerNativeVideoPlayer>
   bool _controllerReady = false;
   bool _pageLoaded = false;
   bool _appResumed = true;
+  bool _visibilityCheckScheduled = false;
 
   bool _allowed(Uri uri) {
     if (uri.scheme != 'https' || uri.userInfo.isNotEmpty || (uri.hasPort && uri.port != 443)) return false;
@@ -2621,7 +2622,10 @@ class _BloggerNativeVideoPlayerState extends State<BloggerNativeVideoPlayer>
   }
 
   void _scheduleVisibilityCheck() {
+    if (_visibilityCheckScheduled) return;
+    _visibilityCheckScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _visibilityCheckScheduled = false;
       if (mounted) _syncVisibility();
     });
   }
