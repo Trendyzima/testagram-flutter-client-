@@ -149,6 +149,65 @@ class NativeAuthClient implements NativeAuthSession {
     return decoded;
   }
 
+  Future<Map<String, dynamic>> _mobilePost(
+    String path,
+    Map<String, dynamic> body, {
+    String? bearer,
+  }) async {
+    if (_closed) throw StateError('Authentication client is closed.');
+    late final http.Response response;
+    try {
+      response = await _http.post(
+        baseUri.resolve(path),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'X-Testagram-Client': 'mobile',
+          if (bearer != null) 'Authorization': 'Bearer $bearer',
+        },
+        body: jsonEncode(body),
+      ).timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      throw const NativeAuthException(
+        'Testagram took too long to respond. Retry when your connection is stable.',
+        code: 'API_ORIGIN_TIMEOUT',
+      );
+    } on http.ClientException {
+      throw const NativeAuthException(
+        'Testagram could not be reached. Check your internet connection.',
+        code: 'API_ORIGIN_UNAVAILABLE',
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String message = 'Testagram could not complete secure sign-in.';
+      String? code;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] is String) {
+          message = decoded['error'] as String;
+        } else if (decoded is Map && decoded['error'] is Map) {
+          code = decoded['error']['code']?.toString();
+          message = (decoded['error']['message'] ?? message).toString();
+        }
+      } catch (_) {}
+      throw NativeAuthException(message, statusCode: response.statusCode, code: code);
+    }
+    if (response.statusCode == 204 || response.body.isEmpty) {
+      return <String, dynamic>{'ok': true, 'data': <String, dynamic>{}};
+    }
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+        throw const FormatException();
+      }
+      return decoded;
+    } catch (_) {
+      throw const NativeAuthException(
+        'Testagram returned an invalid mobile-session response.',
+      );
+    }
+  }
+
   Map<String, dynamic> _tokenData(Map<String, dynamic> response) {
     final data = response['data'];
     if (data is! Map) {
