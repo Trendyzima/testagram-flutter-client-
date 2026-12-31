@@ -71,6 +71,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   bool _blogSyncPending = false;
   String? _blogDiscoveryError;
   Timer? _blogRefreshTimer;
+  bool _blogSyncStatusChecking = false;
+  String _lastBloggerSyncMarker = '';
   bool _exploreLoading = false;
   bool _notificationsLoading = false;
   bool _messagesLoading = false;
@@ -190,9 +192,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _refreshBloggerOnResume && mounted) {
-      _refreshBloggerOnResume = false;
-      unawaited(_refreshBlogs());
+    if (state == AppLifecycleState.resumed && mounted) {
+      if (_refreshBloggerOnResume) {
+        _refreshBloggerOnResume = false;
+        unawaited(_refreshBlogs());
+      }
+      unawaited(_pollBloggerFeedSync());
     }
   }
 
@@ -212,9 +217,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     _loadExplore();
     _loadNotifications();
     _loadMessages();
-    _blogRefreshTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+    _blogRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted && _blogs.isNotEmpty && !_blogDiscoveryLoading) {
-        unawaited(_refreshBlogs().catchError((Object _) {}));
+        unawaited(_pollBloggerFeedSync());
       }
     });
   }
@@ -1597,6 +1602,53 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     onPublished: _onPublished,
     api: widget.api,
   );
+
+  Future<void> _pollBloggerFeedSync() async {
+    if (!mounted || _blogs.isEmpty || _blogSyncStatusChecking) return;
+    _blogSyncStatusChecking = true;
+    try {
+      final status = await widget.api.getBloggerSyncStatus();
+      final marker = [
+        status['lastSyncedAt'] ?? '',
+        (status['indexedPosts'] as num?)?.toInt() ?? 0,
+        (status['pendingBlogs'] as num?)?.toInt() ?? 0,
+        (status['readyBlogs'] as num?)?.toInt() ?? 0,
+      ].join(':');
+      final changed = _lastBloggerSyncMarker.isEmpty || marker != _lastBloggerSyncMarker;
+      _lastBloggerSyncMarker = marker;
+      if (!changed) return;
+
+      final feedFuture = widget.api.getPublicFeed(maxResults: 40);
+      final videoFuture = _videoFeedClient.loadVideoPage();
+      Map<String, dynamic>? feedResponse;
+      List<BloggerVideoPost>? refreshedVideos;
+      try {
+        feedResponse = await feedFuture;
+      } catch (_) {
+        // Keep the last usable unified feed when a feed refresh is unavailable.
+      }
+      try {
+        refreshedVideos = (await videoFuture).posts;
+      } catch (_) {
+        // A Blogger text/photo refresh must not depend on video-feed availability.
+      }
+      final feed = feedResponse?['feed'];
+      final rawEntries = feed is Map ? feed['entry'] : null;
+      if (!mounted) return;
+      setState(() {
+        if (rawEntries is List) {
+          _entries = rawEntries.whereType<Map>()
+              .map((value) => Map<String, dynamic>.from(value)).toList();
+        }
+        if (refreshedVideos != null) _videoPosts = refreshedVideos;
+      });
+    } catch (_) {
+      // Polling is opportunistic; the normal feed and scheduled reconciliation
+      // remain usable when sync status is temporarily unavailable.
+    } finally {
+      _blogSyncStatusChecking = false;
+    }
+  }
 
   Future<void> _refreshBlogs() async {
     if (mounted) {
