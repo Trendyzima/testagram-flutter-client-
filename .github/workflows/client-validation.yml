@@ -93,7 +93,7 @@ jobs:
 
           assert "TESTAGRAM_MOBILE_API_READY" in store_release and "api.blueski.top" in store_release, "Android store signing must use Main API and require mobile acceptance gate"
           assert "api.blueski.top" in staging and "api.blueski.top" in staging_signup, "Android staging must reject Main production API"
-          assert "integration_test/video_feed_staging_test.dart" in video_staging and "api.blueski.top" in video_staging, "Android video staging must exercise real Blogger Reels playback against an isolated non-production Worker"
+          assert "integration_test/video_feed_staging_test.dart" in video_staging and "TESTAGRAM_STAGING_MAIN_WORKER_URL" in video_staging and "api.blueski.top" in video_staging, "Android video staging must exercise real Blogger Reels playback against an isolated non-production Worker"
           assert "TESTAGRAM_STAGING_BLOGGER_POST_URL" in video_staging and "TESTAGRAM_STAGING_VIDEO_TITLE" in video_staging, "Android Reels staging must use an exact public Blogger video fixture"
           assert "api.blueski.top" in flutter_ci, "CI must block Main production API for QA builds"
           assert "api.blueski.top" in tv_monitor, "TV monitor must use Main's Worker origin"
