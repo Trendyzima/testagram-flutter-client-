@@ -933,7 +933,7 @@ class _MainShellState extends State<MainShell> {
                     children: [
                       for (var i = 0; i < section.$2.length; i++) ...[
                         if (i > 0) const Divider(height: 1),
-                        Builder(builder: (itemContext) {
+                        Builder(builder: (_) {
                           final item = _destinations[section.$2[i]];
                           final selected = _index == item.$1;
                           return ListTile(
