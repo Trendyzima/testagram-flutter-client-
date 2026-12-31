@@ -700,6 +700,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   bool _failed = false;
   bool _muted = true;
   bool _appResumed = true;
+  bool _federatedConsentGranted = false;
   String? _error;
   bool _resolving = false;
   bool _liked = false;
@@ -724,7 +725,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _reposted = widget.engagement['reposted'] == true || widget.post.boosted;
     _repostCount = _count(widget.engagement['repostCount'] ?? widget.post.reposts);
     _following = widget.post.following;
-    if (widget.active) _start();
+    if (widget.active && !widget.post.isFederated) _start();
   }
 
   @override
@@ -743,8 +744,19 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
         _repostCount = _count(widget.engagement['repostCount']);
       });
     }
+    if (oldWidget.post.postKey != widget.post.postKey) {
+      _federatedConsentGranted = false;
+      _playback = null;
+      _failed = false;
+      _error = null;
+      final previousPlayer = _player;
+      _player = null;
+      if (previousPlayer != null) unawaited(previousPlayer.dispose());
+      if (_web != null) unawaited(_web!.loadRequest(Uri.parse('about:blank')));
+    }
     if (oldWidget.active != widget.active) {
-      if (widget.active && _appResumed) {
+      if (widget.active && _appResumed &&
+          (!widget.post.isFederated || _federatedConsentGranted)) {
         final player = _player;
         if (player?.value.isInitialized == true) {
           unawaited(player!.play());
@@ -772,7 +784,8 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
       if (_playback?.mode == BloggerPlaybackMode.bloggerNative) {
         _web?.loadRequest(Uri.parse('about:blank'));
       }
-    } else if (widget.active) {
+    } else if (widget.active &&
+        (!widget.post.isFederated || _federatedConsentGranted)) {
       final player = _player;
       if (player?.value.isInitialized == true) {
         unawaited(player!.play());
@@ -1060,7 +1073,8 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   }
 
   Future<void> _start() async {
-    if (_resolving || !widget.active || !_appResumed) return;
+    if (_resolving || !widget.active || !_appResumed ||
+        (widget.post.isFederated && !_federatedConsentGranted)) return;
     _resolving = true;
     setState(() { _loading = true; _failed = false; _error = null; });
     try {
@@ -1219,12 +1233,49 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
               ),
             ),
           ),
-        if (!ready && _playback == null && widget.post.thumbnailUrl != null)
+        if (!ready && _playback == null && widget.post.thumbnailUrl != null &&
+            (!widget.post.isFederated || _federatedConsentGranted))
           Positioned.fill(
             child: Image.network(
               widget.post.thumbnailUrl!,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+        if (widget.post.isFederated && !_federatedConsentGranted)
+          Center(
+            child: Container(
+              margin: const EdgeInsets.all(28),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xE8171920),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.privacy_tip_outlined, color: Colors.white, size: 34),
+                  const SizedBox(height: 12),
+                  const Text('Remote video', style: TextStyle(
+                    color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'This video is hosted by another server. Loading it contacts that server directly, which may see your network address. Blueski does not import, proxy or re-host the video.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: widget.active ? () {
+                      setState(() => _federatedConsentGranted = true);
+                      unawaited(_start());
+                    } : null,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Load and play video'),
+                  ),
+                ],
+              ),
             ),
           ),
         if (_loading)
