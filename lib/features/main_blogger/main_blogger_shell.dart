@@ -224,7 +224,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       }
     });
     _blogSyncStatusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted && _blogs.isNotEmpty) unawaited(_pollBloggerFeedSync());
+      if (mounted && _tab == 0) unawaited(_pollBloggerFeedSync());
     });
   }
 
@@ -1609,16 +1609,11 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   );
 
   Future<void> _pollBloggerFeedSync() async {
-    if (!mounted || _blogs.isEmpty || _blogSyncStatusChecking) return;
+    if (!mounted || _tab != 0 || _blogSyncStatusChecking) return;
     _blogSyncStatusChecking = true;
     try {
-      final status = await widget.api.getBloggerSyncStatus();
-      final marker = [
-        status['lastSyncedAt'] ?? '',
-        (status['indexedPosts'] as num?)?.toInt() ?? 0,
-        (status['pendingBlogs'] as num?)?.toInt() ?? 0,
-        (status['readyBlogs'] as num?)?.toInt() ?? 0,
-      ].join(':');
+      final status = await widget.api.getPublicBloggerFeedRevision();
+      final marker = (status['revision'] as num?)?.toInt().toString() ?? '0';
       final changed = _lastBloggerSyncMarker.isEmpty || marker != _lastBloggerSyncMarker;
       _lastBloggerSyncMarker = marker;
       if (!changed) return;
