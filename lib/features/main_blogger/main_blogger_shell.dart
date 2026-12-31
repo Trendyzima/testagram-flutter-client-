@@ -465,6 +465,13 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         }
         try {
           final discovery = await widget.api.refreshConnectedBlogs();
+          if (discovery['syncQueued'] == true) {
+            try {
+              await widget.api.syncConnectedBlogs();
+            } catch (_) {
+              // Blog discovery already queues an incremental sync; keep the feed usable while older Workers roll forward.
+            }
+          }
           final syncPending = discovery['syncQueued'] == true
               ? !await _waitForBloggerSync()
               : false;
@@ -1601,6 +1608,13 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     }
     try {
       final discovery = await widget.api.refreshConnectedBlogs();
+      if (discovery['syncQueued'] == true) {
+        try {
+          await widget.api.syncConnectedBlogs();
+        } catch (_) {
+          // Blog discovery already queues an incremental sync; keep the feed usable while older Workers roll forward.
+        }
+      }
       final syncPending = discovery['syncQueued'] == true
           ? !await _waitForBloggerSync()
           : false;
