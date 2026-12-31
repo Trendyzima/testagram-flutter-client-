@@ -358,6 +358,12 @@ class BloggerVideoFeedClient {
         uri.userInfo.isNotEmpty || uri.hasPort || uri.hasFragment) {
       throw const FormatException('Invalid remote video URL');
     }
+    // Blogger's opaque video.g URL is a provider-owned iframe, not a direct
+    // media stream. Keep its original query intact and route it through the
+    // consent-gated Blogger WebView player.
+    if (isBloggerNativePlayerUrl(uri)) {
+      return BloggerPlayback(uri, BloggerPlaybackMode.bloggerNative);
+    }
     return BloggerPlayback(uri, BloggerPlaybackMode.remoteNative);
   }
 
