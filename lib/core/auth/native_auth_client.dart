@@ -98,6 +98,7 @@ class NativeAuthClient implements NativeAuthSession {
             headers: const {
               'Accept': 'application/json',
               'Content-Type': 'application/json',
+              'X-Testagram-Client': 'mobile',
             },
             body: jsonEncode(body ?? const <String, dynamic>{}),
           )
@@ -262,7 +263,7 @@ class NativeAuthClient implements NativeAuthSession {
       return null;
     }
     try {
-      final response = await _post('refresh', body: {'refresh_token': refresh});
+      final response = await _mobilePost('/api/mobile/auth/refresh', {'refresh_token': refresh});
       final data = _tokenData(response);
       // Persist the rotated refresh token before exposing its access token.
       await _persistSession(data);
@@ -278,12 +279,20 @@ class NativeAuthClient implements NativeAuthSession {
   }
 
   Future<void> _revokeWithBearer(String action, String token) async {
+    if (action == 'logout') {
+      // Main deliberately returns 204 even when D1 cannot write a revocation.
+      // The mobile client must then clear its local access and refresh tokens.
+      await _mobilePost('/api/mobile/auth/logout', const <String, dynamic>{},
+          bearer: token);
+      return;
+    }
     final response = await _http
         .post(
           _endpoint(action),
           headers: {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
+            'X-Testagram-Client': 'mobile',
             'Authorization': 'Bearer $token',
           },
           body: '{}',
@@ -296,6 +305,7 @@ class NativeAuthClient implements NativeAuthSession {
         code: 'SESSION_REVOKE_FAILED',
       );
     }
+    if (response.statusCode == 204 || response.body.isEmpty) return;
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is! Map || decoded['ok'] != true) {
