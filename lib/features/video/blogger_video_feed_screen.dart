@@ -1093,6 +1093,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
           }
           await web.setNavigationDelegate(NavigationDelegate(
             onNavigationRequest: (request) {
+              if (request.url == 'about:blank') return NavigationDecision.navigate;
               final uri = Uri.tryParse(request.url);
               if (uri == null || uri.scheme != 'https') { return NavigationDecision.prevent; }
               final host = uri.host.toLowerCase();
