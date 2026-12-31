@@ -207,7 +207,6 @@ class _BloggerFeedVideoPlayerState extends State<BloggerFeedVideoPlayer>
       _userPaused = false;
     });
     await _replaceSource();
-    if (_active && _appResumed) await _start();
   }
 
   @override
