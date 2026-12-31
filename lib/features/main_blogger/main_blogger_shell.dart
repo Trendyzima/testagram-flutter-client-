@@ -1523,7 +1523,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     final safeIframeUrl = iframeUri != null && iframeUri.scheme == 'https' &&
         (iframeUri.host == 'www.blogger.com' || iframeUri.host == 'www.youtube-nocookie.com') ? iframe : null;
     final isBloggerNativeVideo = iframeUri != null && iframeUri.scheme == 'https' &&
-        iframeUri.host == 'www.blogger.com' && iframeUri.path == '/video.g' &&
+        iframeUri.host.toLowerCase() == 'www.blogger.com' &&
+        iframeUri.path == '/video.g' &&
+        iframeUri.queryParametersAll['token']?.length == 1 &&
         (iframeUri.queryParameters['token'] ?? '').length >= 8;
     final videoUri = video == null ? null : Uri.tryParse(video);
     final isBloggerDirectVideo = videoUri != null &&
