@@ -189,6 +189,10 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   Future<Map<String, dynamic>> refreshConnectedBlogs() =>
       _request('POST', '/api/blogs/refresh');
 
+  /// Starts an owner-scoped Main Worker pass to import public posts from the member's connected Blogger blogs.
+  Future<Map<String, dynamic>> syncConnectedBlogs() =>
+      _request('POST', '/api/blogs/sync');
+
   /// Starts a Main-owned PKCE Blogger authorization for this native session.
   Future<Map<String, dynamic>> startBloggerAuthorization({
     required String state,
