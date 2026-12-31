@@ -1200,6 +1200,10 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
           ),
         if (_loading)
           const Center(child: CircularProgressIndicator(color: Colors.white)),
+        if (ready && player!.value.isBuffering)
+          const IgnorePointer(
+            child: Center(child: CircularProgressIndicator(color: Colors.white)),
+          ),
         if (_failed)
           Center(
             child: Padding(
