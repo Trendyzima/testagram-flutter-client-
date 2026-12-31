@@ -465,6 +465,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         }
         try {
           final discovery = await widget.api.refreshConnectedBlogs();
+          if (discovery['syncQueued'] == true) {
+            await widget.api.syncConnectedBlogs();
+          }
           final syncPending = discovery['syncQueued'] == true
               ? !await _waitForBloggerSync()
               : false;
@@ -1601,6 +1604,9 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     }
     try {
       final discovery = await widget.api.refreshConnectedBlogs();
+      if (discovery['syncQueued'] == true) {
+        await widget.api.syncConnectedBlogs();
+      }
       final syncPending = discovery['syncQueued'] == true
           ? !await _waitForBloggerSync()
           : false;
