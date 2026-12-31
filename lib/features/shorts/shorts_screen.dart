@@ -839,10 +839,16 @@ class _FeedChoice extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        enabled: onTap != null,
+        label: '$label feed',
+        child: ExcludeSemantics(
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
           decoration: BoxDecoration(
             color: selected ? Colors.white.withValues(alpha: .2) : Colors.black26,
@@ -855,6 +861,7 @@ class _FeedChoice extends StatelessWidget {
               color: Colors.white,
               fontSize: 12,
               fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            ),
             ),
           ),
         ),
@@ -935,10 +942,15 @@ class _ShortAction extends StatelessWidget {
   final bool busy;
 
   @override
-  Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        enabled: !busy,
+        label: count == null ? tooltip : '$tooltip, $count',
+        child: ExcludeSemantics(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
             tooltip: tooltip,
             onPressed: busy ? null : onTap,
             icon: busy
@@ -953,7 +965,9 @@ class _ShortAction extends StatelessWidget {
             Text(
               '$count',
               style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
-            ),
-        ],
-      );
+              ),
+          ],
+        ),
+      ),
+    );
 }
