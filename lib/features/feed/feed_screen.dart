@@ -588,6 +588,8 @@ class _FeedScreenState extends State<FeedScreen> {
     final controller = TextEditingController();
     var loading = true, sending = false, outcomeUnconfirmed = false;
     String? error;
+    String? pendingReplyKey;
+    String? pendingReplyBody;
     List<Map<String, dynamic>> replies = [];
     await showModalBottomSheet<void>(
       context: context, isScrollControlled: true, useSafeArea: true,
@@ -604,19 +606,30 @@ class _FeedScreenState extends State<FeedScreen> {
         Future<void> send() async {
           final value = controller.text.trim();
           if (value.isEmpty || sending || outcomeUnconfirmed) return;
+          pendingReplyKey ??= _newIdempotencyKey();
+          pendingReplyBody ??= value;
+          if (pendingReplyBody != value) {
+            pendingReplyKey = _newIdempotencyKey();
+            pendingReplyBody = value;
+          }
           setSheet(() => sending = true);
           try {
-            await widget.api.createPostReply(id, value);
+            await widget.api.createPostReply(
+              id,
+              value,
+              idempotencyKey: pendingReplyKey,
+            );
+            pendingReplyKey = null;
+            pendingReplyBody = null;
             controller.clear();
             await load();
           } catch (e) {
-            // A timeout or dropped response does not prove that the server
-            // rejected the reply. Keep the draft and require an explicit
-            // user decision before another non-idempotent POST is attempted.
+            // The same key is retained so retrying this logical submission
+            // replays the original comment if the first response was lost.
             outcomeUnconfirmed = true;
             await load();
             setSheet(() => error =
-                'The reply outcome could not be confirmed. Check the replies above before retrying; the server may already have saved it. ($e)');
+                'The reply outcome could not be confirmed. Check the replies above; retrying will reuse the same safe submission key. ($e)');
           }
           setSheet(() => sending = false);
         }
@@ -652,11 +665,26 @@ class _FeedScreenState extends State<FeedScreen> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: TextButton(
                   onPressed: () => setSheet(() => outcomeUnconfirmed = false),
-                  child: const Text('Retry anyway — may create a duplicate'),
+                  child: const Text('Retry same submission safely'),
                 ),
               ),
               Row(children: [
-                Expanded(child: TextField(controller: controller, minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Write a reply'))),
+                Expanded(child: TextField(
+                  controller: controller,
+                  minLines: 1,
+                  maxLines: 4,
+                  onChanged: (value) {
+                    if (pendingReplyKey != null && value.trim() != pendingReplyBody) {
+                      setSheet(() {
+                        pendingReplyKey = null;
+                        pendingReplyBody = null;
+                        outcomeUnconfirmed = false;
+                        error = null;
+                      });
+                    }
+                  },
+                  decoration: const InputDecoration(hintText: 'Write a reply'),
+                )),
                 IconButton.filled(onPressed: sending || outcomeUnconfirmed ? null : send, icon: sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send)),
               ]),
             ]),
