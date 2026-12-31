@@ -86,6 +86,29 @@ void main() {
     api.close();
   });
 
+  test('starts an authenticated member-owned Blogger post sync through Main', () async {
+    late http.Request captured;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async => 'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'ok': true,
+          'syncQueued': true,
+          'scope': 'member-owned-public-posts',
+        }), 202);
+      }),
+    );
+
+    final response = await api.syncConnectedBlogs();
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/blogs/sync');
+    expect(captured.headers['authorization'], startsWith('Bearer '));
+    expect(response['syncQueued'], isTrue);
+    api.close();
+  });
+
   test('reads authenticated first-sync readiness for member-owned Blogger blogs', () async {
     late http.Request captured;
     final api = MainBloggerApi(
