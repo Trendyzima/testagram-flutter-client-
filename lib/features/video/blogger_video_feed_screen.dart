@@ -150,7 +150,9 @@ class BloggerVideoPost {
 
   static bool _isSafeFederatedMediaUri(Uri uri) {
     if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
-        uri.hasPort || uri.hasFragment) return false;
+        uri.hasPort || uri.hasFragment) {
+      return false;
+    }
     final host = uri.host.toLowerCase();
     if (host == 'localhost' || host.endsWith('.localhost') ||
         host.endsWith('.local') || host.endsWith('.internal') ||
