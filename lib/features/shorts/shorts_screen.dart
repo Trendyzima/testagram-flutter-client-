@@ -840,22 +840,35 @@ class _FeedChoice extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        enabled: onTap != null,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-          decoration: BoxDecoration(
-            color: selected ? Colors.white.withValues(alpha: .2) : Colors.black26,
+        label: '$label feed',
+        child: ExcludeSemantics(
+          child: InkWell(
+            onTap: onTap,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: selected ? Colors.white70 : Colors.white24),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              decoration: BoxDecoration(
+                color: selected
+                    ? Colors.white.withValues(alpha: .2)
+                    : Colors.black26,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: selected ? Colors.white70 : Colors.white24,
+                ),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
             ),
           ),
         ),
@@ -876,16 +889,25 @@ class _VideoCaption extends StatelessWidget {
           Row(
             children: [
               if (item.avatarUrl.isNotEmpty)
-                CircleAvatar(radius: 15, backgroundImage: NetworkImage(item.avatarUrl))
+                CircleAvatar(
+                  radius: 15,
+                  backgroundImage: NetworkImage(item.avatarUrl),
+                )
               else
-                const CircleAvatar(radius: 15, child: Icon(Icons.person, size: 17)),
+                const CircleAvatar(
+                  radius: 15,
+                  child: Icon(Icons.person, size: 17),
+                ),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
                   '@${item.username}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               if (onFollow != null) ...[
@@ -895,11 +917,18 @@ class _VideoCaption extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
                     side: const BorderSide(color: Colors.white70),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 2,
+                    ),
                     minimumSize: const Size(0, 28),
                   ),
                   child: Text(
-                    item.isFollowPending ? 'Requested' : item.isFollowing ? 'Following' : 'Follow',
+                    item.isFollowPending
+                        ? 'Requested'
+                        : item.isFollowing
+                            ? 'Following'
+                            : 'Follow',
                     style: const TextStyle(fontSize: 11),
                   ),
                 ),
@@ -911,7 +940,11 @@ class _VideoCaption extends StatelessWidget {
             item.caption,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.25),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              height: 1.25,
+            ),
           ),
           const SizedBox(height: 6),
         ],
@@ -936,25 +969,44 @@ class _ShortAction extends StatelessWidget {
   final bool busy;
 
   @override
-  Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: tooltip,
-            onPressed: busy ? null : onTap,
-            icon: busy
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                  )
-                : Icon(icon, color: active ? Colors.pinkAccent : Colors.white, size: 30),
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        enabled: !busy,
+        onTap: busy ? null : onTap,
+        label: count == null ? tooltip : '$tooltip, $count',
+        child: ExcludeSemantics(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: tooltip,
+                onPressed: busy ? null : onTap,
+                icon: busy
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        icon,
+                        color: active ? Colors.pinkAccent : Colors.white,
+                        size: 30,
+                      ),
+              ),
+              if (count != null)
+                Text(
+                  '$count',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
           ),
-          if (count != null)
-            Text(
-              '$count',
-              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
-            ),
-        ],
+        ),
       );
 }
