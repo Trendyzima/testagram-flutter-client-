@@ -49,7 +49,7 @@ class _MemoryNativeAuthStorage implements NativeAuthStorage {
 }
 
 void main() {
-  const origin = 'https://api.testagram.site';
+  const origin = 'https://api.blueski.top';
   final accessOne = List<String>.filled(64, 'a').join();
   final accessTwo = List<String>.filled(64, 'b').join();
   final refreshOne = List<String>.filled(64, 'r').join();
@@ -122,6 +122,7 @@ void main() {
 
     await client.signIn(email: 'user@example.test', password: 'correct-password-123');
     expect(seen.url.path, '/api/auth/login');
+    expect(seen.headers['X-Testagram-Client'], 'mobile');
     expect(storage.values, {'testagram.auth.refresh.v1': refreshOne});
     expect(await client.accessToken(), accessOne);
     client.close();
@@ -136,6 +137,7 @@ void main() {
       httpClient: MockClient((request) async {
         loginRequests++;
         expect(request.url.path, '/api/auth/login');
+        expect(request.headers['X-Testagram-Client'], 'mobile');
         return http.Response(
           jsonEncode({
             'ok': false,
@@ -222,7 +224,7 @@ void main() {
         if (request.url.path.endsWith('/login')) {
           return http.Response(jsonEncode(session(accessOne, refreshOne)), 200);
         }
-        if (request.url.path.endsWith('/refresh')) {
+        if (request.url.path == '/api/mobile/auth/refresh') {
           refreshCalls++;
           expect(jsonDecode(request.body), {'refresh_token': refreshOne});
           return http.Response(jsonEncode(session(accessTwo, refreshTwo)), 200);
@@ -270,7 +272,7 @@ void main() {
     );
     expect(requests.map((request) => request.url.path), [
       '/api/auth/login',
-      '/api/auth/logout',
+      '/api/mobile/auth/logout',
     ]);
     expect(storage.values['testagram.auth.refresh.v1'], refreshOne);
     client.close();
@@ -288,7 +290,7 @@ void main() {
           return http.Response(jsonEncode(session(accessOne, refreshOne)), 200);
         }
         if (request.url.path.endsWith('/logout')) {
-          return http.Response(jsonEncode({'ok': true, 'data': {'revoked': true}}), 200);
+          return http.Response('', 204);
         }
         return http.Response('unexpected route', 404);
       }),
@@ -297,7 +299,7 @@ void main() {
     await client.signIn(email: 'user@example.test', password: 'correct-password-123');
     await client.signOut();
     final logout = requests.last;
-    expect(logout.url.path, '/api/auth/logout');
+    expect(logout.url.path, '/api/mobile/auth/logout');
     expect(logout.headers['Authorization'], 'Bearer $accessOne');
     expect(storage.values.containsKey('testagram.auth.refresh.v1'), isFalse);
     client.close();
@@ -328,7 +330,7 @@ void main() {
           return http.Response(jsonEncode(session(accessOne, refreshOne)), 200);
         }
         if (request.url.path.endsWith('/logout')) {
-          return http.Response(jsonEncode({'ok': true, 'data': {'revoked': true}}), 200);
+          return http.Response('', 204);
         }
         return http.Response('unexpected route', 404);
       }),
@@ -436,7 +438,7 @@ void main() {
         }
         if (request.url.path.endsWith('/logout')) {
           if (!backendAvailable) return http.Response('unavailable', 503);
-          return http.Response(jsonEncode({'ok': true}), 200);
+          return http.Response('', 204);
         }
         return http.Response('unexpected route', 404);
       }),
@@ -449,6 +451,33 @@ void main() {
 
     backendAvailable = true;
     await client.signOut();
+    expect(storage.values.containsKey('testagram.auth.refresh.v1'), isFalse);
+    expect(await client.accessToken(), isNull);
+    client.close();
+  });
+
+  test('clears local credentials when D1 write exhaustion makes mobile logout return 204', () async {
+    final storage = _MemoryNativeAuthStorage();
+    final requests = <http.Request>[];
+    final client = NativeAuthClient(
+      baseUri: Uri.parse(origin),
+      storage: storage,
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path.endsWith('/login')) {
+          return http.Response(jsonEncode(session(accessOne, refreshOne)), 200);
+        }
+        if (request.url.path == '/api/mobile/auth/logout') {
+          expect(request.headers['Authorization'], 'Bearer $accessOne');
+          return http.Response('', 204);
+        }
+        return http.Response('unexpected route', 404);
+      }),
+    );
+
+    await client.signIn(email: 'user@example.test', password: 'correct-password-123');
+    await client.signOut();
+    expect(requests.last.url.path, '/api/mobile/auth/logout');
     expect(storage.values.containsKey('testagram.auth.refresh.v1'), isFalse);
     expect(await client.accessToken(), isNull);
     client.close();
