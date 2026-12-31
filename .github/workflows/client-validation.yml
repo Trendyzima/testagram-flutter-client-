@@ -84,6 +84,8 @@ jobs:
           assert "'/api/posts'" in main_api and "'/api/media/upload'" in main_api, "Flutter publishing must use Main's Blogger-first routes"
           assert "'/api/public/posts'" in main_api and "sourceMediaAssetId" in main_api, "Feed and media publishing must use Main canonical contracts"
           assert "BloggerNativeVideoPlayer" in mobile_shell and "draft-sync" in main_api, "Blogger-native video and media reconciliation must be present"
+          assert "setMediaPlaybackRequiresUserGesture(false)" in mobile_shell, "Android Blogger iframe playback must use the supported WebView autoplay permission"
+          assert "Scrollable.maybeOf(context)" in mobile_shell and "RenderAbstractViewport.of(object)" in mobile_shell and "about:blank" in mobile_shell, "Blogger iframe loading must be visibility- and lifecycle-gated with an explicit stop path"
 
           pages_validation = Path(".github/workflows/validate-pages-build.yml").read_text()
           for workflow, name in ((pages_production, "production Pages"), (pages_preview, "Pages preview"), (web_container, "web container"), (pages_validation, "Pages validation")):
