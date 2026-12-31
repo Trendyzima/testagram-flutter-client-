@@ -624,7 +624,7 @@ class _FeedScreenState extends State<FeedScreen> {
         post['reposts_count'] = summary['reposts'] ?? post['reposts_count'];
         post['quotes_count'] = summary['quotes'] ?? post['quotes_count'];
       });
-    } catch (error) {
+    } catch (_) {
       // The reply may already have been persisted. Do not report it as failed
       // merely because the follow-up counter refresh was temporarily unavailable.
     }
