@@ -192,10 +192,6 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         'GET',
         '/api/public/blogger-feed-revision',
         authenticated: false,
-        extraHeaders: const {
-          'Cache-Control': 'no-cache',
-          'Pragma': 'no-cache',
-        },
       );
 
   Future<Map<String, dynamic>> refreshConnectedBlogs() =>

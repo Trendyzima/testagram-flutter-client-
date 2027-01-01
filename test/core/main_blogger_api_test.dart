@@ -124,7 +124,8 @@ void main() {
     expect(captured.method, 'GET');
     expect(captured.url.path, '/api/public/blogger-feed-revision');
     expect(captured.headers.containsKey('authorization'), isFalse);
-    expect(captured.headers['cache-control'], 'no-cache');
+    expect(captured.headers.containsKey('cache-control'), isFalse);
+    expect(captured.headers.containsKey('pragma'), isFalse);
     expect(status['revision'], 42);
     api.close();
   });
