@@ -157,6 +157,7 @@ class DirectBloggerPublisher {
     required String content,
     required List<String> labels,
     required String idempotencyKey,
+    required String publishMarker,
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
     required Future<bool> Function() beforeInsert,
@@ -168,7 +169,212 @@ class DirectBloggerPublisher {
         title.length > 300 ||
         content.trim().isEmpty ||
         content.length > 100000 ||
-        labels.length > 20 ||
+        labels.length > 19 ||
+        !RegExp(r'^tgpub_[A-Za-z0-9_-]{32}
+        labels.any((label) => label.trim().isEmpty || label.length > 100)) {
+      throw const DirectBloggerPublishException(
+        'The direct Blogger post is outside the supported publishing limits.',
+      );
+    }
+
+    final credentials = await _identityProvider.authorize(
+      expectedGoogleSubject: expectedGoogleSubject,
+      expectedGoogleEmail: expectedGoogleEmail,
+    );
+    final matches = await _findExistingPosts(
+      blogId: blogId,
+      accessToken: credentials.accessToken,
+      idempotencyKey: idempotencyKey,
+    );
+    if (matches.length > 1) {
+      throw const DirectBloggerPublishException(
+        'Multiple Blogger posts carry this operation key. Publishing was stopped to prevent another duplicate.',
+        statusCode: 409,
+      );
+    }
+    if (matches.length == 1) {
+      return {
+        'post': matches.single,
+        'publishStatus': 'succeeded',
+        'route': 'direct',
+        'duplicate': true,
+      };
+    }
+
+    if (!await beforeInsert()) {
+      throw const DirectBloggerPublishException(
+        'Main did not grant the one-time provider insert claim. No Blogger post was inserted.',
+        statusCode: 409,
+        publishStatus: 'unknown',
+      );
+    }
+
+    final uri = Uri.https(
+      'www.googleapis.com',
+      '/blogger/v3/blogs/$blogId/posts',
+    );
+    final customMetaData = jsonEncode({
+      'blueskiPublishKey': idempotencyKey,
+      'blueskiPublisher': 'blueski-direct-v1',
+    });
+    late final http.Response response;
+    try {
+      response = await _client
+          .post(
+            uri,
+            headers: {
+              'authorization': 'Bearer ${credentials.accessToken}',
+              'accept': 'application/json',
+              'content-type': 'application/json',
+              'cache-control': 'no-store',
+            },
+            body: jsonEncode({
+              'kind': 'blogger#post',
+              'blog': {'id': blogId},
+              'title': title.trim(),
+              'content': content,
+              'labels': [...labels, publishMarker],
+              'customMetaData': customMetaData,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+    } on Exception {
+      throw const DirectBloggerPublishException(
+        'The direct Blogger insert outcome is unknown. Retry only with the same operation key.',
+        statusCode: 502,
+        publishStatus: 'unknown',
+      );
+    }
+    final payload = _decodeResponse(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final definitiveProviderRejection = response.statusCode >= 400 &&
+          response.statusCode < 500 &&
+          response.statusCode != 408;
+      if (definitiveProviderRejection) {
+        await recordProviderFailure(response.statusCode);
+      }
+      throw DirectBloggerPublishException(
+        'Direct Blogger publishing was not confirmed. Retry only with the same operation key.',
+        statusCode: definitiveProviderRejection ? response.statusCode : 502,
+        publishStatus: definitiveProviderRejection ? 'failed' : 'unknown',
+      );
+    }
+    final post = Map<String, dynamic>.from(payload);
+    if ((post['id'] ?? '').toString().isEmpty ||
+        (post['url'] ?? '').toString().isEmpty) {
+      throw const DirectBloggerPublishException(
+        'Blogger returned an incomplete post receipt. Reconcile the same operation key before retrying.',
+        statusCode: 502,
+        publishStatus: 'unknown',
+      );
+    }
+    return {
+      'post': post,
+      'publishStatus': 'succeeded',
+      'route': 'direct',
+      'duplicate': false,
+    };
+  }
+
+  Future<List<Map<String, dynamic>>> _findExistingPosts({
+    required String blogId,
+    required String accessToken,
+    required String idempotencyKey,
+  }) async {
+    var pageToken = '';
+    final matches = <Map<String, dynamic>>[];
+    for (var page = 0; page < 100; page++) {
+      final query = <String, dynamic>{
+        'maxResults': '100',
+        'fetchBodies': 'false',
+        'status': ['LIVE', 'DRAFT', 'SCHEDULED'],
+        if (pageToken.isNotEmpty) 'pageToken': pageToken,
+      };
+      final uri = Uri.https(
+        'www.googleapis.com',
+        '/blogger/v3/blogs/$blogId/posts',
+        query,
+      );
+      late final http.Response response;
+      try {
+        response = await _client
+            .get(
+              uri,
+              headers: {
+                'authorization': 'Bearer $accessToken',
+                'accept': 'application/json',
+                'cache-control': 'no-store',
+              },
+            )
+            .timeout(const Duration(seconds: 12));
+      } on Exception {
+        throw const DirectBloggerPublishException(
+          'Blogger duplicate preflight could not be completed. No new post was inserted; retry with the same operation key.',
+          statusCode: 503,
+          publishStatus: 'failed',
+        );
+      }
+      final payload = _decodeResponse(response);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final uncertain = response.statusCode == 408 || response.statusCode >= 500;
+        throw DirectBloggerPublishException(
+          response.statusCode == 429
+              ? 'Blogger is rate limited. The direct route shares the same Blogger quota.'
+              : 'Blogger duplicate preflight could not be completed.',
+          statusCode: response.statusCode,
+          publishStatus: uncertain ? 'unknown' : 'failed',
+        );
+      }
+      final items = payload['items'];
+      if (items is List) {
+        for (final item in items) {
+          if (item is! Map) continue;
+          final post = Map<String, dynamic>.from(item);
+          if ((post['blog'] is Map) &&
+              (post['blog']['id'] ?? '').toString().isNotEmpty &&
+              (post['blog']['id'] ?? '').toString() != blogId) {
+            continue;
+          }
+          final rawMetadata = post['customMetaData'];
+          if (rawMetadata is! String) continue;
+          try {
+            final metadata = jsonDecode(rawMetadata);
+            if (metadata is Map &&
+                metadata['blueskiPublishKey'] == idempotencyKey) {
+              matches.add(post);
+            }
+          } on FormatException {
+            continue;
+          }
+        }
+      }
+      pageToken = (payload['nextPageToken'] ?? '').toString();
+      if (pageToken.isEmpty) return matches;
+    }
+    throw const DirectBloggerPublishException(
+      'Blogger duplicate preflight exceeded its safety bound; no new post was inserted.',
+      statusCode: 502,
+      publishStatus: 'unknown',
+    );
+  }
+
+  Map<String, dynamic> _decodeResponse(http.Response response) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } on FormatException {
+      // The caller treats unreadable provider responses as unconfirmed.
+    }
+    throw DirectBloggerPublishException(
+      'Blogger returned an unreadable response. Reconcile the same operation key before retrying.',
+      statusCode: response.statusCode >= 200 && response.statusCode < 300
+          ? 502
+          : response.statusCode,
+      publishStatus: 'unknown',
+    );
+  }
+}
+).hasMatch(publishMarker) ||
         labels.any((label) => label.trim().isEmpty || label.length > 100)) {
       throw const DirectBloggerPublishException(
         'The direct Blogger post is outside the supported publishing limits.',
