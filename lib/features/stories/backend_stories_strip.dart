@@ -597,42 +597,60 @@ class _StoryBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 76,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Column(
-          children: [
-            Stack(
-              alignment: Alignment.bottomRight,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxHeight.isFinite && constraints.maxHeight < 72;
+        final avatarRadius = compact ? 12.0 : 27.0;
+        final borderPadding = compact ? 1.5 : 2.5;
+        final addRadius = compact ? 6.0 : 10.0;
+        final iconSize = compact ? 9.0 : 15.0;
+        return SizedBox(
+          width: 76,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: colors.primary, width: isOwn ? 1 : 2.5),
-                  ),
-                  child: CircleAvatar(
-                    radius: 27,
-                    backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
-                    child: imageUrl.isEmpty ? Text(label.isEmpty ? 'M' : label.substring(0, 1).toUpperCase()) : null,
-                  ),
+                Stack(
+                  alignment: Alignment.bottomRight,
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(borderPadding),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colors.primary, width: isOwn ? 1 : 2.5),
+                      ),
+                      child: CircleAvatar(
+                        radius: avatarRadius,
+                        backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
+                        child: imageUrl.isEmpty
+                            ? Text(label.isEmpty ? 'M' : label.substring(0, 1).toUpperCase())
+                            : null,
+                      ),
+                    ),
+                    if (isOwn)
+                      CircleAvatar(
+                        radius: addRadius,
+                        backgroundColor: colors.primary,
+                        child: Icon(Icons.add, size: iconSize, color: colors.onPrimary),
+                      ),
+                  ],
                 ),
-                if (isOwn)
-                  CircleAvatar(
-                    radius: 10,
-                    backgroundColor: colors.primary,
-                    child: Icon(Icons.add, size: 15, color: colors.onPrimary),
-                  ),
+                SizedBox(height: compact ? 3 : 5),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontSize: compact ? 9 : null,
+                      ),
+                ),
               ],
             ),
-            const SizedBox(height: 5),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
