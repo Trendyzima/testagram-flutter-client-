@@ -213,6 +213,7 @@ class BloggerVideoFeedClient {
   Future<BloggerVideoPage> loadVideoPage({
     int startIndex = 1,
     int federatedOffset = 0,
+    bool includeFederated = true,
   }) async {
     if (startIndex < 1) {
       throw ArgumentError.value(startIndex, 'startIndex', 'Must be positive');
@@ -265,7 +266,7 @@ class BloggerVideoFeedClient {
     var federatedPosts = <BloggerVideoPost>[];
     Object? federatedError;
     final discoveryApi = federationApi;
-    if (discoveryApi != null) {
+    if (includeFederated && discoveryApi != null) {
       try {
         final response = await discoveryApi.getFederatedDiscovery(
           limit: 60,
