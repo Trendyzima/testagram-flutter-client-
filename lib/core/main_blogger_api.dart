@@ -12,11 +12,13 @@ import 'blogger_video_social_api.dart';
 import 'knowledge_hub_api.dart';
 
 class MainBloggerApiException implements Exception {
-  const MainBloggerApiException(this.message, {this.statusCode, this.failureStage, this.publishStatus});
+  const MainBloggerApiException(this.message, {this.statusCode, this.failureStage, this.publishStatus, this.providerStatus});
   final String message;
   final int? statusCode;
   final String? failureStage;
   final String? publishStatus;
+  /// Definitive Blogger rejection that Main has not yet acknowledged durably.
+  final int? providerStatus;
   @override
   String toString() => message;
 }
@@ -297,11 +299,64 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     List<String> labels = const [],
     String? idempotencyKey,
     String? sourceMediaAssetId,
+    int? pendingProviderFailureStatus,
   }) async {
     final operationKey = idempotencyKey ?? newIdempotencyKey();
     final sessionToken = await getAccessToken(forceRefresh: false);
     if (sessionToken == null || sessionToken.isEmpty) {
       throw const MainBloggerApiException('Sign in to Testagram again.');
+    }
+    if (pendingProviderFailureStatus != null) {
+      // Replay a definitive provider rejection receipt before asking Main to
+      // resume the same operation. This closes the lost-acknowledgement gap
+      // without releasing an ambiguous provider-started claim.
+      try {
+        final receipt = await _client
+            .post(
+              baseUri.resolve('/api/posts/direct-provider-failure'),
+              headers: {
+                'accept': 'application/json',
+                'content-type': 'application/json',
+                'authorization': 'Bearer $sessionToken',
+                'Idempotency-Key': operationKey,
+                'cache-control': 'no-store',
+              },
+              body: jsonEncode({
+                'blogId': blogId,
+                'idempotencyKey': operationKey,
+                'providerStatus': pendingProviderFailureStatus,
+                'providerErrorCode': 'provider_rejected',
+              }),
+            )
+            .timeout(const Duration(seconds: 12));
+        Map<String, dynamic> receiptPayload = <String, dynamic>{};
+        try {
+          final decoded = jsonDecode(receipt.body);
+          if (decoded is Map<String, dynamic>) receiptPayload = decoded;
+        } on FormatException {
+          // An unreadable receipt cannot release the provider-started claim.
+        }
+        if (receipt.statusCode < 200 ||
+            receipt.statusCode >= 300 ||
+            receiptPayload['recorded'] != true) {
+          throw MainBloggerApiException(
+            (receiptPayload['error'] ?? 'Main has not durably acknowledged the Blogger provider rejection.').toString(),
+            statusCode: receipt.statusCode,
+            failureStage: 'direct_provider_failure_receipt',
+            publishStatus: 'unknown',
+            providerStatus: pendingProviderFailureStatus,
+          );
+        }
+      } on MainBloggerApiException {
+        rethrow;
+      } catch (_) {
+        throw MainBloggerApiException(
+          'Main has not acknowledged the definitive Blogger provider rejection. Resume with the same operation key.',
+          failureStage: 'direct_provider_failure_receipt',
+          publishStatus: 'unknown',
+          providerStatus: pendingProviderFailureStatus,
+        );
+      }
     }
     final response = await _client
         .post(
@@ -461,39 +516,51 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             return true;
           },
           recordProviderFailure: (providerStatus) async {
-            final failureResponse = await _client
-                .post(
-                  baseUri.resolve('/api/posts/direct-provider-failure'),
-                  headers: {
-                    'accept': 'application/json',
-                    'content-type': 'application/json',
-                    'authorization': 'Bearer $sessionToken',
-                    'Idempotency-Key': operationKey,
-                    'cache-control': 'no-store',
-                  },
-                  body: jsonEncode({
-                    'blogId': blogId,
-                    'idempotencyKey': operationKey,
-                    'providerStatus': providerStatus,
-                    'providerErrorCode': 'provider_rejected',
-                  }),
-                )
-                .timeout(const Duration(seconds: 12));
-            Map<String, dynamic> failurePayload = <String, dynamic>{};
             try {
-              final decoded = jsonDecode(failureResponse.body);
-              if (decoded is Map<String, dynamic>) failurePayload = decoded;
-            } on FormatException {
-              // A malformed failure receipt leaves the Main attempt processing.
-            }
-            if (failureResponse.statusCode < 200 ||
-                failureResponse.statusCode >= 300 ||
-                failurePayload['recorded'] != true) {
+              final failureResponse = await _client
+                  .post(
+                    baseUri.resolve('/api/posts/direct-provider-failure'),
+                    headers: {
+                      'accept': 'application/json',
+                      'content-type': 'application/json',
+                      'authorization': 'Bearer $sessionToken',
+                      'Idempotency-Key': operationKey,
+                      'cache-control': 'no-store',
+                    },
+                    body: jsonEncode({
+                      'blogId': blogId,
+                      'idempotencyKey': operationKey,
+                      'providerStatus': providerStatus,
+                      'providerErrorCode': 'provider_rejected',
+                    }),
+                  )
+                  .timeout(const Duration(seconds: 12));
+              Map<String, dynamic> failurePayload = <String, dynamic>{};
+              try {
+                final decoded = jsonDecode(failureResponse.body);
+                if (decoded is Map<String, dynamic>) failurePayload = decoded;
+              } on FormatException {
+                // A malformed failure receipt leaves the Main attempt processing.
+              }
+              if (failureResponse.statusCode < 200 ||
+                  failureResponse.statusCode >= 300 ||
+                  failurePayload['recorded'] != true) {
+                throw MainBloggerApiException(
+                  (failurePayload['error'] ?? 'Main could not record the definitive Blogger provider rejection.').toString(),
+                  statusCode: failureResponse.statusCode,
+                  failureStage: 'direct_provider_failure_receipt',
+                  publishStatus: 'unknown',
+                  providerStatus: providerStatus,
+                );
+              }
+            } on MainBloggerApiException {
+              rethrow;
+            } catch (_) {
               throw MainBloggerApiException(
-                (failurePayload['error'] ?? 'Main could not record the definitive Blogger provider rejection.').toString(),
-                statusCode: failureResponse.statusCode,
+                'Main has not acknowledged the definitive Blogger provider rejection. Resume with the same operation key.',
                 failureStage: 'direct_provider_failure_receipt',
                 publishStatus: 'unknown',
+                providerStatus: providerStatus,
               );
             }
           },
