@@ -615,37 +615,37 @@ class _StoryBubble extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(compact ? 1 : 2.5),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: colors.primary, width: isOwn ? 1 : 2.5),
+                  Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(compact ? 1 : 2.5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: colors.primary, width: isOwn ? 1 : 2.5),
+                        ),
+                        child: CircleAvatar(
+                          radius: avatarRadius,
+                          backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
+                          child: imageUrl.isEmpty ? Text(label.isEmpty ? 'M' : label.substring(0, 1).toUpperCase()) : null,
+                        ),
                       ),
-                      child: CircleAvatar(
-                        radius: avatarRadius,
-                        backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
-                        child: imageUrl.isEmpty ? Text(label.isEmpty ? 'M' : label.substring(0, 1).toUpperCase()) : null,
-                      ),
-                    ),
-                    if (isOwn)
-                      CircleAvatar(
-                        radius: compact ? 7 : 10,
-                        backgroundColor: colors.primary,
-                        child: Icon(Icons.add, size: compact ? 11 : 15, color: colors.onPrimary),
-                      ),
+                      if (isOwn)
+                        CircleAvatar(
+                          radius: compact ? 7 : 10,
+                          backgroundColor: colors.primary,
+                          child: Icon(Icons.add, size: compact ? 11 : 15, color: colors.onPrimary),
+                        ),
+                    ],
+                  ),
+                  if (!compact) ...[
+                    const SizedBox(height: 5),
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall),
                   ],
-                ),
-                if (!compact) ...[
-                  const SizedBox(height: 5),
-                  Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall),
                 ],
-              ],
-            ),
-          );
+              ),
+            );
           },
         ),
       ),
