@@ -61,6 +61,7 @@ void main() {
       expectedGoogleSubject: 'google-subject-123',
       expectedGoogleEmail: 'creator@example.test',
         beforeInsert: () async => true,
+        recordProviderFailure: (_) async {},
     );
 
     expect(result['publishStatus'], 'succeeded');
@@ -106,6 +107,7 @@ void main() {
       expectedGoogleSubject: 'google-subject-123',
       expectedGoogleEmail: 'creator@example.test',
         beforeInsert: () async => true,
+        recordProviderFailure: (_) async {},
     );
 
     expect(calls, 2);
@@ -137,6 +139,7 @@ void main() {
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
         beforeInsert: () async => true,
+        recordProviderFailure: (_) async {},
       ),
       throwsA(isA<DirectBloggerPublishException>()
           .having((error) => error.statusCode, 'statusCode', 429)
@@ -170,6 +173,7 @@ void main() {
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
         beforeInsert: () async => true,
+        recordProviderFailure: (_) async {},
       ),
       throwsA(isA<DirectBloggerPublishException>()
           .having((error) => error.publishStatus, 'publishStatus', 'unknown')),
@@ -201,6 +205,7 @@ void main() {
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
         beforeInsert: () async => false,
+        recordProviderFailure: (_) async {},
       ),
       throwsA(isA<DirectBloggerPublishException>()
           .having((error) => error.statusCode, 'statusCode', 409)),
