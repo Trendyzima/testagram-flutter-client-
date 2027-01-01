@@ -1425,6 +1425,7 @@ void main() {
       }),
     );
 
+    var recoveredReceiptCleared = false;
     await expectLater(
       api.publishBloggerPost(
         blogId: '12345678901',
@@ -1432,10 +1433,15 @@ void main() {
         content: '<p>Exact original body</p>',
         idempotencyKey: 'same-operation-key-123456789',
         pendingProviderFailureStatus: 429,
+        onProviderFailureReceiptRecovered: () async {
+          recoveredReceiptCleared = true;
+        },
       ),
       throwsA(isA<MainBloggerApiException>()),
     );
 
+    expect(recoveredReceiptCleared, isTrue,
+        reason: 'the durable old rejection must be cleared before another provider attempt');
     expect(requests.map((request) => request.url.path), [
       '/api/posts/direct-provider-failure',
       '/api/posts',
