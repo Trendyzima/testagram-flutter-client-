@@ -589,6 +589,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
                 failureStage: 'direct_provider_failure_receipt',
                 publishStatus: 'unknown',
                 providerStatus: providerStatus,
+                providerAttemptId: attemptId,
               );
             }
           },
