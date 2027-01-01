@@ -228,6 +228,7 @@ void main() {
         }
         if (request.url.path == '/api/mobile/auth/logout') {
           expect(request.headers['Authorization'], 'Bearer $access');
+          expect(jsonDecode(request.body), {'refresh_token': refresh});
           return http.Response('', 204);
         }
         return http.Response('unexpected route', 404);
