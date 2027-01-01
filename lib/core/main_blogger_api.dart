@@ -439,6 +439,43 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             }
             return true;
           },
+          recordProviderFailure: (providerStatus) async {
+            final failureResponse = await _client
+                .post(
+                  baseUri.resolve('/api/posts/direct-provider-failure'),
+                  headers: {
+                    'accept': 'application/json',
+                    'content-type': 'application/json',
+                    'authorization': 'Bearer $sessionToken',
+                    'Idempotency-Key': operationKey,
+                    'cache-control': 'no-store',
+                  },
+                  body: jsonEncode({
+                    'blogId': blogId,
+                    'idempotencyKey': operationKey,
+                    'providerStatus': providerStatus,
+                    'providerErrorCode': 'provider_rejected',
+                  }),
+                )
+                .timeout(const Duration(seconds: 12));
+            Map<String, dynamic> failurePayload = <String, dynamic>{};
+            try {
+              final decoded = jsonDecode(failureResponse.body);
+              if (decoded is Map<String, dynamic>) failurePayload = decoded;
+            } on FormatException {
+              // A malformed failure receipt leaves the Main attempt processing.
+            }
+            if (failureResponse.statusCode < 200 ||
+                failureResponse.statusCode >= 300 ||
+                failurePayload['recorded'] != true) {
+              throw MainBloggerApiException(
+                (failurePayload['error'] ?? 'Main could not record the definitive Blogger provider rejection.').toString(),
+                statusCode: failureResponse.statusCode,
+                failureStage: 'direct_provider_failure_receipt',
+                publishStatus: 'unknown',
+              );
+            }
+          },
         );
         final directPost = directResult['post'];
         final directPostId = directPost is Map ? (directPost['id'] ?? '').toString() : '';
