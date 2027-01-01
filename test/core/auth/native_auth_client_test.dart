@@ -457,31 +457,33 @@ void main() {
     client.close();
   });
 
-  test('clears local credentials when D1 write exhaustion makes mobile logout return 204', () async {
-    final storage = _MemoryNativeAuthStorage();
-    final requests = <http.Request>[];
+  test('retains local credentials when D1 write exhaustion prevents mobile logout revocation', () async {
+    final storage = _MemorySecureStorage();
     final client = NativeAuthClient(
-      baseUri: Uri.parse(origin),
+      baseUri: Uri.parse('https://api.blueski.top'),
       storage: storage,
       httpClient: MockClient((request) async {
-        requests.add(request);
-        if (request.url.path.endsWith('/login')) {
-          return http.Response(jsonEncode(session(accessOne, refreshOne)), 200);
+        if (request.url.path == '/api/mobile/auth/login') {
+          return httpJson(200, {
+            'ok': true,
+            'data': {
+              'access_token': 'access-one',
+              'refresh_token': 'refresh-one',
+              'expires_in': 900,
+            },
+          });
         }
         if (request.url.path == '/api/mobile/auth/logout') {
-          expect(request.headers['Authorization'], 'Bearer $accessOne');
-          return http.Response('', 204);
+          expect(jsonDecode(request.body), {'refresh_token': 'refresh-one'});
+          return httpJson(503, {'error': 'Secure sign-out could not be confirmed'});
         }
-        return http.Response('unexpected route', 404);
+        return httpJson(404, {'error': 'unexpected'});
       }),
     );
 
-    await client.signIn(email: 'user@example.test', password: 'correct-password-123');
-    await client.signOut();
-    expect(requests.last.url.path, '/api/mobile/auth/logout');
-    expect(storage.values.containsKey('testagram.auth.refresh.v1'), isFalse);
-    expect(await client.accessToken(), isNull);
-    client.close();
+    await client.signInWithEmailPassword('member@example.com', 'correct horse battery staple');
+    await expectLater(client.signOut(), throwsA(isA<NativeAuthException>()));
+    expect(storage.values['testagram.auth.refresh.v1'], 'refresh-one');
   });
 
   test('clears local credentials when Backend confirms the session is already invalid', () async {
