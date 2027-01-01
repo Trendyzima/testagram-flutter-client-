@@ -1861,6 +1861,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
   bool _publishInDoubt = false;
   String? _publishIdempotencyKey;
   int? _pendingProviderFailureStatus;
+  String? _pendingProviderFailureAttemptId;
   String? _draftSessionIdempotencyKey;
   String? _error;
   String? _notice;
@@ -1917,6 +1918,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           'sessionKey': _draftSessionIdempotencyKey,
           'publishKey': _publishIdempotencyKey,
           'providerFailureStatus': _pendingProviderFailureStatus,
+          'providerFailureAttemptId': _pendingProviderFailureAttemptId,
           'expectedMediaCount': _expectedMediaCount,
           'title': _title.text,
           'caption': _caption.text,
@@ -1952,6 +1954,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       final providerFailureStatus = decoded['providerFailureStatus'] is num
           ? (decoded['providerFailureStatus'] as num).toInt()
           : int.tryParse((decoded['providerFailureStatus'] ?? '').toString());
+      final providerFailureAttemptId = (decoded['providerFailureAttemptId'] ?? '').toString();
       final expectedCount = decoded['expectedMediaCount'] is num
           ? (decoded['expectedMediaCount'] as num).toInt()
           : int.tryParse((decoded['expectedMediaCount'] ?? '').toString()) ?? 0;
@@ -1971,6 +1974,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           _blogId = blogId;
           _publishIdempotencyKey = publishKey;
           _pendingProviderFailureStatus = providerFailureStatus;
+        _pendingProviderFailureAttemptId = providerFailureAttemptId.isEmpty ? null : providerFailureAttemptId;
+          _pendingProviderFailureAttemptId = providerFailureAttemptId.isEmpty ? null : providerFailureAttemptId;
           // A saved operation key means the previous process may have stopped
           // before, during or after the provider write. Keep the exact composer
           // content locked and let Main/D1 plus Blogger duplicate preflight
@@ -2354,10 +2359,13 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         sourceMediaAssetId: sourceAssetId,
         idempotencyKey: _publishIdempotencyKey,
         pendingProviderFailureStatus: _pendingProviderFailureStatus,
+        pendingProviderFailureAttemptId: _pendingProviderFailureAttemptId,
         onProviderFailureReceiptRecovered: _pendingProviderFailureStatus == null
             ? null
             : () async {
                 _pendingProviderFailureStatus = null;
+          _pendingProviderFailureAttemptId = null;
+                _pendingProviderFailureAttemptId = null;
                 await _persistDraftState(requiredForPublish: true);
               },
       );
@@ -2417,6 +2425,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           }
           if (error is MainBloggerApiException && error.providerStatus != null) {
             _pendingProviderFailureStatus = error.providerStatus;
+            _pendingProviderFailureAttemptId = error.providerAttemptId;
           }
         });
         await _persistDraftState();
