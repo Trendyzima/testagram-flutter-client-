@@ -98,6 +98,7 @@ class NativeAuthClient implements NativeAuthSession {
             headers: const {
               'Accept': 'application/json',
               'Content-Type': 'application/json',
+              'X-Testagram-Client': 'mobile',
             },
             body: jsonEncode(body ?? const <String, dynamic>{}),
           )
@@ -146,6 +147,65 @@ class NativeAuthClient implements NativeAuthSession {
       );
     }
     return decoded;
+  }
+
+  Future<Map<String, dynamic>> _mobilePost(
+    String path,
+    Map<String, dynamic> body, {
+    String? bearer,
+  }) async {
+    if (_closed) throw StateError('Authentication client is closed.');
+    late final http.Response response;
+    try {
+      response = await _http.post(
+        baseUri.resolve(path),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'X-Testagram-Client': 'mobile',
+          if (bearer != null) 'Authorization': 'Bearer $bearer',
+        },
+        body: jsonEncode(body),
+      ).timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      throw const NativeAuthException(
+        'Testagram took too long to respond. Retry when your connection is stable.',
+        code: 'API_ORIGIN_TIMEOUT',
+      );
+    } on http.ClientException {
+      throw const NativeAuthException(
+        'Testagram could not be reached. Check your internet connection.',
+        code: 'API_ORIGIN_UNAVAILABLE',
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String message = 'Testagram could not complete secure sign-in.';
+      String? code;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] is String) {
+          message = decoded['error'] as String;
+        } else if (decoded is Map && decoded['error'] is Map) {
+          code = decoded['error']['code']?.toString();
+          message = (decoded['error']['message'] ?? message).toString();
+        }
+      } catch (_) {}
+      throw NativeAuthException(message, statusCode: response.statusCode, code: code);
+    }
+    if (response.statusCode == 204 || response.body.isEmpty) {
+      return <String, dynamic>{'ok': true, 'data': <String, dynamic>{}};
+    }
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+        throw const FormatException();
+      }
+      return decoded;
+    } catch (_) {
+      throw const NativeAuthException(
+        'Testagram returned an invalid mobile-session response.',
+      );
+    }
   }
 
   Map<String, dynamic> _tokenData(Map<String, dynamic> response) {
@@ -262,7 +322,7 @@ class NativeAuthClient implements NativeAuthSession {
       return null;
     }
     try {
-      final response = await _post('refresh', body: {'refresh_token': refresh});
+      final response = await _mobilePost('/api/mobile/auth/refresh', {'refresh_token': refresh});
       final data = _tokenData(response);
       // Persist the rotated refresh token before exposing its access token.
       await _persistSession(data);
@@ -278,12 +338,28 @@ class NativeAuthClient implements NativeAuthSession {
   }
 
   Future<void> _revokeWithBearer(String action, String token) async {
+    if (action == 'logout') {
+      // Main deliberately returns 204 even when D1 cannot write a revocation.
+      // The mobile client must then clear its local access and refresh tokens.
+      try {
+        await _mobilePost('/api/mobile/auth/logout', const <String, dynamic>{},
+            bearer: token);
+      } on NativeAuthException catch (error) {
+        throw NativeAuthException(
+          error.message,
+          statusCode: error.statusCode,
+          code: 'SESSION_REVOKE_FAILED',
+        );
+      }
+      return;
+    }
     final response = await _http
         .post(
           _endpoint(action),
           headers: {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
+            'X-Testagram-Client': 'mobile',
             'Authorization': 'Bearer $token',
           },
           body: '{}',
@@ -296,6 +372,7 @@ class NativeAuthClient implements NativeAuthSession {
         code: 'SESSION_REVOKE_FAILED',
       );
     }
+    if (response.statusCode == 204 || response.body.isEmpty) return;
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is! Map || decoded['ok'] != true) {
