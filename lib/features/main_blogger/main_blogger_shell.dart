@@ -1860,6 +1860,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
   bool _busy = false;
   bool _publishInDoubt = false;
   String? _publishIdempotencyKey;
+  int? _pendingProviderFailureStatus;
   String? _draftSessionIdempotencyKey;
   String? _error;
   String? _notice;
@@ -1915,6 +1916,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           'uploadStatus': (_pendingDraft?['uploadStatus'] ?? '').toString(),
           'sessionKey': _draftSessionIdempotencyKey,
           'publishKey': _publishIdempotencyKey,
+          'providerFailureStatus': _pendingProviderFailureStatus,
           'expectedMediaCount': _expectedMediaCount,
           'title': _title.text,
           'caption': _caption.text,
@@ -1947,6 +1949,9 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       final blogId = (decoded['blogId'] ?? '').toString();
       final sessionKey = (decoded['sessionKey'] ?? '').toString();
       final publishKey = (decoded['publishKey'] ?? '').toString();
+      final providerFailureStatus = decoded['providerFailureStatus'] is num
+          ? (decoded['providerFailureStatus'] as num).toInt()
+          : int.tryParse((decoded['providerFailureStatus'] ?? '').toString());
       final expectedCount = decoded['expectedMediaCount'] is num
           ? (decoded['expectedMediaCount'] as num).toInt()
           : int.tryParse((decoded['expectedMediaCount'] ?? '').toString()) ?? 0;
@@ -1965,6 +1970,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         setState(() {
           _blogId = blogId;
           _publishIdempotencyKey = publishKey;
+          _pendingProviderFailureStatus = providerFailureStatus;
           // A saved operation key means the previous process may have stopped
           // before, during or after the provider write. Keep the exact composer
           // content locked and let Main/D1 plus Blogger duplicate preflight
@@ -1979,6 +1985,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         _restoredExpectedMediaCount = expectedCount;
         _draftSessionIdempotencyKey = sessionKey;
         _publishIdempotencyKey = hasPendingPublication ? publishKey : null;
+        _pendingProviderFailureStatus = providerFailureStatus;
         _publishInDoubt = decoded['publishInDoubt'] == true;
         _pendingDraft = {
           'postId': (decoded['postId'] ?? '').toString(),
@@ -2346,6 +2353,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         content: html,
         sourceMediaAssetId: sourceAssetId,
         idempotencyKey: _publishIdempotencyKey,
+        pendingProviderFailureStatus: _pendingProviderFailureStatus,
       );
       if (!mounted) return;
       final publishedPost = result['post'] is Map
@@ -2379,6 +2387,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           _restoredExpectedMediaCount = 0;
           _draftSessionIdempotencyKey = null;
           _publishIdempotencyKey = null;
+          _pendingProviderFailureStatus = null;
           _title.clear();
           _caption.clear();
         }
@@ -2399,6 +2408,9 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           _error = error.toString();
           if (publishRequestStarted) {
             _publishInDoubt = true;
+          }
+          if (error is MainBloggerApiException && error.providerStatus != null) {
+            _pendingProviderFailureStatus = error.providerStatus;
           }
         });
         await _persistDraftState();
