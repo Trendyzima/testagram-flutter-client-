@@ -58,6 +58,7 @@ void main() {
       content: '<p>Body</p>',
       labels: const ['test'],
       idempotencyKey: 'same-operation-key-123456789',
+      publishMarker: 'tgpub_12345678901234567890123456789012',
       expectedGoogleSubject: 'google-subject-123',
       expectedGoogleEmail: 'creator@example.test',
         beforeInsert: () async => true,
@@ -86,6 +87,7 @@ void main() {
       expect(metadata['blueskiPublishKey'], 'same-operation-key-123456789');
       expect(metadata['blueskiPublisher'], 'blueski-direct-v1');
       expect(body['blog'], {'id': '12345678901'});
+      expect(body['labels'], ['test', 'tgpub_12345678901234567890123456789012']);
       return http.Response(jsonEncode({
         'id': '123456789012346',
         'url': 'https://owner.blogspot.com/2027/01/new.html',
@@ -104,6 +106,7 @@ void main() {
       content: '<p>Body</p>',
       labels: const ['test'],
       idempotencyKey: 'same-operation-key-123456789',
+      publishMarker: 'tgpub_12345678901234567890123456789012',
       expectedGoogleSubject: 'google-subject-123',
       expectedGoogleEmail: 'creator@example.test',
         beforeInsert: () async => true,
