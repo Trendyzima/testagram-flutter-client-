@@ -283,6 +283,62 @@ void main() {
     client.close();
   });
 
+  test('transient Blogger preflight failure after an ambiguous insert never requests another provider claim', () async {
+    var listCalls = 0;
+    var insertCalls = 0;
+    var providerClaims = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        listCalls++;
+        if (listCalls == 1) {
+          return http.Response(jsonEncode({'items': []}), 200);
+        }
+        return http.Response('Blogger read temporarily unavailable', 503);
+      }
+      insertCalls++;
+      throw TimeoutException('insert response lost after possible acceptance');
+    });
+    final publisher = DirectBloggerPublisher(
+      identityProvider: _IdentityProvider(credentials),
+      client: client,
+    );
+
+    Future<Map<String, dynamic>> publish() => publisher.publish(
+          blogId: '12345678901',
+          title: 'Ambiguous preflight recovery',
+          content: '<p>Body</p>',
+          labels: const [],
+          idempotencyKey: 'same-operation-key-123456789',
+          publishMarker: 'tgpub_12345678901234567890123456789012',
+          expectedGoogleSubject: 'google-subject-123',
+          expectedGoogleEmail: 'creator@example.test',
+          beforeInsert: () async {
+            providerClaims++;
+            return true;
+          },
+          recordProviderFailure: (_) async {},
+        );
+
+    await expectLater(
+      publish(),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.publishStatus, 'publishStatus', 'unknown')),
+    );
+    await expectLater(
+      publish(),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.statusCode, 'statusCode', 503)
+          .having((error) => error.publishStatus, 'publishStatus', 'unknown')),
+    );
+
+    expect(listCalls, 2);
+    expect(insertCalls, 1,
+        reason: 'a failed duplicate scan after an ambiguous insert cannot authorize another POST');
+    expect(providerClaims, 1,
+        reason: 'preflight failure must stop before asking Main for a fresh provider claim');
+    client.close();
+  });
+
   test('direct route stops on shared Blogger provider quota without retrying', () async {
     var calls = 0;
     final client = MockClient((request) async {
