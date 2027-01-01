@@ -499,7 +499,7 @@ void main() {
         content: '<p>Body</p>',
         idempotencyKey: 'same-mobile-operation-key-123456',
       ),
-      throwsA(isA<MainBloggerApiException>().having((error) => error.statusCode, 'statusCode', 429)),
+      throwsA(isA<BloggerPublishingException>().having((error) => error.statusCode, 'statusCode', 429)),
     );
     expect(direct.called, isFalse);
     api.close();
@@ -581,7 +581,7 @@ void main() {
         content: '<p>Body</p>',
         idempotencyKey: 'same-mobile-operation-key-123456',
       ),
-      throwsA(isA<MainBloggerApiException>()
+      throwsA(isA<BloggerPublishingException>()
           .having((error) => error.statusCode, 'statusCode', 429)
           .having((error) => error.failureStage, 'failureStage', 'provider')),
     );
@@ -612,7 +612,7 @@ void main() {
         sourceMediaAssetId: 'med_123456789012',
         idempotencyKey: 'same-mobile-operation-key-123456',
       ),
-      throwsA(isA<MainBloggerApiException>()
+      throwsA(isA<BloggerPublishingException>()
           .having((error) => error.statusCode, 'statusCode', 429)),
     );
     expect(direct.called, isFalse);
@@ -1119,7 +1119,7 @@ void main() {
 
     await expectLater(
       api.getFederationSettings(),
-      throwsA(isA<MainBloggerApiException>().having((error) => error.statusCode, 'statusCode', 409)),
+      throwsA(isA<BloggerPublishingException>().having((error) => error.statusCode, 'statusCode', 409)),
     );
     api.close();
   });
@@ -1436,7 +1436,7 @@ void main() {
           recoveredReceiptCleared = true;
         },
       ),
-      throwsA(isA<MainBloggerApiException>()),
+      throwsA(isA<BloggerPublishingException>()),
     );
 
     expect(recoveredReceiptCleared, isTrue,
@@ -1495,7 +1495,7 @@ void main() {
           recoveredReceiptCleared = true;
         },
       ),
-      throwsA(isA<MainBloggerApiException>()),
+      throwsA(isA<BloggerPublishingException>()),
     );
 
     expect(recoveredReceiptCleared, isTrue,
@@ -1536,7 +1536,7 @@ void main() {
         },
       ),
       throwsA(
-        isA<MainBloggerApiException>()
+        isA<BloggerPublishingException>()
             .having((error) => error.providerStatus, 'providerStatus', 429)
             .having((error) => error.failureStage, 'failureStage', 'direct_provider_failure_receipt')
             .having((error) => error.publishStatus, 'publishStatus', 'unknown'),
