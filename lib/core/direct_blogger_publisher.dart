@@ -318,7 +318,6 @@ class DirectBloggerPublisher {
           publishStatus: 'failed',
         );
       }
-      final payload = _decodeResponse(response);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final uncertain = response.statusCode == 408 || response.statusCode >= 500;
         throw DirectBloggerPublishException(
@@ -329,6 +328,7 @@ class DirectBloggerPublisher {
           publishStatus: uncertain ? 'unknown' : 'failed',
         );
       }
+      final payload = _decodeResponse(response);
       final items = payload['items'];
       if (items is List) {
         for (final item in items) {
