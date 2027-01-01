@@ -300,7 +300,7 @@ void main() {
           final claim = jsonDecode(request.body) as Map<String, dynamic>;
           expect(claim['blogId'], '12345678901');
           expect(claim['idempotencyKey'], 'same-mobile-operation-key-123456');
-          return http.Response(jsonEncode({'claimed': true, 'providerStarted': true}), 200);
+          return http.Response(jsonEncode({'claimed': true, 'providerStarted': true, 'providerAttemptId': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}), 200);
         }
         if (request.url.path == '/api/posts/direct-reconcile') {
           final receipt = jsonDecode(request.body) as Map<String, dynamic>;
@@ -448,6 +448,7 @@ void main() {
           return http.Response(jsonEncode({
             'claimed': true,
             'providerStarted': true,
+            'providerAttemptId': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
           }), 200);
         }
         if (request.url.path == '/api/posts/direct-reconcile') {
@@ -1430,6 +1431,7 @@ void main() {
         content: '<p>Exact original body</p>',
         idempotencyKey: 'same-operation-key-123456789',
         pendingProviderFailureStatus: 429,
+        pendingProviderFailureAttemptId: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
         onProviderFailureReceiptRecovered: () async {
           recoveredReceiptCleared = true;
         },
@@ -1448,9 +1450,56 @@ void main() {
       'blogId': '12345678901',
       'idempotencyKey': 'same-operation-key-123456789',
       'providerStatus': 429,
+      'providerAttemptId': 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'providerErrorCode': 'provider_rejected',
     });
     expect(requests.last.headers['idempotency-key'], 'same-operation-key-123456789');
+    api.close();
+  });
+
+  test('rejects a stale persisted rejection receipt when Main says a newer provider attempt owns the key', () async {
+    final requests = <http.Request>[];
+    var recoveredReceiptCleared = false;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/posts/direct-provider-failure') {
+          final payload = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(payload['providerAttemptId'], 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
+          return http.Response(jsonEncode({
+            'error': 'This rejection belongs to an earlier provider attempt.',
+            'recorded': false,
+            'publishStatus': 'processing',
+          }), 409);
+        }
+        return http.Response(jsonEncode({'error': 'must not retry'}), 500);
+      }),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Do not replay an old rejection',
+        content: '<p>Exact original body</p>',
+        idempotencyKey: 'same-operation-key-123456',
+        pendingProviderFailureStatus: 429,
+        pendingProviderFailureAttemptId: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+        onProviderFailureReceiptRecovered: () async {
+          recoveredReceiptCleared = true;
+        },
+      ),
+      throwsA(isA<MainBloggerApiException>()
+          .having((error) => error.providerAttemptId, 'providerAttemptId', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB')
+          .having((error) => error.failureStage, 'failureStage', 'direct_provider_failure_receipt')),
+    );
+
+    expect(recoveredReceiptCleared, isFalse);
+    expect(requests.map((request) => request.url.path), [
+      '/api/posts/direct-provider-failure',
+    ]);
     api.close();
   });
 
