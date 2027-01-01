@@ -1,0 +1,172 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:testagram/core/direct_blogger_publisher.dart';
+
+class _IdentityProvider implements DirectBloggerIdentityProvider {
+  _IdentityProvider(this.credentials);
+  final DirectBloggerCredentials credentials;
+  String? expectedSubject;
+  String? expectedEmail;
+
+  @override
+  Future<DirectBloggerCredentials> authorize({
+    required String expectedGoogleSubject,
+    required String expectedGoogleEmail,
+  }) async {
+    expectedSubject = expectedGoogleSubject;
+    expectedEmail = expectedGoogleEmail;
+    return credentials;
+  }
+}
+
+void main() {
+  const credentials = DirectBloggerCredentials(
+    accessToken: 'short-lived-google-access-token',
+    googleSubject: 'google-subject-123',
+    googleEmail: 'creator@example.test',
+  );
+
+  test('direct route reconciles an existing shared operation key without inserting', () async {
+    var insertCalls = 0;
+    final identity = _IdentityProvider(credentials);
+    final client = MockClient((request) async {
+      expect(request.url.host, 'www.googleapis.com');
+      expect(request.headers['authorization'], 'Bearer short-lived-google-access-token');
+      expect(request.url.queryParametersAll['status'], ['LIVE', 'DRAFT', 'SCHEDULED']);
+      return http.Response(jsonEncode({
+        'items': [{
+          'id': '123456789012345',
+          'url': 'https://owner.blogspot.com/2027/01/existing.html',
+          'title': 'Existing post',
+          'blog': {'id': '12345678901'},
+          'customMetaData': jsonEncode({'blueskiPublishKey': 'same-operation-key-123456789'}),
+        }],
+      }), 200);
+    });
+    final publisher = DirectBloggerPublisher(identityProvider: identity, client: client);
+
+    final result = await publisher.publish(
+      blogId: '12345678901',
+      title: 'Existing post',
+      content: '<p>Body</p>',
+      labels: const ['test'],
+      idempotencyKey: 'same-operation-key-123456789',
+      expectedGoogleSubject: 'google-subject-123',
+      expectedGoogleEmail: 'creator@example.test',
+    );
+
+    expect(result['publishStatus'], 'succeeded');
+    expect(result['duplicate'], isTrue);
+    expect((result['post'] as Map)['id'], '123456789012345');
+    expect(insertCalls, 0);
+    expect(identity.expectedSubject, 'google-subject-123');
+    expect(identity.expectedEmail, 'creator@example.test');
+    client.close();
+  });
+
+  test('direct route inserts once with the same Blogger custom metadata key', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      if (request.method == 'GET') {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      expect(request.method, 'POST');
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final metadata = jsonDecode(body['customMetaData'] as String) as Map<String, dynamic>;
+      expect(metadata['blueskiPublishKey'], 'same-operation-key-123456789');
+      expect(metadata['blueskiPublisher'], 'blueski-direct-v1');
+      expect(body['blog'], {'id': '12345678901'});
+      return http.Response(jsonEncode({
+        'id': '123456789012346',
+        'url': 'https://owner.blogspot.com/2027/01/new.html',
+        'title': 'New post',
+        'blog': {'id': '12345678901'},
+      }), 200);
+    });
+    final publisher = DirectBloggerPublisher(
+      identityProvider: _IdentityProvider(credentials),
+      client: client,
+    );
+
+    final result = await publisher.publish(
+      blogId: '12345678901',
+      title: 'New post',
+      content: '<p>Body</p>',
+      labels: const ['test'],
+      idempotencyKey: 'same-operation-key-123456789',
+      expectedGoogleSubject: 'google-subject-123',
+      expectedGoogleEmail: 'creator@example.test',
+    );
+
+    expect(calls, 2);
+    expect(result['publishStatus'], 'succeeded');
+    expect(result['route'], 'direct');
+    expect(result['duplicate'], isFalse);
+    expect((result['post'] as Map)['id'], '123456789012346');
+    client.close();
+  });
+
+  test('direct route stops on shared Blogger provider quota without retrying', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      return http.Response(jsonEncode({'error': {'message': 'quota exceeded'}}), 429);
+    });
+    final publisher = DirectBloggerPublisher(
+      identityProvider: _IdentityProvider(credentials),
+      client: client,
+    );
+
+    await expectLater(
+      publisher.publish(
+        blogId: '12345678901',
+        title: 'Post',
+        content: '<p>Body</p>',
+        labels: const [],
+        idempotencyKey: 'same-operation-key-123456789',
+        expectedGoogleSubject: 'google-subject-123',
+        expectedGoogleEmail: 'creator@example.test',
+      ),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.statusCode, 'statusCode', 429)
+          .having((error) => error.publishStatus, 'publishStatus', 'failed')),
+    );
+    expect(calls, 1);
+    client.close();
+  });
+
+  test('direct route fails closed when the complete duplicate scan exceeds its bound', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      return http.Response(jsonEncode({
+        'items': [],
+        'nextPageToken': 'next-page',
+      }), 200);
+    });
+    final publisher = DirectBloggerPublisher(
+      identityProvider: _IdentityProvider(credentials),
+      client: client,
+    );
+
+    await expectLater(
+      publisher.publish(
+        blogId: '12345678901',
+        title: 'Post',
+        content: '<p>Body</p>',
+        labels: const [],
+        idempotencyKey: 'same-operation-key-123456789',
+        expectedGoogleSubject: 'google-subject-123',
+        expectedGoogleEmail: 'creator@example.test',
+      ),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.publishStatus, 'publishStatus', 'unknown')),
+    );
+    expect(calls, 100);
+    client.close();
+  });
+}
