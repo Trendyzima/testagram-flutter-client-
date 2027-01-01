@@ -319,8 +319,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                     child: const Text('Delete'),
                   ),
                 TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
-                ],
-              ),
+              ],
             );
           },
         ),
