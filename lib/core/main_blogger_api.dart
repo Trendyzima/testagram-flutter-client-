@@ -345,10 +345,8 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
 
     final failureStage = (payload['failureStage'] ?? '').toString();
     final canUseDirectRoute = (sourceMediaAssetId == null || sourceMediaAssetId.isEmpty) &&
-        ((response.statusCode == 429 &&
-                (failureStage.isEmpty || failureStage == 'hybrid_admission')) ||
-            (response.statusCode == 503 &&
-                (failureStage.isEmpty || failureStage == 'relay_unavailable')));
+        ((response.statusCode == 429 && failureStage == 'hybrid_admission') ||
+            (response.statusCode == 503 && failureStage == 'relay_unavailable'));
     if (canUseDirectRoute) {
       try {
         if (_linkedGoogleSubject == null ||
@@ -365,6 +363,39 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             'The selected Blogger blog is not verified as belonging to the linked Google identity.',
           );
         }
+        final admissionResponse = await _client
+            .post(
+              baseUri.resolve('/api/posts/direct-admit'),
+              headers: {
+                'accept': 'application/json',
+                'content-type': 'application/json',
+                'authorization': 'Bearer $sessionToken',
+                'Idempotency-Key': operationKey,
+                'cache-control': 'no-store',
+              },
+              body: jsonEncode({
+                'blogId': blogId,
+                'idempotencyKey': operationKey,
+              }),
+            )
+            .timeout(const Duration(seconds: 12));
+        Map<String, dynamic> admissionPayload = <String, dynamic>{};
+        try {
+          final decoded = jsonDecode(admissionResponse.body);
+          if (decoded is Map<String, dynamic>) admissionPayload = decoded;
+        } on FormatException {
+          // A non-JSON response cannot authorize a direct provider insert.
+        }
+        if (admissionResponse.statusCode < 200 ||
+            admissionResponse.statusCode >= 300 ||
+            admissionPayload['accepted'] != true) {
+          throw MainBloggerApiException(
+            (admissionPayload['error'] ?? 'Main did not admit the direct Blogger route.').toString(),
+            statusCode: admissionResponse.statusCode,
+            failureStage: 'direct_admission',
+            publishStatus: (admissionPayload['publishStatus'] ?? 'failed').toString(),
+          );
+        }
         final directResult = await _directBloggerPublisher.publish(
           blogId: blogId,
           title: title,
@@ -373,6 +404,42 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
           idempotencyKey: operationKey,
           expectedGoogleSubject: subject,
           expectedGoogleEmail: email,
+          beforeInsert: () async {
+            final claimResponse = await _client
+                .post(
+                  baseUri.resolve('/api/posts/direct-provider-claim'),
+                  headers: {
+                    'accept': 'application/json',
+                    'content-type': 'application/json',
+                    'authorization': 'Bearer $sessionToken',
+                    'Idempotency-Key': operationKey,
+                    'cache-control': 'no-store',
+                  },
+                  body: jsonEncode({
+                    'blogId': blogId,
+                    'idempotencyKey': operationKey,
+                  }),
+                )
+                .timeout(const Duration(seconds: 12));
+            Map<String, dynamic> claimPayload = <String, dynamic>{};
+            try {
+              final decoded = jsonDecode(claimResponse.body);
+              if (decoded is Map<String, dynamic>) claimPayload = decoded;
+            } on FormatException {
+              // A non-JSON claim response must stop the provider insert.
+            }
+            if (claimResponse.statusCode < 200 ||
+                claimResponse.statusCode >= 300 ||
+                claimPayload['claimed'] != true) {
+              throw MainBloggerApiException(
+                (claimPayload['error'] ?? 'Main did not grant the direct Blogger provider claim.').toString(),
+                statusCode: claimResponse.statusCode,
+                failureStage: 'direct_provider_claim',
+                publishStatus: (claimPayload['publishStatus'] ?? 'unknown').toString(),
+              );
+            }
+            return true;
+          },
         );
         final directPost = directResult['post'];
         final directPostId = directPost is Map ? (directPost['id'] ?? '').toString() : '';
