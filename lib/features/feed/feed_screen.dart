@@ -311,9 +311,7 @@ class _FeedScreenState extends State<FeedScreen> {
     setState(() {
       _activeLoads++;
       _loading = true;
-      _error = null;
       if (reset) {
-        _posts.clear();
         _cursor = null;
         _rankingMode = null;
         _hasMore = true;
@@ -363,10 +361,17 @@ class _FeedScreenState extends State<FeedScreen> {
         return;
       }
       setState(() {
-        final ids = _posts.map((p) => (p['id'] ?? '').toString()).toSet();
-        _posts.addAll(
-          rows.where((p) => !ids.contains((p['id'] ?? '').toString())),
-        );
+        if (reset) {
+          _posts
+            ..clear()
+            ..addAll(rows);
+        } else {
+          final ids = _posts.map((p) => (p['id'] ?? '').toString()).toSet();
+          _posts.addAll(
+            rows.where((p) => !ids.contains((p['id'] ?? '').toString())),
+          );
+        }
+        _error = null;
         _cursor = (data['next_cursor'] ?? '').toString();
         final rankingMode = (data['ranking_mode'] ?? '').toString();
         _rankingMode = rankingMode == 'algorithm' || rankingMode == 'chronological'
