@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -118,6 +119,70 @@ void main() {
     expect(result['route'], 'direct');
     expect(result['duplicate'], isFalse);
     expect((result['post'] as Map)['id'], '123456789012346');
+    client.close();
+  });
+
+  test('reconciles an accepted Blogger insert whose response is lost without inserting twice', () async {
+    var acceptedByBlogger = false;
+    var insertCalls = 0;
+    var providerClaims = 0;
+    final existingPost = {
+      'id': '123456789012347',
+      'url': 'https://owner.blogspot.com/2027/01/accepted-before-timeout.html',
+      'title': 'Accepted before timeout',
+      'blog': {'id': '12345678901'},
+      'customMetaData': jsonEncode({
+        'blueskiPublishKey': 'same-operation-key-123456789',
+        'blueskiPublisher': 'blueski-direct-v1',
+      }),
+    };
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        return http.Response(
+          jsonEncode({'items': acceptedByBlogger ? [existingPost] : []}),
+          200,
+        );
+      }
+      insertCalls++;
+      acceptedByBlogger = true;
+      // Model Blogger accepting the write while the response is lost in transit.
+      throw TimeoutException('connection lost after provider acceptance');
+    });
+    final publisher = DirectBloggerPublisher(
+      identityProvider: _IdentityProvider(credentials),
+      client: client,
+    );
+
+    Future<Map<String, dynamic>> publishAgain() => publisher.publish(
+          blogId: '12345678901',
+          title: 'Accepted before timeout',
+          content: '<p>Body</p>',
+          labels: const [],
+          idempotencyKey: 'same-operation-key-123456789',
+          publishMarker: 'tgpub_12345678901234567890123456789012',
+          expectedGoogleSubject: 'google-subject-123',
+          expectedGoogleEmail: 'creator@example.test',
+          beforeInsert: () async {
+            providerClaims++;
+            return true;
+          },
+          recordProviderFailure: (_) async {},
+        );
+
+    await expectLater(
+      publishAgain(),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.publishStatus, 'publishStatus', 'unknown')),
+    );
+
+    final recovered = await publishAgain();
+    expect(recovered['publishStatus'], 'succeeded');
+    expect(recovered['duplicate'], isTrue);
+    expect((recovered['post'] as Map)['id'], '123456789012347');
+    expect(insertCalls, 1,
+        reason: 'the accepted Blogger write must never be repeated after a lost response');
+    expect(providerClaims, 1,
+        reason: 'the recovered existing post must be reconciled before another provider claim');
     client.close();
   });
 
