@@ -301,6 +301,7 @@ void main() {
     final logout = requests.last;
     expect(logout.url.path, '/api/mobile/auth/logout');
     expect(logout.headers['Authorization'], 'Bearer $accessOne');
+    expect(jsonDecode(logout.body), {'refresh_token': refreshOne});
     expect(storage.values.containsKey('testagram.auth.refresh.v1'), isFalse);
     client.close();
   });
