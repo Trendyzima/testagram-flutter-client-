@@ -1415,11 +1415,8 @@ void main() {
         }
         if (request.url.path == '/api/posts') {
           return http.Response(jsonEncode({
-            'error': 'Controlled provider quota remains exhausted',
-            'route': 'direct',
-            'failureStage': 'provider',
-            'publishStatus': 'failed',
-          }), 429);
+            'error': 'Controlled request stopped after the receipt replay.',
+          }), 400);
         }
         return http.Response(jsonEncode({'error': 'unexpected route'}), 500);
       }),
