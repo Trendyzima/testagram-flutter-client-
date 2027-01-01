@@ -11,8 +11,8 @@ import 'package:testagram_api/testagram_api.dart';
 import 'blogger_video_social_api.dart';
 import 'knowledge_hub_api.dart';
 
-class MainBloggerApiException implements Exception {
-  const MainBloggerApiException(this.message, {this.statusCode, this.failureStage, this.publishStatus, this.providerStatus, this.providerAttemptId});
+class BloggerPublishingException implements Exception {
+  const BloggerPublishingException(this.message, {this.statusCode, this.failureStage, this.publishStatus, this.providerStatus, this.providerAttemptId});
   final String message;
   final int? statusCode;
   final String? failureStage;
@@ -100,16 +100,16 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             Duration(seconds: method == 'GET' ? 45 : 60),
           );
     } on TestagramApiException catch (error) {
-      throw MainBloggerApiException(
+      throw BloggerPublishingException(
         error.message,
         statusCode: error.statusCode,
       );
     } on StateError {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Sign in to Testagram again.',
       );
     } on FormatException {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Main returned an invalid JSON response.',
       );
     }
@@ -249,7 +249,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         codeVerifier: codeVerifier,
       );
     } on TestagramApiException catch (error) {
-      throw MainBloggerApiException(
+      throw BloggerPublishingException(
         error.message,
         statusCode: error.statusCode,
       );
@@ -308,12 +308,12 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     final operationKey = idempotencyKey ?? newIdempotencyKey();
     final sessionToken = await getAccessToken(forceRefresh: false);
     if (sessionToken == null || sessionToken.isEmpty) {
-      throw const MainBloggerApiException('Sign in to Testagram again.');
+      throw const BloggerPublishingException('Sign in to Testagram again.');
     }
     if (pendingProviderFailureStatus != null) {
       if (pendingProviderFailureAttemptId == null ||
           !RegExp(r'^[A-Za-z0-9_-]{32,64}').hasMatch(pendingProviderFailureAttemptId)) {
-        throw MainBloggerApiException(
+        throw BloggerPublishingException(
           'The saved Blogger rejection is missing its exact provider-attempt identity. Resume safely without creating another post.',
           failureStage: 'direct_provider_failure_receipt',
           publishStatus: 'unknown',
@@ -371,7 +371,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         } else if (receipt.statusCode < 200 ||
             receipt.statusCode >= 300 ||
             receiptPayload['recorded'] != true) {
-          throw MainBloggerApiException(
+          throw BloggerPublishingException(
             (receiptPayload['error'] ?? 'Main has not durably acknowledged the Blogger provider rejection.').toString(),
             statusCode: receipt.statusCode,
             failureStage: 'direct_provider_failure_receipt',
@@ -384,10 +384,10 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
           // attempted. Main has durably recorded this exact attempt's rejection.
           await onProviderFailureReceiptRecovered?.call();
         }
-      } on MainBloggerApiException {
+      } on BloggerPublishingException {
         rethrow;
       } catch (_) {
-        throw MainBloggerApiException(
+        throw BloggerPublishingException(
           'Main has not acknowledged the definitive Blogger provider rejection. Resume with the same operation key.',
           failureStage: 'direct_provider_failure_receipt',
           publishStatus: 'unknown',
@@ -426,7 +426,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     }
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (payload.isEmpty) {
-        throw MainBloggerApiException(
+        throw BloggerPublishingException(
           'Main returned an invalid publishing response.',
           statusCode: response.statusCode,
           publishStatus: 'unknown',
@@ -493,7 +493,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         if (admissionResponse.statusCode < 200 ||
             admissionResponse.statusCode >= 300 ||
             admissionPayload['accepted'] != true) {
-          throw MainBloggerApiException(
+          throw BloggerPublishingException(
             (admissionPayload['error'] ?? 'Main did not admit the direct Blogger route.').toString(),
             statusCode: admissionResponse.statusCode,
             failureStage: 'direct_admission',
@@ -502,7 +502,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         }
         final publishMarker = (admissionPayload['publishMarker'] ?? '').toString();
         if (!RegExp(r'^tgpub_[A-Za-z0-9_-]{32}$').hasMatch(publishMarker)) {
-          throw const MainBloggerApiException(
+          throw const BloggerPublishingException(
             'Main did not issue a valid direct publication marker. No Blogger post was inserted.',
             failureStage: 'direct_admission',
             publishStatus: 'failed',
@@ -547,7 +547,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
                 claimResponse.statusCode >= 300 ||
                 claimPayload['claimed'] != true ||
                 !RegExp(r'^[A-Za-z0-9_-]{32,64}$').hasMatch(attemptId)) {
-              throw MainBloggerApiException(
+              throw BloggerPublishingException(
                 (claimPayload['error'] ?? 'Main did not grant the direct Blogger provider claim.').toString(),
                 statusCode: claimResponse.statusCode,
                 failureStage: 'direct_provider_claim',
@@ -560,7 +560,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
           recordProviderFailure: (providerStatus) async {
             final attemptId = directProviderAttemptId;
             if (attemptId == null) {
-              throw MainBloggerApiException(
+              throw BloggerPublishingException(
                 'The definitive Blogger rejection has no matching Main provider claim identity.',
                 failureStage: 'direct_provider_failure_receipt',
                 publishStatus: 'unknown',
@@ -598,7 +598,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
               if (failureResponse.statusCode < 200 ||
                   failureResponse.statusCode >= 300 ||
                   failurePayload['recorded'] != true) {
-                throw MainBloggerApiException(
+                throw BloggerPublishingException(
                   (failurePayload['error'] ?? 'Main could not record the definitive Blogger provider rejection.').toString(),
                   statusCode: failureResponse.statusCode,
                   failureStage: 'direct_provider_failure_receipt',
@@ -607,10 +607,10 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
                   providerAttemptId: attemptId,
                 );
               }
-            } on MainBloggerApiException {
+            } on BloggerPublishingException {
               rethrow;
             } catch (_) {
-              throw MainBloggerApiException(
+              throw BloggerPublishingException(
                 'Main has not acknowledged the definitive Blogger provider rejection. Resume with the same operation key.',
                 failureStage: 'direct_provider_failure_receipt',
                 publishStatus: 'unknown',
@@ -656,23 +656,23 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         }
         return {...directResult, 'reconciliationStatus': 'pending'};
       } on DirectBloggerPublishException catch (error) {
-        throw MainBloggerApiException(
+        throw BloggerPublishingException(
           error.message,
           statusCode: error.statusCode,
           failureStage: 'direct',
           publishStatus: error.publishStatus,
         );
-      } on MainBloggerApiException {
+      } on BloggerPublishingException {
         rethrow;
       } catch (_) {
-        throw const MainBloggerApiException(
+        throw const BloggerPublishingException(
           'Direct Blogger authorization could not be completed. Your hybrid attempt was not sent to Blogger.',
           failureStage: 'direct',
           publishStatus: 'failed',
         );
       }
     }
-    throw MainBloggerApiException(
+    throw BloggerPublishingException(
       (payload['error'] ?? 'Blogger publishing failed').toString(),
       statusCode: response.statusCode,
       failureStage: failureStage.isEmpty ? null : failureStage,
@@ -695,13 +695,13 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     final mime = mimeTypeForFile(file);
     final size = await file.length();
     if (mediaType == 'image' && !supportsBloggerEditorImage(size, mime)) {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Blogger editor image uploads support JPEG, PNG, GIF, WebP or AVIF up to 15 MB.',
       );
     }
     if (mediaType == 'video' &&
         !const {'video/mp4', 'video/webm', 'video/ogg'}.contains(mime)) {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Blogger editor video uploads support MP4, WebM or Ogg.',
       );
     }
@@ -747,13 +747,13 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   }) async {
     final size = await file.length();
     if (size <= 0 || size > directMail2BloggerImageMaxBytes) {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Direct Gmail-to-Blogger delivery supports images up to 3 MB. Larger images use the Blogger editor.',
       );
     }
     final mime = mimeTypeForFile(file);
     if (!const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime)) {
-      throw const MainBloggerApiException('Direct Blogger image ingestion supports JPEG, PNG and GIF only.');
+      throw const BloggerPublishingException('Direct Blogger image ingestion supports JPEG, PNG and GIF only.');
     }
     final requestKey = idempotencyKey ?? newIdempotencyKey();
     final filename = file.name.trim().isEmpty ? 'testagram-upload.${mime.split('/').last}' : file.name;
@@ -762,7 +762,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     Future<http.Response> send({bool forceRefresh = false}) async {
       final token = await getAccessToken(forceRefresh: forceRefresh);
       if (token == null || token.isEmpty) {
-        throw const MainBloggerApiException('Sign in to Testagram again.');
+        throw const BloggerPublishingException('Sign in to Testagram again.');
       }
       final request = http.MultipartRequest(
         'POST',
@@ -797,14 +797,14 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
           message = decoded['error'] as String;
         }
       } catch (_) {}
-      throw MainBloggerApiException(message, statusCode: response.statusCode);
+      throw BloggerPublishingException(message, statusCode: response.statusCode);
     }
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) throw const FormatException();
       return {...decoded, 'idempotencyKey': requestKey};
     } catch (_) {
-      throw const MainBloggerApiException('Main returned an invalid Blogger image-upload response.');
+      throw const BloggerPublishingException('Main returned an invalid Blogger image-upload response.');
     }
   }
 
@@ -902,11 +902,11 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     try {
       return await request();
     } on TestagramApiException catch (error) {
-      throw MainBloggerApiException(error.message, statusCode: error.statusCode);
+      throw BloggerPublishingException(error.message, statusCode: error.statusCode);
     } on StateError {
-      throw const MainBloggerApiException('Sign in to Testagram again.');
+      throw const BloggerPublishingException('Sign in to Testagram again.');
     } on FormatException {
-      throw const MainBloggerApiException('Main returned an invalid JSON response.');
+      throw const BloggerPublishingException('Main returned an invalid JSON response.');
     }
   }
 
