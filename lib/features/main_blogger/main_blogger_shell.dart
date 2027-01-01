@@ -1960,7 +1960,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           : int.tryParse((decoded['expectedMediaCount'] ?? '').toString()) ?? 0;
       final hasPendingMediaDraft = sessionKey.isNotEmpty && expectedCount > 0;
       final hasPendingPublication =
-          RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(publishKey);
+          RegExp(r'^[A-Za-z0-9_-]{32,64}$').hasMatch(publishKey);
       if (blogId.isEmpty ||
           (!hasPendingMediaDraft && !hasPendingPublication) ||
           !widget.blogs.any((blog) => blog['blog_id']?.toString() == blogId)) {
