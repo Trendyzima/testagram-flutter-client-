@@ -45,6 +45,56 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
   final Future<String?> Function({bool forceRefresh}) getAccessToken;
   final http.Client _client;
   late final TestagramApiClient _socialApi;
+  final Map<String, Completer<Map<String, dynamic>>> _pendingPostViews = {};
+  final Set<String> _postViewsInFlight = {};
+  Timer? _postViewBatchTimer;
+  bool _flushingPostViews = false;
+
+  Future<void> _flushPostViewBatch() async {
+    if (_flushingPostViews) return;
+    _postViewBatchTimer?.cancel();
+    _postViewBatchTimer = null;
+    _flushingPostViews = true;
+    try {
+      while (true) {
+        final batch = _pendingPostViews.entries
+            .where((entry) => !_postViewsInFlight.contains(entry.key))
+            .take(20)
+            .toList(growable: false);
+        if (batch.isEmpty) break;
+        final keys = batch.map((entry) => entry.key).toList(growable: false);
+        _postViewsInFlight.addAll(keys);
+        try {
+          final response = await _request(
+            'POST',
+            baseUri.resolve('/api/post-views'),
+            body: {'postKeys': keys},
+          );
+          for (final entry in batch) {
+            if (!entry.value.isCompleted) entry.value.complete(response);
+            _pendingPostViews.remove(entry.key);
+          }
+        } catch (error, stackTrace) {
+          for (final entry in batch) {
+            if (!entry.value.isCompleted) {
+              entry.value.completeError(error, stackTrace);
+            }
+            _pendingPostViews.remove(entry.key);
+          }
+        } finally {
+          _postViewsInFlight.removeAll(keys);
+        }
+      }
+    } finally {
+      _flushingPostViews = false;
+      if (_pendingPostViews.isNotEmpty) {
+        _postViewBatchTimer ??= Timer(
+          const Duration(milliseconds: 350),
+          () => unawaited(_flushPostViewBatch()),
+        );
+      }
+    }
+  }
 
   Future<Map<String, dynamic>> getBookmarkedPosts({
     int limit = 20,
@@ -1113,9 +1163,29 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
   }
 
   /// Main records views against canonical post keys with daily viewer de-duplication.
-  Future<Map<String, dynamic>> recordPostView(String postId) =>
-      _request('POST', baseUri.resolve('/api/post-views'),
-          body: {'postKeys': [postId]});
+  /// Nearby view events are coalesced into bounded batches of at most 20 keys.
+  Future<Map<String, dynamic>> recordPostView(String postId) {
+    final key = postId.trim();
+    if (key.isEmpty || key.length > 2048) {
+      return Future.error(ArgumentError.value(postId, 'postId', 'A valid canonical post key is required.'));
+    }
+    final existing = _pendingPostViews[key];
+    if (existing != null) return existing.future;
+    final completer = Completer<Map<String, dynamic>>();
+    _pendingPostViews[key] = completer;
+    final queuedCount = _pendingPostViews.keys
+        .where((candidate) => !_postViewsInFlight.contains(candidate))
+        .length;
+    if (queuedCount >= 20) {
+      unawaited(_flushPostViewBatch());
+    } else {
+      _postViewBatchTimer ??= Timer(
+        const Duration(milliseconds: 350),
+        () => unawaited(_flushPostViewBatch()),
+      );
+    }
+    return completer.future;
+  }
 
   Future<Map<String, dynamic>> getPostInteractionSummary(String postId) async {
     final payload = await getFeedEngagement([postId]);
@@ -3217,7 +3287,16 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     throw const BackendApiException('The server returned an unexpected response.');
   }
 
-  void close() => _client.close();
+  void close() {
+    _postViewBatchTimer?.cancel();
+    for (final completer in _pendingPostViews.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(StateError('BackendApi closed before view batch completed.'));
+      }
+    }
+    _pendingPostViews.clear();
+    _client.close();
+  }
 }
 
 class BackendApiException implements Exception {
