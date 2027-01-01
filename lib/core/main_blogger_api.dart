@@ -396,7 +396,16 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
           );
         }
         final publishMarker = (admissionPayload['publishMarker'] ?? '').toString();
-        if (!RegExp(r'^tgpub_[A-Za-z0-9_-]{32}          title: title,
+        if (!RegExp(r'^tgpub_[A-Za-z0-9_-]{32}$').hasMatch(publishMarker)) {
+          throw const MainBloggerApiException(
+            'Main did not issue a valid direct publication marker. No Blogger post was inserted.',
+            failureStage: 'direct_admission',
+            publishStatus: 'failed',
+          );
+        }
+        final directResult = await _directBloggerPublisher.publish(
+          blogId: blogId,
+          title: title,
           content: content,
           labels: labels,
           idempotencyKey: operationKey,
