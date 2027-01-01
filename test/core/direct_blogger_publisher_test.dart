@@ -35,6 +35,10 @@ void main() {
     final client = MockClient((request) async {
       expect(request.url.host, 'www.googleapis.com');
       expect(request.headers['authorization'], 'Bearer short-lived-google-access-token');
+      if (request.method != 'GET') {
+        insertCalls++;
+        return http.Response(jsonEncode({'id': 'unexpected-insert'}), 200);
+      }
       expect(request.url.queryParametersAll['status'], ['LIVE', 'DRAFT', 'SCHEDULED']);
       return http.Response(jsonEncode({
         'items': [{
