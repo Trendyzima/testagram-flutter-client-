@@ -439,7 +439,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   }
 
   Future<void> _load() async {
-    if (mounted) setState(() { _loading = true; _error = null; _blogSyncPending = false; });
+    if (mounted) setState(() => _loading = true);
     try {
       final values = await Future.wait<Map<String, dynamic>>([
         widget.api.getMe(),
@@ -476,7 +476,6 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         if (mounted) {
           setState(() {
             _blogDiscoveryLoading = true;
-            _blogDiscoveryError = null;
           });
         }
         try {
@@ -493,6 +492,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
               : false;
           if (mounted) setState(() => _blogSyncPending = syncPending);
           meResponse = await widget.api.getMe();
+          if (meResponse['blogs'] is! List || meResponse['user'] is! Map) {
+            throw const MainBloggerApiException('Blogger discovery did not return a verified account and blog list.');
+          }
+          if (mounted) setState(() => _blogDiscoveryError = null);
           feedResponse = await widget.api.getPublicFeed(maxResults: 40);
         } catch (error) {
           _blogDiscoveryError = error.toString();
@@ -528,6 +531,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         _federationSettings = Map<String, dynamic>.from(federationSettings);
         _videoPosts = videoPosts;
         _offlineFeed = false;
+        _error = null;
       });
       final accountId = (user['id'] ?? '').toString();
       try {
@@ -562,7 +566,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           cached = await _offlineFeedCache.readLatest(expectedAccountId: activeAccountId);
         }
       } catch (_) {}
-      if (cached != null && mounted) {
+      if (cached != null && mounted && _entries.isEmpty && _federatedPosts.isEmpty && _videoPosts.isEmpty) {
         final snapshot = cached;
         final blogger = snapshot['blogger'];
         final federated = snapshot['federated'];
@@ -584,7 +588,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
             mediaType: row['mediaType']?.toString(),
           )).where((post) => post.postKey.isNotEmpty).toList() : const [];
           _offlineFeed = true;
-          _error = null;
+          _error = error.toString();
         });
       } else if (mounted) {
         setState(() => _error = error.toString());
@@ -961,11 +965,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     const storageOffset = 1;
     final offlineOffset = _offlineFeed ? 1 : 0;
     final syncOffset = _blogSyncPending ? 1 : 0;
+    final errorOffset = _error != null ? 1 : 0;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        itemCount: 1 + storageOffset + offlineOffset + syncOffset + mixed.length + (mixed.isEmpty ? 1 : 0),
+        itemCount: 1 + storageOffset + offlineOffset + syncOffset + errorOffset + mixed.length + (mixed.isEmpty ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == 0) {
             return Padding(
@@ -1005,6 +1010,18 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
               subtitle: Text('Your feed will update when the first posts finish indexing.'),
             );
           }
+          if (_error != null && index == 1 + storageOffset + offlineOffset + syncOffset) {
+            return ListTile(
+              leading: const Icon(Icons.cloud_off_outlined),
+              title: const Text('Live feed refresh failed'),
+              subtitle: Text(_error!, maxLines: 2, overflow: TextOverflow.ellipsis),
+              trailing: IconButton(
+                tooltip: 'Retry feed refresh',
+                onPressed: _loading ? null : _load,
+                icon: const Icon(Icons.refresh),
+              ),
+            );
+          }
           if (mixed.isEmpty) {
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
@@ -1013,7 +1030,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
                   : 'No public posts yet. Follow creators on Testagram or the Fediverse to build your world feed.'),
             );
           }
-          final item = mixed[index - 1 - storageOffset - offlineOffset - syncOffset];
+          final item = mixed[index - 1 - storageOffset - offlineOffset - syncOffset - errorOffset];
           if (item['_source'] == 'video' && item['_videoPost'] is BloggerVideoPost) {
             return _mixedVideoPostCard(item['_videoPost'] as BloggerVideoPost);
           }
@@ -1677,8 +1694,6 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
     if (mounted) {
       setState(() {
         _blogDiscoveryLoading = true;
-        _blogDiscoveryError = null;
-        _blogSyncPending = false;
       });
     }
     try {
