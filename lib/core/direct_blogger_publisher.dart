@@ -278,16 +278,25 @@ class DirectBloggerPublisher {
         '/blogger/v3/blogs/$blogId/posts',
         query,
       );
-      final response = await _client
-          .get(
-            uri,
-            headers: {
-              'authorization': 'Bearer $accessToken',
-              'accept': 'application/json',
-              'cache-control': 'no-store',
-            },
-          )
-          .timeout(const Duration(seconds: 12));
+      late final http.Response response;
+      try {
+        response = await _client
+            .get(
+              uri,
+              headers: {
+                'authorization': 'Bearer $accessToken',
+                'accept': 'application/json',
+                'cache-control': 'no-store',
+              },
+            )
+            .timeout(const Duration(seconds: 12));
+      } on Exception {
+        throw const DirectBloggerPublishException(
+          'Blogger duplicate preflight could not be completed. No new post was inserted; retry with the same operation key.',
+          statusCode: 503,
+          publishStatus: 'failed',
+        );
+      }
       final payload = _decodeResponse(response);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final uncertain = response.statusCode == 408 || response.statusCode >= 500;
