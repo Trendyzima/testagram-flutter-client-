@@ -458,32 +458,27 @@ void main() {
   });
 
   test('retains local credentials when D1 write exhaustion prevents mobile logout revocation', () async {
-    final storage = _MemorySecureStorage();
+    final storage = _MemoryNativeAuthStorage();
     final client = NativeAuthClient(
-      baseUri: Uri.parse('https://api.blueski.top'),
+      baseUri: Uri.parse(origin),
       storage: storage,
       httpClient: MockClient((request) async {
-        if (request.url.path == '/api/mobile/auth/login') {
-          return httpJson(200, {
-            'ok': true,
-            'data': {
-              'access_token': 'access-one',
-              'refresh_token': 'refresh-one',
-              'expires_in': 900,
-            },
-          });
+        if (request.url.path == '/api/auth/login') {
+          return http.Response(jsonEncode(session(accessOne, refreshOne)), 200);
         }
         if (request.url.path == '/api/mobile/auth/logout') {
-          expect(jsonDecode(request.body), {'refresh_token': 'refresh-one'});
-          return httpJson(503, {'error': 'Secure sign-out could not be confirmed'});
+          expect(request.headers['Authorization'], 'Bearer $accessOne');
+          expect(jsonDecode(request.body), {'refresh_token': refreshOne});
+          return http.Response(jsonEncode({'error': 'Secure sign-out could not be confirmed'}), 503);
         }
-        return httpJson(404, {'error': 'unexpected'});
+        return http.Response(jsonEncode({'error': 'unexpected'}), 404);
       }),
     );
 
-    await client.signInWithEmailPassword('member@example.com', 'correct horse battery staple');
+    await client.signIn(email: 'user@example.test', password: 'correct-password-123');
     await expectLater(client.signOut(), throwsA(isA<NativeAuthException>()));
-    expect(storage.values['testagram.auth.refresh.v1'], 'refresh-one');
+    expect(storage.values['testagram.auth.refresh.v1'], refreshOne);
+    client.close();
   });
 
   test('clears local credentials when Backend confirms the session is already invalid', () async {
