@@ -324,26 +324,31 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
           }),
         )
         .timeout(const Duration(seconds: 60));
-    Map<String, dynamic> payload;
+    Map<String, dynamic> payload = <String, dynamic>{};
     try {
       final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) throw const FormatException();
-      payload = decoded;
+      if (decoded is Map<String, dynamic>) payload = decoded;
     } on FormatException {
-      throw MainBloggerApiException(
-        'Main returned an invalid publishing response.',
-        statusCode: response.statusCode,
-        publishStatus: 'unknown',
-      );
+      // Edge admission responses can be non-JSON and still prove that Main
+      // never reached the Blogger provider.
     }
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (payload.isEmpty) {
+        throw MainBloggerApiException(
+          'Main returned an invalid publishing response.',
+          statusCode: response.statusCode,
+          publishStatus: 'unknown',
+        );
+      }
       return payload;
     }
 
     final failureStage = (payload['failureStage'] ?? '').toString();
     final canUseDirectRoute = (sourceMediaAssetId == null || sourceMediaAssetId.isEmpty) &&
-        ((response.statusCode == 429 && failureStage == 'hybrid_admission') ||
-            (response.statusCode == 503 && failureStage == 'relay_unavailable'));
+        ((response.statusCode == 429 &&
+                (failureStage.isEmpty || failureStage == 'hybrid_admission')) ||
+            (response.statusCode == 503 &&
+                (failureStage.isEmpty || failureStage == 'relay_unavailable')));
     if (canUseDirectRoute) {
       try {
         if (_linkedGoogleSubject == null ||
