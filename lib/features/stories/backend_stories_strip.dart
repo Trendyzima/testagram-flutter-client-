@@ -599,11 +599,11 @@ class _StoryBubble extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxHeight.isFinite && constraints.maxHeight < 72;
-        final avatarRadius = compact ? 12.0 : 27.0;
-        final borderPadding = compact ? 1.5 : 2.5;
-        final addRadius = compact ? 6.0 : 10.0;
-        final iconSize = compact ? 9.0 : 15.0;
+        final compact = constraints.maxHeight.isFinite && constraints.maxHeight <= 80;
+        final avatarRadius = compact ? 10.0 : 27.0;
+        final borderPadding = compact ? 1.0 : 2.5;
+        final addRadius = compact ? 5.0 : 10.0;
+        final iconSize = compact ? 8.0 : 15.0;
         return SizedBox(
           width: 76,
           child: InkWell(
@@ -637,7 +637,7 @@ class _StoryBubble extends StatelessWidget {
                       ),
                   ],
                 ),
-                SizedBox(height: compact ? 3 : 5),
+                SizedBox(height: compact ? 2 : 5),
                 Text(
                   label,
                   maxLines: 1,
