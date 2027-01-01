@@ -293,7 +293,7 @@ void main() {
           final admission = jsonDecode(request.body) as Map<String, dynamic>;
           expect(admission['blogId'], '12345678901');
           expect(admission['idempotencyKey'], 'same-mobile-operation-key-123456');
-          return http.Response(jsonEncode({'accepted': true, 'publishStatus': 'processing'}), 200);
+          return http.Response(jsonEncode({'accepted': true, 'publishStatus': 'processing', 'publishMarker': 'tgpub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}), 200);
         }
         if (request.url.path == '/api/posts/direct-provider-claim') {
           final claim = jsonDecode(request.body) as Map<String, dynamic>;
@@ -388,7 +388,7 @@ void main() {
           }), 200);
         }
         if (request.url.path == '/api/posts/direct-admit') {
-          return http.Response(jsonEncode({'accepted': true, 'publishStatus': 'processing'}), 200);
+          return http.Response(jsonEncode({'accepted': true, 'publishStatus': 'processing', 'publishMarker': 'tgpub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}), 200);
         }
         if (request.url.path == '/api/posts/direct-provider-claim') {
           return http.Response(jsonEncode({'claimed': true, 'providerStarted': true}), 200);
