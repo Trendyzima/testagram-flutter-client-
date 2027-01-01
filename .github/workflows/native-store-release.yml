@@ -90,7 +90,6 @@ jobs:
           [[ "$GOOGLE_SERVER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "::error::GOOGLE_SERVER_CLIENT_ID must be the Google OAuth Web client ID for direct Blogger authorization."; exit 1; }
           [[ "$TESTAGRAM_API_URL" == "https://api.blueski.top" ]] || { echo "::error::Production native builds must use https://api.blueski.top."; exit 1; }
           [[ "$TESTAGRAM_MOBILE_API_READY" == "true" ]] || { echo "::error::Set TESTAGRAM_MOBILE_API_READY=true only after Main mobile OAuth, D1 migration, real-device session and Blogger acceptance have passed."; exit 1; }
-          [[ "$GOOGLE_SERVER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "::error::GOOGLE_SERVER_CLIENT_ID must be the Google OAuth Web client ID for direct Blogger authorization."; exit 1; }
           if [[ -n "${TESTAGRAM_IDENTITY_REGISTRATION_UI_ENABLED:-}" ]]; then
             echo "::error::Retired identity-enrollment build override is forbidden."
             exit 1
