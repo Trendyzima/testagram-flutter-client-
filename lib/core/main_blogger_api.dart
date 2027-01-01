@@ -341,7 +341,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     }
 
     final failureStage = (payload['failureStage'] ?? '').toString();
-    final canUseDirectRoute = sourceMediaAssetId == null &&
+    final canUseDirectRoute = (sourceMediaAssetId == null || sourceMediaAssetId.isEmpty) &&
         ((response.statusCode == 429 && failureStage == 'hybrid_admission') ||
             (response.statusCode == 503 && failureStage == 'relay_unavailable'));
     if (canUseDirectRoute) {
