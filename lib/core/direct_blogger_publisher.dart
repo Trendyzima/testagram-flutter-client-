@@ -170,7 +170,8 @@ class DirectBloggerPublisher {
         content.trim().isEmpty ||
         content.length > 100000 ||
         labels.length > 19 ||
-        !RegExp(r'^tgpub_[A-Za-z0-9_-]{32}        labels.any((label) => label.trim().isEmpty || label.length > 100)) {
+        !RegExp(r'^tgpub_[A-Za-z0-9_-]{32}$').hasMatch(publishMarker) ||
+        labels.any((label) => label.trim().isEmpty || label.length > 100)) {
       throw const DirectBloggerPublishException(
         'The direct Blogger post is outside the supported publishing limits.',
       );
