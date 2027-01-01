@@ -1898,7 +1898,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
     unawaited(_restorePendingDraft());
   }
 
-  Future<void> _persistDraftState() async {
+  Future<void> _persistDraftState({bool requiredForPublish = false}) async {
     if (_draftSessionIdempotencyKey == null &&
         _pendingDraft == null &&
         _publishIdempotencyKey == null) return;
@@ -1920,7 +1920,9 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         }),
       );
     } catch (_) {
-      // Publishing remains available if secure storage is temporarily unavailable.
+      // A publishing operation must not start unless its recovery key and exact
+      // composer payload have been saved. Other draft helpers remain best-effort.
+      if (requiredForPublish) rethrow;
     }
   }
 
@@ -2294,7 +2296,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         }
       }
       _publishIdempotencyKey ??= widget.api.newIdempotencyKey();
-      await _persistDraftState();
+      await _persistDraftState(requiredForPublish: true);
       final result = await widget.api.publishBloggerPost(
         blogId: blogId,
         title: title,
