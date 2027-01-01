@@ -275,6 +275,7 @@ void main() {
       '/api/mobile/auth/logout',
     ]);
     expect(storage.values['testagram.auth.refresh.v1'], refreshOne);
+    expect(jsonDecode(requests.last.body), {'refresh_token': refreshOne});
     client.close();
   });
 
