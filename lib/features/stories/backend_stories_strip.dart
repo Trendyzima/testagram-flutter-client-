@@ -19,6 +19,7 @@ class _StoriesStripState extends State<StoriesStrip> {
   bool _loading = true;
   bool _busy = false;
   bool _archiveAvailable = false;
+  int _loadGeneration = 0;
   String? _error;
 
   Map<String, dynamic> _payload(Map<String, dynamic> value) {
@@ -27,10 +28,16 @@ class _StoriesStripState extends State<StoriesStrip> {
   }
 
   Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+    final generation = ++_loadGeneration;
+    if (mounted) setState(() => _loading = true);
     try {
       final profile = _payload(await widget.api.getMyProfile());
       final response = _payload(await widget.api.getSocialStories(limit: 80));
+      final accountId = (profile['id'] ?? '').toString();
+      final rows = response['stories'];
+      if (accountId.isEmpty || rows is! List) {
+        throw const FormatException('The server returned an incomplete Stories response.');
+      }
       var archiveAvailable = false;
       try {
         await widget.api.getSocialStoryArchive(limit: 1);
@@ -38,19 +45,22 @@ class _StoriesStripState extends State<StoriesStrip> {
       } catch (_) {
         archiveAvailable = false;
       }
-      final rows = response['stories'];
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        _accountId = (profile['id'] ?? '').toString();
+        _accountId = accountId;
         _archiveAvailable = archiveAvailable;
-        _stories = rows is List
-            ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
-            : <Map<String, dynamic>>[];
-        _loading = false;
+        _stories = rows.whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row)).toList();
+        _error = null;
       });
     } catch (error) {
-      if (!mounted) return;
-      setState(() { _loading = false; _error = error.toString(); });
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _error = error.toString());
+      }
+    } finally {
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -530,34 +540,49 @@ class _StoriesStripState extends State<StoriesStrip> {
   Widget build(BuildContext context) {
     return SizedBox(
       height: 112,
-      child: _loading
-          ? const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))
-          : _error != null
-              ? ListTile(
-                  leading: const Icon(Icons.error_outline),
-                  title: const Text('Stories unavailable'),
-                  subtitle: Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  trailing: IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
-                )
-              : ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  children: [
-                    _StoryBubble(label: 'Your story', isOwn: true, onTap: _busy ? null : _create),
-                    for (final story in _stories)
-                      _StoryBubble(
-                        label: (story['display_name'] ?? 'Member').toString(),
-                        imageUrl: (story['avatar_url'] ?? '').toString(),
-                        onTap: _busy ? null : () => _open(story),
-                      ),
-                    if (_archiveAvailable)
-                      TextButton.icon(
-                        onPressed: _busy ? null : _showArchive,
-                        icon: const Icon(Icons.archive_outlined),
-                        label: const Text('Archive'),
-                      ),
-                  ],
-                ),
+      child: Column(
+        children: [
+          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          if (_error != null)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.error_outline),
+              title: const Text('Stories unavailable'),
+              subtitle: Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: IconButton(
+                tooltip: 'Retry Stories',
+                onPressed: _loading ? null : _load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ),
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              children: [
+                _StoryBubble(label: 'Your story', isOwn: true, onTap: _busy ? null : _create),
+                for (final story in _stories)
+                  _StoryBubble(
+                    label: (story['display_name'] ?? 'Member').toString(),
+                    imageUrl: (story['avatar_url'] ?? '').toString(),
+                    onTap: _busy ? null : () => _open(story),
+                  ),
+                if (_stories.isEmpty && !_loading && _error == null)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 18),
+                    child: Text('Share a moment with your community.'),
+                  ),
+                if (_archiveAvailable)
+                  TextButton.icon(
+                    onPressed: _busy ? null : _showArchive,
+                    icon: const Icon(Icons.archive_outlined),
+                    label: const Text('Archive'),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
