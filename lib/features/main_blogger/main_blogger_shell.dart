@@ -2328,10 +2328,16 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           ? Map<String, dynamic>.from(result['post'] as Map)
           : <String, dynamic>{};
       final publishStatus = (publishedPost['publishStatus'] ?? result['publishStatus'] ?? '').toString();
+      final route = (result['route'] ?? 'hybrid').toString();
+      final duplicate = result['duplicate'] == true;
       final succeeded = publishStatus == 'succeeded' || publishedPost['published'] == true;
       setState(() {
         _notice = succeeded
-            ? 'Published and reconciled with your Blogger blog.'
+            ? route == 'direct'
+                ? duplicate
+                    ? 'Direct Blogger route found the existing publication. No duplicate was created.'
+                    : 'Published directly to Blogger after the hybrid route was unavailable.'
+                : 'Published and reconciled through the hybrid Blogger route.'
             : 'Blogger is still reconciling this publication. Retry without changing the title or caption.';
         _publishInDoubt = !succeeded;
         if (succeeded) {
