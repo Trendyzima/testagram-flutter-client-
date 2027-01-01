@@ -158,11 +158,11 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
       if (!const {
         'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif',
       }.contains(mime)) {
-        throw const MainBloggerApiException('Choose a JPEG, PNG, GIF, WebP or AVIF photo.');
+        throw const BloggerPublishingException('Choose a JPEG, PNG, GIF, WebP or AVIF photo.');
       }
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty || bytes.length > 15 * 1024 * 1024) {
-        throw const MainBloggerApiException('Choose a photo smaller than 15 MB.');
+        throw const BloggerPublishingException('Choose a photo smaller than 15 MB.');
       }
       if (!mounted) return;
       await _clearDraftStorage();
@@ -310,7 +310,7 @@ class _ProfileAvatarStudioState extends State<ProfileAvatarStudio> {
               .toList()
           : <Map<String, dynamic>>[];
       if (images.isEmpty) {
-        throw const MainBloggerApiException(
+        throw const BloggerPublishingException(
           'Blogger has not returned a verified image from this draft. Insert the photo, save the draft and try again.',
         );
       }
