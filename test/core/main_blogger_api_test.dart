@@ -385,6 +385,12 @@ void main() {
             ],
           }), 200);
         }
+        if (request.url.path == '/api/posts/direct-admit') {
+          return http.Response(jsonEncode({'accepted': true, 'publishStatus': 'processing'}), 200);
+        }
+        if (request.url.path == '/api/posts/direct-provider-claim') {
+          return http.Response(jsonEncode({'claimed': true, 'providerStarted': true}), 200);
+        }
         if (request.url.path == '/api/posts/direct-reconcile') {
           return http.Response(jsonEncode({
             'error': 'Main reconciliation temporarily unavailable',
