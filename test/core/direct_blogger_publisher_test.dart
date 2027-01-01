@@ -131,10 +131,7 @@ void main() {
       'url': 'https://owner.blogspot.com/2027/01/accepted-before-timeout.html',
       'title': 'Accepted before timeout',
       'blog': {'id': '12345678901'},
-      'customMetaData': jsonEncode({
-        'blueskiPublishKey': 'same-operation-key-123456789',
-        'blueskiPublisher': 'blueski-direct-v1',
-      }),
+      'labels': ['tgpub_12345678901234567890123456789012'],
     };
     final client = MockClient((request) async {
       if (request.method == 'GET') {
@@ -203,8 +200,10 @@ void main() {
     };
     final client = MockClient((request) async {
       if (request.method == 'GET') {
+        expect(request.url.queryParameters['labels'],
+            'tgpub_12345678901234567890123456789012');
         // Blogger accepted the first insert, but its list/read surface has not
-        // indexed it yet. Later, the same marker becomes visible.
+        // indexed it yet. Later, the documented labels marker becomes visible.
         return http.Response(
           jsonEncode({
             'items': insertAccepted && visibilityRecovered ? [existingPost] : [],
