@@ -34,6 +34,16 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   static const int directMail2BloggerImageMaxBytes = 3 * 1024 * 1024;
   static const int bloggerEditorImageMaxBytes = 15 * 1024 * 1024;
 
+  static bool _isProviderAttemptId(String value) =>
+      value.length >= 32 &&
+      value.length <= 64 &&
+      value.codeUnits.every((unit) =>
+          (unit >= 48 && unit <= 57) ||
+          (unit >= 65 && unit <= 90) ||
+          (unit >= 97 && unit <= 122) ||
+          unit == 95 ||
+          unit == 45);
+
   static String mimeTypeForFile(XFile file) =>
       (file.mimeType ?? _mimeFromName(file.name)).toLowerCase();
 
@@ -312,7 +322,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     }
     if (pendingProviderFailureStatus != null) {
       if (pendingProviderFailureAttemptId == null ||
-          !RegExp(r'^[A-Za-z0-9_-]{32,64}').hasMatch(pendingProviderFailureAttemptId)) {
+          !_isProviderAttemptId(pendingProviderFailureAttemptId)) {
         throw BloggerPublishingException(
           'The saved Blogger rejection is missing its exact provider-attempt identity. Resume safely without creating another post.',
           failureStage: 'direct_provider_failure_receipt',
