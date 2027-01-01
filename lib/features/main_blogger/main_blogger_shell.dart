@@ -1901,7 +1901,9 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
   Future<void> _persistDraftState({bool requiredForPublish = false}) async {
     if (_draftSessionIdempotencyKey == null &&
         _pendingDraft == null &&
-        _publishIdempotencyKey == null) return;
+        _publishIdempotencyKey == null) {
+      return;
+    }
     try {
       await _storage.write(
         key: _storageKey,
