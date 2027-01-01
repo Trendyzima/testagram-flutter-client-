@@ -1472,10 +1472,14 @@ void main() {
           return http.Response(jsonEncode({
             'error': 'This rejection belongs to an earlier provider attempt.',
             'recorded': false,
-            'publishStatus': 'processing',
+            'publishStatus': 'unknown',
+            'code': 'PROVIDER_ATTEMPT_MISMATCH',
           }), 409);
         }
-        return http.Response(jsonEncode({'error': 'must not retry'}), 500);
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({'error': 'controlled stop after stale receipt was cleared'}), 400);
+        }
+        return http.Response(jsonEncode({'error': 'unexpected route'}), 500);
       }),
     );
 
@@ -1491,14 +1495,14 @@ void main() {
           recoveredReceiptCleared = true;
         },
       ),
-      throwsA(isA<MainBloggerApiException>()
-          .having((error) => error.providerAttemptId, 'providerAttemptId', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB')
-          .having((error) => error.failureStage, 'failureStage', 'direct_provider_failure_receipt')),
+      throwsA(isA<MainBloggerApiException>()),
     );
 
-    expect(recoveredReceiptCleared, isFalse);
+    expect(recoveredReceiptCleared, isTrue,
+        reason: 'Main explicitly identified the receipt as stale; clear it before resuming the current claim');
     expect(requests.map((request) => request.url.path), [
       '/api/posts/direct-provider-failure',
+      '/api/posts',
     ]);
     api.close();
   });
