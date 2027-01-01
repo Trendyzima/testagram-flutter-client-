@@ -342,8 +342,16 @@ class NativeAuthClient implements NativeAuthSession {
       // Main deliberately returns 204 even when D1 cannot write a revocation.
       // The mobile client must then clear its local access and refresh tokens.
       try {
-        await _mobilePost('/api/mobile/auth/logout', const <String, dynamic>{},
-            bearer: token);
+        // Include the stored refresh credential so legacy stateless token pairs
+        // can be revoked together during the transition to durable sessions.
+        final refresh = await _storage.read(key: _refreshKey);
+        await _mobilePost(
+          '/api/mobile/auth/logout',
+          refresh == null || refresh.isEmpty
+              ? const <String, dynamic>{}
+              : <String, dynamic>{'refresh_token': refresh},
+          bearer: token,
+        );
       } on NativeAuthException catch (error) {
         throw NativeAuthException(
           error.message,
