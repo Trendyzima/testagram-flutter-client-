@@ -245,8 +245,11 @@ class DirectBloggerPublisher {
         publishStatus: 'unknown',
       );
     }
-    final payload = _decodeResponse(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      // A provider 4xx rejection is definitive even when Blogger returns an
+      // empty or non-JSON body. Record it before returning so Main can safely
+      // reopen the same operation after a shared provider quota window resets.
+      // Timeouts, 408 and 5xx remain ambiguous and must never release the claim.
       final definitiveProviderRejection = response.statusCode >= 400 &&
           response.statusCode < 500 &&
           response.statusCode != 408;
@@ -259,6 +262,7 @@ class DirectBloggerPublisher {
         publishStatus: definitiveProviderRejection ? 'failed' : 'unknown',
       );
     }
+    final payload = _decodeResponse(response);
     final post = Map<String, dynamic>.from(payload);
     if ((post['id'] ?? '').toString().isEmpty ||
         (post['url'] ?? '').toString().isEmpty) {
