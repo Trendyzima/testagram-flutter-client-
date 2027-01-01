@@ -645,7 +645,8 @@ class _StoryBubble extends StatelessWidget {
                       style: Theme.of(context).textTheme.labelSmall),
                 ],
               ],
-            );
+            ),
+          );
           },
         ),
       ),
