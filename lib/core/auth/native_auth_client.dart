@@ -339,8 +339,8 @@ class NativeAuthClient implements NativeAuthSession {
 
   Future<void> _revokeWithBearer(String action, String token) async {
     if (action == 'logout') {
-      // Main deliberately returns 204 even when D1 cannot write a revocation.
-      // The mobile client must then clear its local access and refresh tokens.
+      // Main returns 204 only after server-side revocation is persisted.
+      // A failed D1 revocation remains retryable and must retain local credentials.
       try {
         // Include the stored refresh credential so legacy stateless token pairs
         // can be revoked together during the transition to durable sessions.
