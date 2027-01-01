@@ -597,64 +597,58 @@ class _StoryBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxHeight.isFinite && constraints.maxHeight <= 80;
-        final avatarRadius = compact ? 10.0 : 27.0;
-        final borderPadding = compact ? 1.0 : 2.5;
-        final addRadius = compact ? 5.0 : 10.0;
-        final iconSize = compact ? 8.0 : 15.0;
-        return SizedBox(
-          width: 76,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(18),
-            child: FittedBox(
+    return SizedBox(
+      width: 76,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Compact parents (e.g. narrow Home shortcuts) may provide only
+            // an avatar-height slot. Keep the story action tappable without
+            // forcing the full avatar + caption column to overflow.
+            final compact = constraints.maxHeight < 64;
+            final avatarRadius = compact ? 9.0 : 27.0;
+            return FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.topCenter,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(borderPadding),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: colors.primary, width: isOwn ? 1 : 2.5),
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(compact ? 1 : 2.5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: colors.primary, width: isOwn ? 1 : 2.5),
+                        ),
+                        child: CircleAvatar(
+                          radius: avatarRadius,
+                          backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
+                          child: imageUrl.isEmpty ? Text(label.isEmpty ? 'M' : label.substring(0, 1).toUpperCase()) : null,
+                        ),
                       ),
-                      child: CircleAvatar(
-                        radius: avatarRadius,
-                        backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
-                        child: imageUrl.isEmpty
-                            ? Text(label.isEmpty ? 'M' : label.substring(0, 1).toUpperCase())
-                            : null,
-                      ),
-                    ),
-                    if (isOwn)
-                      CircleAvatar(
-                        radius: addRadius,
-                        backgroundColor: colors.primary,
-                        child: Icon(Icons.add, size: iconSize, color: colors.onPrimary),
-                      ),
-                  ],
-                ),
-                SizedBox(height: compact ? 2 : 5),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontSize: compact ? 9 : null,
-                      ),
+                      if (isOwn)
+                        CircleAvatar(
+                          radius: compact ? 7 : 10,
+                          backgroundColor: colors.primary,
+                          child: Icon(Icons.add, size: compact ? 11 : 15, color: colors.onPrimary),
+                        ),
+                    ],
                   ),
+                  if (!compact) ...[
+                    const SizedBox(height: 5),
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall),
+                  ],
                 ],
               ),
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 }
