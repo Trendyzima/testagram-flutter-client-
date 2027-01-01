@@ -312,7 +312,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     }
     if (pendingProviderFailureStatus != null) {
       if (pendingProviderFailureAttemptId == null ||
-          !RegExp(r'^[A-Za-z0-9_-]{32,64}
+          !RegExp(r'^[A-Za-z0-9_-]{32,64}').hasMatch(pendingProviderFailureAttemptId)) {
       // resume the same operation. This closes the lost-acknowledgement gap
       // without releasing an ambiguous provider-started claim.
       try {
@@ -520,7 +520,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             if (claimResponse.statusCode < 200 ||
                 claimResponse.statusCode >= 300 ||
                 claimPayload['claimed'] != true ||
-                !RegExp(r'^[A-Za-z0-9_-]{32,64}
+                !RegExp(r'^[A-Za-z0-9_-]{32,64}').hasMatch(attemptId)) {
               throw MainBloggerApiException(
                 (claimPayload['error'] ?? 'Main did not grant the direct Blogger provider claim.').toString(),
                 statusCode: claimResponse.statusCode,
