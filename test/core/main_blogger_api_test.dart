@@ -49,7 +49,8 @@ void main() {
     expect(captured.url.path, '/api/public/posts');
     expect(captured.url.queryParameters['maxResults'], '40');
     expect(captured.headers.containsKey('authorization'), isFalse);
-    expect(captured.headers['cache-control'], 'no-cache');
+    expect(captured.headers.containsKey('cache-control'), isFalse);
+    expect(captured.headers.containsKey('pragma'), isFalse);
     expect(captured.headers['pragma'], 'no-cache');
     api.close();
   });
