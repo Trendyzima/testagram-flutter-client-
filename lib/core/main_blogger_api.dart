@@ -4,15 +4,19 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
+
+import 'direct_blogger_publisher.dart';
 import 'package:testagram_api/testagram_api.dart';
 
 import 'blogger_video_social_api.dart';
 import 'knowledge_hub_api.dart';
 
 class MainBloggerApiException implements Exception {
-  const MainBloggerApiException(this.message, {this.statusCode});
+  const MainBloggerApiException(this.message, {this.statusCode, this.failureStage, this.publishStatus});
   final String message;
   final int? statusCode;
+  final String? failureStage;
+  final String? publishStatus;
   @override
   String toString() => message;
 }
@@ -44,7 +48,9 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     required this.baseUri,
     required this.getAccessToken,
     http.Client? client,
-  }) : _client = client ?? http.Client() {
+    DirectBloggerPublisher? directBloggerPublisher,
+  })  : _client = client ?? http.Client(),
+        _directBloggerPublisher = directBloggerPublisher ?? DirectBloggerPublisher(client: client) {
     _api = TestagramApiClient(
       baseUri: baseUri,
       tokenProvider: () => getAccessToken(forceRefresh: false),
@@ -56,6 +62,10 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   final Uri baseUri;
   final Future<String?> Function({bool forceRefresh}) getAccessToken;
   final http.Client _client;
+  final DirectBloggerPublisher _directBloggerPublisher;
+  String? _linkedGoogleSubject;
+  String? _linkedGoogleEmail;
+  final Set<String> _linkedBloggerBlogIds = <String>{};
   late final TestagramApiClient _api;
 
   String newIdempotencyKey() {
@@ -101,8 +111,31 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     }
   }
 
-  Future<Map<String, dynamic>> getMe() =>
-      _request('GET', '/api/me');
+  Future<Map<String, dynamic>> getMe() async {
+    final response = await _request('GET', '/api/me');
+    final onboarding = response['bloggerOnboarding'];
+    if (onboarding is Map) {
+      final subject = (onboarding['googleSubject'] ?? '').toString().trim();
+      final email = (onboarding['googleEmail'] ?? '').toString().trim().toLowerCase();
+      if (subject.isNotEmpty && email.isNotEmpty) {
+        _linkedGoogleSubject = subject;
+        _linkedGoogleEmail = email;
+      }
+    }
+    _linkedBloggerBlogIds
+      ..clear()
+      ..addAll(
+        (response['blogs'] is List ? response['blogs'] as List : const [])
+            .whereType<Map>()
+            .where((blog) {
+              final role = (blog['role'] ?? '').toString().toUpperCase();
+              return role == 'ADMIN' || role == 'AUTHOR';
+            })
+            .map((blog) => (blog['blog_id'] ?? '').toString())
+            .where((id) => id.isNotEmpty),
+      );
+    return response;
+  }
 
   @override
   Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 60, int offset = 0}) =>
@@ -264,21 +297,96 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     List<String> labels = const [],
     String? idempotencyKey,
     String? sourceMediaAssetId,
-  }) =>
-      _request(
-        'POST',
-        '/api/posts',
-        body: {
-          'blogId': blogId,
-          'title': title,
-          'content': content,
-          'labels': labels,
-          'draft': false,
-          if (sourceMediaAssetId != null && sourceMediaAssetId.isNotEmpty)
-            'sourceMediaAssetId': sourceMediaAssetId,
-        },
-        extraHeaders: {'Idempotency-Key': idempotencyKey ?? newIdempotencyKey()},
+  }) async {
+    final operationKey = idempotencyKey ?? newIdempotencyKey();
+    final sessionToken = await getAccessToken(forceRefresh: false);
+    if (sessionToken == null || sessionToken.isEmpty) {
+      throw const MainBloggerApiException('Sign in to Testagram again.');
+    }
+    final response = await _client
+        .post(
+          baseUri.resolve('/api/posts'),
+          headers: {
+            'accept': 'application/json',
+            'content-type': 'application/json',
+            'authorization': 'Bearer $sessionToken',
+            'Idempotency-Key': operationKey,
+            'cache-control': 'no-store',
+          },
+          body: jsonEncode({
+            'blogId': blogId,
+            'title': title,
+            'content': content,
+            'labels': labels,
+            'draft': false,
+            if (sourceMediaAssetId != null && sourceMediaAssetId.isNotEmpty)
+              'sourceMediaAssetId': sourceMediaAssetId,
+          }),
+        )
+        .timeout(const Duration(seconds: 60));
+    Map<String, dynamic> payload;
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) throw const FormatException();
+      payload = decoded;
+    } on FormatException {
+      throw MainBloggerApiException(
+        'Main returned an invalid publishing response.',
+        statusCode: response.statusCode,
+        publishStatus: 'unknown',
       );
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return payload;
+    }
+
+    final failureStage = (payload['failureStage'] ?? '').toString();
+    final canUseDirectRoute = sourceMediaAssetId == null &&
+        ((response.statusCode == 429 && failureStage == 'hybrid_admission') ||
+            (response.statusCode == 503 && failureStage == 'relay_unavailable'));
+    if (canUseDirectRoute) {
+      try {
+        if (_linkedGoogleSubject == null ||
+            _linkedGoogleEmail == null ||
+            !_linkedBloggerBlogIds.contains(blogId)) {
+          await getMe();
+        }
+        final subject = _linkedGoogleSubject;
+        final email = _linkedGoogleEmail;
+        if (subject == null ||
+            email == null ||
+            !_linkedBloggerBlogIds.contains(blogId)) {
+          throw const DirectBloggerPublishException(
+            'The selected Blogger blog is not verified as belonging to the linked Google identity.',
+          );
+        }
+        return await _directBloggerPublisher.publish(
+          blogId: blogId,
+          title: title,
+          content: content,
+          labels: labels,
+          idempotencyKey: operationKey,
+          expectedGoogleSubject: subject,
+          expectedGoogleEmail: email,
+        );
+      } on DirectBloggerPublishException catch (error) {
+        throw MainBloggerApiException(
+          error.message,
+          statusCode: error.statusCode,
+          failureStage: 'direct',
+          publishStatus: error.publishStatus,
+        );
+      }
+    }
+    throw MainBloggerApiException(
+      (payload['error'] ?? 'Blogger publishing failed').toString(),
+      statusCode: response.statusCode,
+      failureStage: failureStage.isEmpty ? null : failureStage,
+      publishStatus: (payload['publishStatus'] ?? '').toString().isEmpty
+          ? null
+          : (payload['publishStatus'] ?? '').toString(),
+    );
+  }
 
   /// Creates a Blogger draft and returns the Blogger editor/dashboard handoff.
   /// The actual binary upload must be completed in Blogger's native editor;
