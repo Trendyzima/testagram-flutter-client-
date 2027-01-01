@@ -101,10 +101,11 @@ class BloggerVideoPost {
       final candidate = Map<String, dynamic>.from(value);
       final type = (candidate['type'] ?? '').toString().toLowerCase();
       final mediaType = (candidate['mediaType'] ?? '').toString().toLowerCase();
-      if (type == 'video' || mediaType.startsWith('video/')) {
-        final uri = Uri.tryParse((candidate['url'] ?? '').toString());
-        if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
-            uri.userInfo.isEmpty && !uri.hasPort && !uri.hasFragment) {
+      final rawUrl = (candidate['url'] ?? '').toString();
+      final uri = Uri.tryParse(rawUrl);
+      final bloggerNative = uri != null && isBloggerNativePlayerUrl(uri);
+      if (type == 'video' || mediaType.startsWith('video/') || bloggerNative) {
+        if (uri != null && _isSafeFederatedMediaUri(uri)) {
           video = candidate;
           break;
         }
@@ -140,6 +141,34 @@ class BloggerVideoPost {
       replies: count(row['replies']),
       reposts: count(row['reposts']),
     );
+  }
+
+  static bool isBloggerNativePlayerUrl(Uri uri) =>
+      uri.scheme == 'https' && uri.host.toLowerCase() == 'www.blogger.com' &&
+      uri.path == '/video.g' && uri.queryParametersAll['token']?.length == 1 &&
+      (uri.queryParameters['token'] ?? '').length >= 8;
+
+  static bool _isSafeFederatedMediaUri(Uri uri) {
+    if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.hasPort || uri.hasFragment) {
+      return false;
+    }
+    final host = uri.host.toLowerCase();
+    if (host == 'localhost' || host.endsWith('.localhost') ||
+        host.endsWith('.local') || host.endsWith('.internal') ||
+        host.endsWith('.test') || host.endsWith('.invalid') ||
+        host == 'nip.io' || host.endsWith('.nip.io') ||
+        host == 'sslip.io' || host.endsWith('.sslip.io') ||
+        host == 'xip.io' || host.endsWith('.xip.io') || host.contains(':')) {
+      return false;
+    }
+    final octets = host.split('.');
+    final isIpv4 = octets.length == 4 && octets.every((part) {
+      final value = int.tryParse(part);
+      return value != null && value >= 0 && value <= 255;
+    });
+    if (isIpv4) return false;
+    return host.contains('.') && !host.startsWith('.') && !host.endsWith('.');
   }
 }
 
@@ -329,8 +358,19 @@ class BloggerVideoFeedClient {
         uri.userInfo.isNotEmpty || uri.hasPort || uri.hasFragment) {
       throw const FormatException('Invalid remote video URL');
     }
+    // Blogger's opaque video.g URL is a provider-owned iframe, not a direct
+    // media stream. Keep its original query intact and route it through the
+    // consent-gated Blogger WebView player.
+    if (isBloggerNativePlayerUrl(uri)) {
+      return BloggerPlayback(uri, BloggerPlaybackMode.bloggerNative);
+    }
     return BloggerPlayback(uri, BloggerPlaybackMode.remoteNative);
   }
+
+  static bool isBloggerNativePlayerUrl(Uri uri) =>
+      uri.scheme == 'https' && uri.host.toLowerCase() == 'www.blogger.com' &&
+      uri.path == '/video.g' && uri.queryParametersAll['token']?.length == 1 &&
+      (uri.queryParameters['token'] ?? '').length >= 8;
 
   static bool isDirectBloggerUrl(Uri uri) {
     final host = uri.host.toLowerCase();
@@ -342,10 +382,6 @@ class BloggerVideoFeedClient {
         (path.endsWith('.mp4') || path.endsWith('.webm') ||
          path.endsWith('.m4v') || path.endsWith('.ogg') || path.endsWith('.ogv') || path.contains('/video/'));
   }
-
-  static bool isBloggerNativePlayerUrl(Uri uri) =>
-      uri.scheme == 'https' && uri.host.toLowerCase() == 'www.blogger.com' &&
-      uri.path == '/video.g' && (uri.queryParameters['token'] ?? '').isNotEmpty;
 
   void close() {}
 }
@@ -680,6 +716,8 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   bool _loading = true;
   bool _failed = false;
   bool _muted = true;
+  bool _appResumed = true;
+  bool _federatedConsentGranted = false;
   String? _error;
   bool _resolving = false;
   bool _liked = false;
@@ -704,7 +742,11 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
     _reposted = widget.engagement['reposted'] == true || widget.post.boosted;
     _repostCount = _count(widget.engagement['repostCount'] ?? widget.post.reposts);
     _following = widget.post.following;
-    if (widget.active) _start();
+    if (widget.active && !widget.post.isFederated) {
+      unawaited(_start());
+    } else if (widget.post.isFederated) {
+      _loading = false;
+    }
   }
 
   @override
@@ -723,8 +765,23 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
         _repostCount = _count(widget.engagement['repostCount']);
       });
     }
+    if (oldWidget.post.postKey != widget.post.postKey) {
+      _federatedConsentGranted = false;
+      _playback = null;
+      _failed = false;
+      _error = null;
+      final previousPlayer = _player;
+      _player = null;
+      if (previousPlayer != null) unawaited(previousPlayer.dispose());
+      if (_web != null) unawaited(_web!.loadRequest(Uri.parse('about:blank')));
+      _loading = !widget.post.isFederated;
+      if (widget.active && _appResumed && !widget.post.isFederated) {
+        unawaited(_start());
+      }
+    }
     if (oldWidget.active != widget.active) {
-      if (widget.active) {
+      if (widget.active && _appResumed &&
+          (!widget.post.isFederated || _federatedConsentGranted)) {
         final player = _player;
         if (player?.value.isInitialized == true) {
           unawaited(player!.play());
@@ -733,9 +790,9 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
           // initialization is still finishing. _start coalesces the request.
           unawaited(_start());
         }
-      } else {
+      } else if (!widget.active) {
         final player = _player;
-        if (player != null) unawaited(player.pause());
+        if (player?.value.isInitialized == true) unawaited(player!.pause());
         if (_playback?.mode == BloggerPlaybackMode.bloggerNative) {
           _web?.loadRequest(Uri.parse('about:blank'));
         }
@@ -745,12 +802,15 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
-      _player?.pause();
+    _appResumed = state == AppLifecycleState.resumed;
+    if (!_appResumed) {
+      final player = _player;
+      if (player?.value.isInitialized == true) unawaited(player!.pause());
       if (_playback?.mode == BloggerPlaybackMode.bloggerNative) {
         _web?.loadRequest(Uri.parse('about:blank'));
       }
-    } else if (widget.active) {
+    } else if (widget.active &&
+        (!widget.post.isFederated || _federatedConsentGranted)) {
       final player = _player;
       if (player?.value.isInitialized == true) {
         unawaited(player!.play());
@@ -1038,7 +1098,10 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
   }
 
   Future<void> _start() async {
-    if (_resolving || !widget.active) return;
+    if (_resolving || !widget.active || !_appResumed ||
+        (widget.post.isFederated && !_federatedConsentGranted)) {
+      return;
+    }
     _resolving = true;
     setState(() { _loading = true; _failed = false; _error = null; });
     try {
@@ -1063,7 +1126,13 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
           await player.dispose();
           return;
         }
-        await player.play();
+        // Initialization may complete after Android/iOS has already sent the
+        // app to the background. Never start playback from that late completion.
+        if (_appResumed) {
+          await player.play();
+        } else {
+          await player.pause();
+        }
       } else if (kIsWeb) {
         // The Blogger token player is rendered inline by BloggerNativePlayer.
       } else {
@@ -1084,6 +1153,7 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
           }
           await web.setNavigationDelegate(NavigationDelegate(
             onNavigationRequest: (request) {
+              if (request.url == 'about:blank') return NavigationDecision.navigate;
               final uri = Uri.tryParse(request.url);
               if (uri == null || uri.scheme != 'https') { return NavigationDecision.prevent; }
               final host = uri.host.toLowerCase();
@@ -1190,12 +1260,49 @@ class _BloggerVideoCardState extends State<_BloggerVideoCard>
               ),
             ),
           ),
-        if (!ready && _playback == null && widget.post.thumbnailUrl != null)
+        if (!ready && _playback == null && widget.post.thumbnailUrl != null &&
+            (!widget.post.isFederated || _federatedConsentGranted))
           Positioned.fill(
             child: Image.network(
               widget.post.thumbnailUrl!,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+        if (widget.post.isFederated && !_federatedConsentGranted)
+          Center(
+            child: Container(
+              margin: const EdgeInsets.all(28),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xE8171920),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.privacy_tip_outlined, color: Colors.white, size: 34),
+                  const SizedBox(height: 12),
+                  const Text('Remote video', style: TextStyle(
+                    color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'This video is hosted by another server. Loading it contacts that server directly, which may see your network address. Blueski does not import, proxy or re-host the video.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: widget.active ? () {
+                      setState(() => _federatedConsentGranted = true);
+                      unawaited(_start());
+                    } : null,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Load and play video'),
+                  ),
+                ],
+              ),
             ),
           ),
         if (_loading)
