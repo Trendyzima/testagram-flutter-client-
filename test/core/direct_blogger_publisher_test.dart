@@ -186,6 +186,103 @@ void main() {
     client.close();
   });
 
+  test('delayed Blogger visibility after an accepted insert cannot trigger a second provider write', () async {
+    var insertAccepted = false;
+    var visibilityRecovered = false;
+    var insertCalls = 0;
+    var providerClaims = 0;
+    final existingPost = {
+      'id': '123456789012348',
+      'url': 'https://owner.blogspot.com/2027/01/delayed-visibility.html',
+      'title': 'Delayed visibility',
+      'blog': {'id': '12345678901'},
+      'customMetaData': jsonEncode({
+        'blueskiPublishKey': 'same-operation-key-123456789',
+        'blueskiPublisher': 'blueski-direct-v1',
+      }),
+    };
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        // Blogger accepted the first insert, but its list/read surface has not
+        // indexed it yet. Later, the same marker becomes visible.
+        return http.Response(
+          jsonEncode({
+            'items': insertAccepted && visibilityRecovered ? [existingPost] : [],
+          }),
+          200,
+        );
+      }
+      insertCalls++;
+      insertAccepted = true;
+      throw TimeoutException('Blogger accepted the insert but the response was lost');
+    });
+    final publisher = DirectBloggerPublisher(
+      identityProvider: _IdentityProvider(credentials),
+      client: client,
+    );
+
+    Future<void> retry({required bool claimGranted}) async {
+      await publisher.publish(
+        blogId: '12345678901',
+        title: 'Delayed visibility',
+        content: '<p>Body</p>',
+        labels: const [],
+        idempotencyKey: 'same-operation-key-123456789',
+        publishMarker: 'tgpub_12345678901234567890123456789012',
+        expectedGoogleSubject: 'google-subject-123',
+        expectedGoogleEmail: 'creator@example.test',
+        beforeInsert: () async {
+          providerClaims++;
+          return claimGranted;
+        },
+        recordProviderFailure: (_) async {},
+      );
+    }
+
+    await expectLater(
+      retry(claimGranted: true),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.publishStatus, 'publishStatus', 'unknown')),
+    );
+
+    // The provider list is stale. Main's durable provider-started claim must
+    // still reject another insert even though preflight finds no matching post.
+    await expectLater(
+      retry(claimGranted: false),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.publishStatus, 'publishStatus', 'unknown')
+          .having((error) => error.statusCode, 'statusCode', 409)),
+    );
+    expect(insertCalls, 1,
+        reason: 'an empty but stale Blogger list must never authorize a second insert');
+    expect(providerClaims, 2,
+        reason: 'the retry must ask Main for a new claim, which must reject it');
+
+    visibilityRecovered = true;
+    final recovered = await publisher.publish(
+      blogId: '12345678901',
+      title: 'Delayed visibility',
+      content: '<p>Body</p>',
+      labels: const [],
+      idempotencyKey: 'same-operation-key-123456789',
+      publishMarker: 'tgpub_12345678901234567890123456789012',
+      expectedGoogleSubject: 'google-subject-123',
+      expectedGoogleEmail: 'creator@example.test',
+      beforeInsert: () async {
+        providerClaims++;
+        return false;
+      },
+      recordProviderFailure: (_) async {},
+    );
+    expect(recovered['publishStatus'], 'succeeded');
+    expect(recovered['duplicate'], isTrue);
+    expect((recovered['post'] as Map)['id'], '123456789012348');
+    expect(insertCalls, 1);
+    expect(providerClaims, 2,
+        reason: 'once the accepted post is visible, reconcile it before asking Main for another claim');
+    client.close();
+  });
+
   test('direct route stops on shared Blogger provider quota without retrying', () async {
     var calls = 0;
     final client = MockClient((request) async {
