@@ -319,7 +319,8 @@ class _StoriesStripState extends State<StoriesStrip> {
                     child: const Text('Delete'),
                   ),
                 TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
-              ],
+                ],
+              ),
             );
           },
         ),
@@ -607,11 +608,14 @@ class _StoryBubble extends StatelessWidget {
             // Compact parents (e.g. narrow Home shortcuts) may provide only
             // an avatar-height slot. Keep the story action tappable without
             // forcing the full avatar + caption column to overflow.
-            final compact = constraints.hasBoundedHeight && constraints.maxHeight < 64;
+            final compact = constraints.maxHeight < 64;
             final avatarRadius = compact ? 9.0 : 27.0;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+            return FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topCenter,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                 Stack(
                   alignment: Alignment.bottomRight,
                   children: [
