@@ -376,6 +376,14 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
           failureStage: 'direct',
           publishStatus: error.publishStatus,
         );
+      } on MainBloggerApiException {
+        rethrow;
+      } catch (_) {
+        throw const MainBloggerApiException(
+          'Direct Blogger authorization could not be completed. Your hybrid attempt was not sent to Blogger.',
+          failureStage: 'direct',
+          publishStatus: 'failed',
+        );
       }
     }
     throw MainBloggerApiException(
