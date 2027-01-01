@@ -535,7 +535,7 @@ void main() {
           return http.Response(jsonEncode({'accepted': true, 'publishStatus': 'processing', 'publishMarker': 'tgpub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}), 200);
         }
         if (request.url.path == '/api/posts/direct-provider-claim') {
-          return http.Response(jsonEncode({'claimed': true, 'providerStarted': true}), 200);
+          return http.Response(jsonEncode({'claimed': true, 'providerStarted': true, 'providerAttemptId': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}), 200);
         }
         if (request.url.path == '/api/posts/direct-reconcile') {
           return http.Response(jsonEncode({
@@ -1526,6 +1526,7 @@ void main() {
         content: '<p>Exact original body</p>',
         idempotencyKey: 'same-operation-key-123456789',
         pendingProviderFailureStatus: 429,
+        pendingProviderFailureAttemptId: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
         onProviderFailureReceiptRecovered: () async {
           recoveredReceiptCleared = true;
         },
