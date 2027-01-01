@@ -106,6 +106,16 @@ jobs:
           echo "Normalized Android Firebase build values without printing them."
       - name: Validate Android Firebase project and app identity
         run: python3 -m unittest tool/test_validate_android_firebase_identity.py && python3 tool/validate_android_firebase_identity.py
+      - name: Report direct Blogger OAuth build configuration
+        env:
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
+        run: |
+          if [[ -n "$GOOGLE_SERVER_CLIENT_ID" ]]; then
+            echo "direct_blogger_oauth_client_id=configured"
+          else
+            echo "::warning::GOOGLE_SERVER_CLIENT_ID is not configured; direct Blogger publishing will fail closed in this artifact."
+            echo "direct_blogger_oauth_client_id=missing"
+          fi
       - name: Build Android debug APK
         run: |
           bash tool/run_flutter_gradle_build_with_retry.sh flutter build apk --debug \
@@ -114,7 +124,7 @@ jobs:
             --dart-define="TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID" \
             --dart-define="TESTAGRAM_FIREBASE_ANDROID_API_KEY=$TESTAGRAM_FIREBASE_ANDROID_API_KEY" \
             --dart-define="TESTAGRAM_FIREBASE_ANDROID_APP_ID=$TESTAGRAM_FIREBASE_ANDROID_APP_ID" \
-            --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID" 
+            --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
       - name: Build Android release-mode QA APK (not production signed)
         run: |
           bash tool/run_flutter_gradle_build_with_retry.sh flutter build apk --release \
