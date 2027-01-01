@@ -53,7 +53,6 @@ class GoogleSignInDirectBloggerIdentityProvider
   Future<DirectBloggerCredentials> authorize({
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
-    required Future<bool> Function() beforeInsert,
   }) async {
     await _initialize();
     if (!_googleSignIn.supportsAuthenticate()) {
@@ -160,6 +159,7 @@ class DirectBloggerPublisher {
     required String idempotencyKey,
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
+    required Future<bool> Function() beforeInsert,
   }) async {
     if (!RegExp(r'^[0-9]{5,30}$').hasMatch(blogId) ||
         !RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(idempotencyKey) ||
