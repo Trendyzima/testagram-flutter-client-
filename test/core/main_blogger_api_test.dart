@@ -315,6 +315,54 @@ void main() {
     api.close();
   });
 
+  test('keeps direct Blogger success visible when Main receipt reconciliation is unavailable', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({
+            'error': 'Hybrid relay unavailable',
+            'publishStatus': 'failed',
+            'failureStage': 'relay_unavailable',
+          }), 503);
+        }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({
+            'bloggerOnboarding': {
+              'googleSubject': 'google-subject-123',
+              'googleEmail': 'creator@example.test',
+            },
+            'blogs': [
+              {'blog_id': '12345678901', 'role': 'ADMIN'},
+            ],
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-reconcile') {
+          return http.Response(jsonEncode({
+            'error': 'Main reconciliation temporarily unavailable',
+          }), 503);
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+
+    final result = await api.publishBloggerPost(
+      blogId: '12345678901',
+      title: 'Direct fallback',
+      content: '<p>Body</p>',
+      idempotencyKey: 'same-mobile-operation-key-123456',
+    );
+
+    expect(result['publishStatus'], 'succeeded');
+    expect(result['route'], 'direct');
+    expect(result['reconciliationStatus'], 'pending');
+    api.close();
+  });
+
   test('does not race direct Blogger against a Blogger-provider 429', () async {
     final direct = _FakeDirectBloggerPublisher();
     final api = MainBloggerApi(
