@@ -329,8 +329,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) payload = decoded;
     } on FormatException {
-      // Edge admission responses can be non-JSON and still prove that Main
-      // never reached the Blogger provider.
+      // An unstructured edge response cannot authorize a second route.
     }
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (payload.isEmpty) {
