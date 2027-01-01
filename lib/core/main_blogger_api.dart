@@ -343,10 +343,22 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     }
 
     final failureStage = (payload['failureStage'] ?? '').toString();
-    final canUseDirectRoute = (sourceMediaAssetId == null || sourceMediaAssetId.isEmpty) &&
+    final hasNoDirectMediaDraft = sourceMediaAssetId == null || sourceMediaAssetId.isEmpty;
+    final canUseDirectRoute = hasNoDirectMediaDraft &&
         ((response.statusCode == 429 && failureStage == 'hybrid_admission') ||
             (response.statusCode == 503 && failureStage == 'relay_unavailable'));
-    if (canUseDirectRoute) {
+    // A prior direct operation must be resumed with its original key after an
+    // app restart or lost response. Main's D1 ledger is the authority: only
+    // these explicit direct-owned states can re-enter the direct path. A
+    // hybrid Blogger-provider 429 is deliberately excluded so transport
+    // switching can never bypass the shared provider quota.
+    final canResumeDirectRoute = hasNoDirectMediaDraft &&
+        payload['route'] == 'direct' &&
+        ((response.statusCode == 409 &&
+                const {'direct_admission', 'direct_provider_started'}
+                    .contains(failureStage)) ||
+            (response.statusCode == 429 && failureStage == 'provider'));
+    if (canUseDirectRoute || canResumeDirectRoute) {
       try {
         if (_linkedGoogleSubject == null ||
             _linkedGoogleEmail == null ||
