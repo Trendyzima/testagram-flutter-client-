@@ -23,6 +23,7 @@ class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
     required String content,
     required List<String> labels,
     required String idempotencyKey,
+    required String publishMarker,
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
     required Future<bool> Function() beforeInsert,
