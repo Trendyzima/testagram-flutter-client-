@@ -2308,6 +2308,41 @@ void main() {
     });
   });
 
+  test('coalesces nearby qualified post views into one bounded request', () async {
+    final requests = <http.Request>[];
+    final api = BackendApi(
+      baseUri: Uri.parse('https://api.blueski.top'),
+      getAccessToken: ({bool forceRefresh = false}) async => 'view-batch-token',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode({
+          'ok': true,
+          'recorded': 2,
+          'views': {
+            'https://creator.blogspot.com/post/one': 8,
+            'https://creator.blogspot.com/post/two': 4,
+          },
+        }), 200);
+      }),
+    );
+
+    final first = api.recordPostView('https://creator.blogspot.com/post/one');
+    final second = api.recordPostView('https://creator.blogspot.com/post/two');
+    final duplicate = api.recordPostView('https://creator.blogspot.com/post/one');
+    await Future.wait([first, second, duplicate]);
+
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'POST');
+    expect(requests.single.url.path, '/api/post-views');
+    expect(jsonDecode(requests.single.body), {
+      'postKeys': [
+        'https://creator.blogspot.com/post/one',
+        'https://creator.blogspot.com/post/two',
+      ],
+    });
+    api.close();
+  });
+
   test('native post detail and engagement use Main canonical social routes', () async {
     const postKey = 'https://creator.blogspot.com/2026/12/native-post.html';
     final requests = <http.Request>[];
