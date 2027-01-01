@@ -31,7 +31,7 @@ class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
     expectedSubject = expectedGoogleSubject;
     expectedEmail = expectedGoogleEmail;
     return {
-      'post': {'id': 'direct-post-1', 'published': '2027-01-01T10:00:00Z'},
+      'post': {'id': '123456789012346', 'url': 'https://owner.blogspot.com/2027/01/direct.html', 'published': '2027-01-01T10:00:00Z'},
       'publishStatus': 'succeeded',
       'route': 'direct',
       'duplicate': false,
@@ -283,6 +283,17 @@ void main() {
             ],
           }), 200);
         }
+        if (request.url.path == '/api/posts/direct-reconcile') {
+          final receipt = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(receipt['blogId'], '12345678901');
+          expect(receipt['postId'], '123456789012346');
+          expect(receipt['idempotencyKey'], 'same-mobile-operation-key-123456');
+          return http.Response(jsonEncode({
+            'id': '123456789012346',
+            'publishStatus': 'succeeded',
+            'route': 'direct',
+          }), 200);
+        }
         return http.Response('not found', 404);
       }),
     );
@@ -300,6 +311,7 @@ void main() {
     expect(direct.expectedEmail, 'creator@example.test');
     expect(result['route'], 'direct');
     expect(result['publishStatus'], 'succeeded');
+    expect(result['reconciliationStatus'], 'succeeded');
     api.close();
   });
 
