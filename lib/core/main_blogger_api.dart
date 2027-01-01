@@ -4,15 +4,23 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
+
+import 'direct_blogger_publisher.dart';
 import 'package:testagram_api/testagram_api.dart';
 
 import 'blogger_video_social_api.dart';
 import 'knowledge_hub_api.dart';
 
-class MainBloggerApiException implements Exception {
-  const MainBloggerApiException(this.message, {this.statusCode});
+class BloggerPublishingException implements Exception {
+  const BloggerPublishingException(this.message, {this.statusCode, this.failureStage, this.publishStatus, this.providerStatus, this.providerAttemptId});
   final String message;
   final int? statusCode;
+  final String? failureStage;
+  final String? publishStatus;
+  /// Definitive Blogger rejection that Main has not yet acknowledged durably.
+  final int? providerStatus;
+  /// Exact Main-issued provider claim this rejection belongs to.
+  final String? providerAttemptId;
   @override
   String toString() => message;
 }
@@ -25,6 +33,16 @@ class MainBloggerApiException implements Exception {
 class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, KnowledgeHubApi {
   static const int directMail2BloggerImageMaxBytes = 3 * 1024 * 1024;
   static const int bloggerEditorImageMaxBytes = 15 * 1024 * 1024;
+
+  static bool _isProviderAttemptId(String value) =>
+      value.length >= 32 &&
+      value.length <= 64 &&
+      value.codeUnits.every((unit) =>
+          (unit >= 48 && unit <= 57) ||
+          (unit >= 65 && unit <= 90) ||
+          (unit >= 97 && unit <= 122) ||
+          unit == 95 ||
+          unit == 45);
 
   static String mimeTypeForFile(XFile file) =>
       (file.mimeType ?? _mimeFromName(file.name)).toLowerCase();
@@ -44,7 +62,9 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     required this.baseUri,
     required this.getAccessToken,
     http.Client? client,
-  }) : _client = client ?? http.Client() {
+    DirectBloggerPublisher? directBloggerPublisher,
+  })  : _client = client ?? http.Client(),
+        _directBloggerPublisher = directBloggerPublisher ?? DirectBloggerPublisher(client: client) {
     _api = TestagramApiClient(
       baseUri: baseUri,
       tokenProvider: () => getAccessToken(forceRefresh: false),
@@ -56,6 +76,10 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   final Uri baseUri;
   final Future<String?> Function({bool forceRefresh}) getAccessToken;
   final http.Client _client;
+  final DirectBloggerPublisher _directBloggerPublisher;
+  String? _linkedGoogleSubject;
+  String? _linkedGoogleEmail;
+  final Set<String> _linkedBloggerBlogIds = <String>{};
   late final TestagramApiClient _api;
 
   String newIdempotencyKey() {
@@ -86,23 +110,46 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             Duration(seconds: method == 'GET' ? 45 : 60),
           );
     } on TestagramApiException catch (error) {
-      throw MainBloggerApiException(
+      throw BloggerPublishingException(
         error.message,
         statusCode: error.statusCode,
       );
     } on StateError {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Sign in to Testagram again.',
       );
     } on FormatException {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Main returned an invalid JSON response.',
       );
     }
   }
 
-  Future<Map<String, dynamic>> getMe() =>
-      _request('GET', '/api/me');
+  Future<Map<String, dynamic>> getMe() async {
+    final response = await _request('GET', '/api/me');
+    final onboarding = response['bloggerOnboarding'];
+    if (onboarding is Map) {
+      final subject = (onboarding['googleSubject'] ?? '').toString().trim();
+      final email = (onboarding['googleEmail'] ?? '').toString().trim().toLowerCase();
+      if (subject.isNotEmpty && email.isNotEmpty) {
+        _linkedGoogleSubject = subject;
+        _linkedGoogleEmail = email;
+      }
+    }
+    _linkedBloggerBlogIds
+      ..clear()
+      ..addAll(
+        (response['blogs'] is List ? response['blogs'] as List : const [])
+            .whereType<Map>()
+            .where((blog) {
+              final role = (blog['role'] ?? '').toString().toUpperCase();
+              return role == 'ADMIN' || role == 'AUTHOR';
+            })
+            .map((blog) => (blog['blog_id'] ?? '').toString())
+            .where((id) => id.isNotEmpty),
+      );
+    return response;
+  }
 
   @override
   Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 60, int offset = 0}) =>
@@ -212,7 +259,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         codeVerifier: codeVerifier,
       );
     } on TestagramApiException catch (error) {
-      throw MainBloggerApiException(
+      throw BloggerPublishingException(
         error.message,
         statusCode: error.statusCode,
       );
@@ -264,21 +311,386 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     List<String> labels = const [],
     String? idempotencyKey,
     String? sourceMediaAssetId,
-  }) =>
-      _request(
-        'POST',
-        '/api/posts',
-        body: {
-          'blogId': blogId,
-          'title': title,
-          'content': content,
-          'labels': labels,
-          'draft': false,
-          if (sourceMediaAssetId != null && sourceMediaAssetId.isNotEmpty)
-            'sourceMediaAssetId': sourceMediaAssetId,
-        },
-        extraHeaders: {'Idempotency-Key': idempotencyKey ?? newIdempotencyKey()},
-      );
+    int? pendingProviderFailureStatus,
+    String? pendingProviderFailureAttemptId,
+    Future<void> Function()? onProviderFailureReceiptRecovered,
+  }) async {
+    final operationKey = idempotencyKey ?? newIdempotencyKey();
+    final sessionToken = await getAccessToken(forceRefresh: false);
+    if (sessionToken == null || sessionToken.isEmpty) {
+      throw const BloggerPublishingException('Sign in to Testagram again.');
+    }
+    if (pendingProviderFailureStatus != null) {
+      if (pendingProviderFailureAttemptId == null ||
+          !_isProviderAttemptId(pendingProviderFailureAttemptId)) {
+        throw BloggerPublishingException(
+          'The saved Blogger rejection is missing its exact provider-attempt identity. Resume safely without creating another post.',
+          failureStage: 'direct_provider_failure_receipt',
+          publishStatus: 'unknown',
+          providerStatus: pendingProviderFailureStatus,
+        );
+      }
+      // Replay a definitive provider rejection receipt before asking Main to
+      // resume the same operation. This closes the lost-acknowledgement gap
+      // without releasing an ambiguous provider-started claim.
+      try {
+        final receipt = await _client
+            .post(
+              baseUri.resolve('/api/posts/direct-provider-failure'),
+              headers: {
+                'accept': 'application/json',
+                'content-type': 'application/json',
+                'authorization': 'Bearer $sessionToken',
+                'Idempotency-Key': operationKey,
+                'cache-control': 'no-store',
+              },
+              body: jsonEncode({
+                'blogId': blogId,
+                'idempotencyKey': operationKey,
+                'providerStatus': pendingProviderFailureStatus,
+                'providerAttemptId': pendingProviderFailureAttemptId,
+                'providerErrorCode': 'provider_rejected',
+              }),
+            )
+            .timeout(const Duration(seconds: 12));
+        Map<String, dynamic> receiptPayload = <String, dynamic>{};
+        try {
+          final decoded = jsonDecode(receipt.body);
+          if (decoded is Map<String, dynamic>) receiptPayload = decoded;
+        } on FormatException {
+          // An unreadable receipt cannot release the provider-started claim.
+        }
+        if (receipt.statusCode == 409 &&
+            receiptPayload['code'] == 'PUBLICATION_ALREADY_SUCCEEDED' &&
+            receiptPayload['receipt'] is Map) {
+          await onProviderFailureReceiptRecovered?.call();
+          return {
+            'post': Map<String, dynamic>.from(receiptPayload['receipt'] as Map),
+            'publishStatus': 'succeeded',
+            'route': 'direct',
+            'duplicate': true,
+            'reconciliationStatus': 'succeeded',
+          };
+        }
+        if (receipt.statusCode == 409 &&
+            receiptPayload['code'] == 'PROVIDER_ATTEMPT_MISMATCH') {
+          // Main confirms this saved rejection belongs to an older provider
+          // claim. Clear only the stale local receipt, then resume the same
+          // operation; the current provider claim still fences any new insert.
+          await onProviderFailureReceiptRecovered?.call();
+        } else if (receipt.statusCode < 200 ||
+            receipt.statusCode >= 300 ||
+            receiptPayload['recorded'] != true) {
+          throw BloggerPublishingException(
+            (receiptPayload['error'] ?? 'Main has not durably acknowledged the Blogger provider rejection.').toString(),
+            statusCode: receipt.statusCode,
+            failureStage: 'direct_provider_failure_receipt',
+            publishStatus: 'unknown',
+            providerStatus: pendingProviderFailureStatus,
+            providerAttemptId: pendingProviderFailureAttemptId,
+          );
+        } else {
+          // Clear the persisted receipt before any fresh provider claim can be
+          // attempted. Main has durably recorded this exact attempt's rejection.
+          await onProviderFailureReceiptRecovered?.call();
+        }
+      } on BloggerPublishingException {
+        rethrow;
+      } catch (_) {
+        throw BloggerPublishingException(
+          'Main has not acknowledged the definitive Blogger provider rejection. Resume with the same operation key.',
+          failureStage: 'direct_provider_failure_receipt',
+          publishStatus: 'unknown',
+          providerStatus: pendingProviderFailureStatus,
+          providerAttemptId: pendingProviderFailureAttemptId,
+        );
+      }
+    }
+    final response = await _client
+        .post(
+          baseUri.resolve('/api/posts'),
+          headers: {
+            'accept': 'application/json',
+            'content-type': 'application/json',
+            'authorization': 'Bearer $sessionToken',
+            'Idempotency-Key': operationKey,
+            'cache-control': 'no-store',
+          },
+          body: jsonEncode({
+            'blogId': blogId,
+            'title': title,
+            'content': content,
+            'labels': labels,
+            'draft': false,
+            if (sourceMediaAssetId != null && sourceMediaAssetId.isNotEmpty)
+              'sourceMediaAssetId': sourceMediaAssetId,
+          }),
+        )
+        .timeout(const Duration(seconds: 60));
+    Map<String, dynamic> payload = <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) payload = decoded;
+    } on FormatException {
+      // An unstructured edge response cannot authorize a second route.
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (payload.isEmpty) {
+        throw BloggerPublishingException(
+          'Main returned an invalid publishing response.',
+          statusCode: response.statusCode,
+          publishStatus: 'unknown',
+        );
+      }
+      return payload;
+    }
+
+    final failureStage = (payload['failureStage'] ?? '').toString();
+    final hasNoDirectMediaDraft = sourceMediaAssetId == null || sourceMediaAssetId.isEmpty;
+    final canUseDirectRoute = hasNoDirectMediaDraft &&
+        ((response.statusCode == 429 && failureStage == 'hybrid_admission') ||
+            (response.statusCode == 503 && failureStage == 'relay_unavailable'));
+    // A prior direct operation must be resumed with its original key after an
+    // app restart or lost response. Main's D1 ledger is the authority: only
+    // these explicit direct-owned states can re-enter the direct path. A
+    // hybrid Blogger-provider 429 is deliberately excluded so transport
+    // switching can never bypass the shared provider quota.
+    final canResumeDirectRoute = hasNoDirectMediaDraft &&
+        payload['route'] == 'direct' &&
+        ((response.statusCode == 409 &&
+                const {'direct_admission', 'direct_provider_started'}
+                    .contains(failureStage)) ||
+            (response.statusCode == 429 && failureStage == 'provider'));
+    if (canUseDirectRoute || canResumeDirectRoute) {
+      try {
+        if (_linkedGoogleSubject == null ||
+            _linkedGoogleEmail == null ||
+            !_linkedBloggerBlogIds.contains(blogId)) {
+          await getMe();
+        }
+        final subject = _linkedGoogleSubject;
+        final email = _linkedGoogleEmail;
+        if (subject == null ||
+            email == null ||
+            !_linkedBloggerBlogIds.contains(blogId)) {
+          throw const DirectBloggerPublishException(
+            'The selected Blogger blog is not verified as belonging to the linked Google identity.',
+          );
+        }
+        final admissionResponse = await _client
+            .post(
+              baseUri.resolve('/api/posts/direct-admit'),
+              headers: {
+                'accept': 'application/json',
+                'content-type': 'application/json',
+                'authorization': 'Bearer $sessionToken',
+                'Idempotency-Key': operationKey,
+                'cache-control': 'no-store',
+              },
+              body: jsonEncode({
+                'blogId': blogId,
+                'idempotencyKey': operationKey,
+              }),
+            )
+            .timeout(const Duration(seconds: 12));
+        Map<String, dynamic> admissionPayload = <String, dynamic>{};
+        try {
+          final decoded = jsonDecode(admissionResponse.body);
+          if (decoded is Map<String, dynamic>) admissionPayload = decoded;
+        } on FormatException {
+          // A non-JSON response cannot authorize a direct provider insert.
+        }
+        if (admissionResponse.statusCode < 200 ||
+            admissionResponse.statusCode >= 300 ||
+            admissionPayload['accepted'] != true) {
+          throw BloggerPublishingException(
+            (admissionPayload['error'] ?? 'Main did not admit the direct Blogger route.').toString(),
+            statusCode: admissionResponse.statusCode,
+            failureStage: 'direct_admission',
+            publishStatus: (admissionPayload['publishStatus'] ?? 'failed').toString(),
+          );
+        }
+        final publishMarker = (admissionPayload['publishMarker'] ?? '').toString();
+        if (!RegExp(r'^tgpub_[A-Za-z0-9_-]{32}$').hasMatch(publishMarker)) {
+          throw const BloggerPublishingException(
+            'Main did not issue a valid direct publication marker. No Blogger post was inserted.',
+            failureStage: 'direct_admission',
+            publishStatus: 'failed',
+          );
+        }
+        String? directProviderAttemptId;
+        final directResult = await _directBloggerPublisher.publish(
+          blogId: blogId,
+          title: title,
+          content: content,
+          labels: labels,
+          idempotencyKey: operationKey,
+          publishMarker: publishMarker,
+          expectedGoogleSubject: subject,
+          expectedGoogleEmail: email,
+          beforeInsert: () async {
+            final claimResponse = await _client
+                .post(
+                  baseUri.resolve('/api/posts/direct-provider-claim'),
+                  headers: {
+                    'accept': 'application/json',
+                    'content-type': 'application/json',
+                    'authorization': 'Bearer $sessionToken',
+                    'Idempotency-Key': operationKey,
+                    'cache-control': 'no-store',
+                  },
+                  body: jsonEncode({
+                    'blogId': blogId,
+                    'idempotencyKey': operationKey,
+                  }),
+                )
+                .timeout(const Duration(seconds: 12));
+            Map<String, dynamic> claimPayload = <String, dynamic>{};
+            try {
+              final decoded = jsonDecode(claimResponse.body);
+              if (decoded is Map<String, dynamic>) claimPayload = decoded;
+            } on FormatException {
+              // A non-JSON claim response must stop the provider insert.
+            }
+            final attemptId = (claimPayload['providerAttemptId'] ?? '').toString();
+            if (claimResponse.statusCode < 200 ||
+                claimResponse.statusCode >= 300 ||
+                claimPayload['claimed'] != true ||
+                !RegExp(r'^[A-Za-z0-9_-]{32,64}$').hasMatch(attemptId)) {
+              throw BloggerPublishingException(
+                (claimPayload['error'] ?? 'Main did not grant the direct Blogger provider claim.').toString(),
+                statusCode: claimResponse.statusCode,
+                failureStage: 'direct_provider_claim',
+                publishStatus: (claimPayload['publishStatus'] ?? 'unknown').toString(),
+              );
+            }
+            directProviderAttemptId = attemptId;
+            return true;
+          },
+          recordProviderFailure: (providerStatus) async {
+            final attemptId = directProviderAttemptId;
+            if (attemptId == null) {
+              throw BloggerPublishingException(
+                'The definitive Blogger rejection has no matching Main provider claim identity.',
+                failureStage: 'direct_provider_failure_receipt',
+                publishStatus: 'unknown',
+                providerStatus: providerStatus,
+                providerAttemptId: attemptId,
+              );
+            }
+            try {
+              final failureResponse = await _client
+                  .post(
+                    baseUri.resolve('/api/posts/direct-provider-failure'),
+                    headers: {
+                      'accept': 'application/json',
+                      'content-type': 'application/json',
+                      'authorization': 'Bearer $sessionToken',
+                      'Idempotency-Key': operationKey,
+                      'cache-control': 'no-store',
+                    },
+                    body: jsonEncode({
+                      'blogId': blogId,
+                      'idempotencyKey': operationKey,
+                      'providerStatus': providerStatus,
+                      'providerAttemptId': attemptId,
+                      'providerErrorCode': 'provider_rejected',
+                    }),
+                  )
+                  .timeout(const Duration(seconds: 12));
+              Map<String, dynamic> failurePayload = <String, dynamic>{};
+              try {
+                final decoded = jsonDecode(failureResponse.body);
+                if (decoded is Map<String, dynamic>) failurePayload = decoded;
+              } on FormatException {
+                // A malformed failure receipt leaves the Main attempt processing.
+              }
+              if (failureResponse.statusCode < 200 ||
+                  failureResponse.statusCode >= 300 ||
+                  failurePayload['recorded'] != true) {
+                throw BloggerPublishingException(
+                  (failurePayload['error'] ?? 'Main could not record the definitive Blogger provider rejection.').toString(),
+                  statusCode: failureResponse.statusCode,
+                  failureStage: 'direct_provider_failure_receipt',
+                  publishStatus: 'unknown',
+                  providerStatus: providerStatus,
+                  providerAttemptId: attemptId,
+                );
+              }
+            } on BloggerPublishingException {
+              rethrow;
+            } catch (_) {
+              throw BloggerPublishingException(
+                'Main has not acknowledged the definitive Blogger provider rejection. Resume with the same operation key.',
+                failureStage: 'direct_provider_failure_receipt',
+                publishStatus: 'unknown',
+                providerStatus: providerStatus,
+                providerAttemptId: attemptId,
+              );
+            }
+          },
+        );
+        final directPost = directResult['post'];
+        final directPostId = directPost is Map ? (directPost['id'] ?? '').toString() : '';
+        if (!RegExp(r'^[0-9]{5,30}$').hasMatch(directPostId)) {
+          return {...directResult, 'reconciliationStatus': 'pending'};
+        }
+        try {
+          final receipt = await _client
+              .post(
+                baseUri.resolve('/api/posts/direct-reconcile'),
+                headers: {
+                  'accept': 'application/json',
+                  'content-type': 'application/json',
+                  'authorization': 'Bearer $sessionToken',
+                  'Idempotency-Key': operationKey,
+                  'cache-control': 'no-store',
+                },
+                body: jsonEncode({
+                  'blogId': blogId,
+                  'postId': directPostId,
+                  'idempotencyKey': operationKey,
+                }),
+              )
+              .timeout(const Duration(seconds: 12));
+          if (receipt.statusCode >= 200 && receipt.statusCode < 300) {
+            return {
+              ...directResult,
+              'reconciliationStatus': 'succeeded',
+              'canonicalReceipt': jsonDecode(receipt.body),
+            };
+          }
+        } catch (_) {
+          // Blogger has already confirmed the direct post. Keep success visible;
+          // Main's WebSub/feed reconciliation can complete the canonical receipt later.
+        }
+        return {...directResult, 'reconciliationStatus': 'pending'};
+      } on DirectBloggerPublishException catch (error) {
+        throw BloggerPublishingException(
+          error.message,
+          statusCode: error.statusCode,
+          failureStage: 'direct',
+          publishStatus: error.publishStatus,
+        );
+      } on BloggerPublishingException {
+        rethrow;
+      } catch (_) {
+        throw const BloggerPublishingException(
+          'Direct Blogger authorization could not be completed. Your hybrid attempt was not sent to Blogger.',
+          failureStage: 'direct',
+          publishStatus: 'failed',
+        );
+      }
+    }
+    throw BloggerPublishingException(
+      (payload['error'] ?? 'Blogger publishing failed').toString(),
+      statusCode: response.statusCode,
+      failureStage: failureStage.isEmpty ? null : failureStage,
+      publishStatus: (payload['publishStatus'] ?? '').toString().isEmpty
+          ? null
+          : (payload['publishStatus'] ?? '').toString(),
+    );
+  }
 
   /// Creates a Blogger draft and returns the Blogger editor/dashboard handoff.
   /// The actual binary upload must be completed in Blogger's native editor;
@@ -293,13 +705,13 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     final mime = mimeTypeForFile(file);
     final size = await file.length();
     if (mediaType == 'image' && !supportsBloggerEditorImage(size, mime)) {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Blogger editor image uploads support JPEG, PNG, GIF, WebP or AVIF up to 15 MB.',
       );
     }
     if (mediaType == 'video' &&
         !const {'video/mp4', 'video/webm', 'video/ogg'}.contains(mime)) {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Blogger editor video uploads support MP4, WebM or Ogg.',
       );
     }
@@ -345,13 +757,13 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   }) async {
     final size = await file.length();
     if (size <= 0 || size > directMail2BloggerImageMaxBytes) {
-      throw const MainBloggerApiException(
+      throw const BloggerPublishingException(
         'Direct Gmail-to-Blogger delivery supports images up to 3 MB. Larger images use the Blogger editor.',
       );
     }
     final mime = mimeTypeForFile(file);
     if (!const {'image/jpeg', 'image/png', 'image/gif'}.contains(mime)) {
-      throw const MainBloggerApiException('Direct Blogger image ingestion supports JPEG, PNG and GIF only.');
+      throw const BloggerPublishingException('Direct Blogger image ingestion supports JPEG, PNG and GIF only.');
     }
     final requestKey = idempotencyKey ?? newIdempotencyKey();
     final filename = file.name.trim().isEmpty ? 'testagram-upload.${mime.split('/').last}' : file.name;
@@ -360,7 +772,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     Future<http.Response> send({bool forceRefresh = false}) async {
       final token = await getAccessToken(forceRefresh: forceRefresh);
       if (token == null || token.isEmpty) {
-        throw const MainBloggerApiException('Sign in to Testagram again.');
+        throw const BloggerPublishingException('Sign in to Testagram again.');
       }
       final request = http.MultipartRequest(
         'POST',
@@ -395,14 +807,14 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
           message = decoded['error'] as String;
         }
       } catch (_) {}
-      throw MainBloggerApiException(message, statusCode: response.statusCode);
+      throw BloggerPublishingException(message, statusCode: response.statusCode);
     }
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) throw const FormatException();
       return {...decoded, 'idempotencyKey': requestKey};
     } catch (_) {
-      throw const MainBloggerApiException('Main returned an invalid Blogger image-upload response.');
+      throw const BloggerPublishingException('Main returned an invalid Blogger image-upload response.');
     }
   }
 
@@ -500,11 +912,11 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     try {
       return await request();
     } on TestagramApiException catch (error) {
-      throw MainBloggerApiException(error.message, statusCode: error.statusCode);
+      throw BloggerPublishingException(error.message, statusCode: error.statusCode);
     } on StateError {
-      throw const MainBloggerApiException('Sign in to Testagram again.');
+      throw const BloggerPublishingException('Sign in to Testagram again.');
     } on FormatException {
-      throw const MainBloggerApiException('Main returned an invalid JSON response.');
+      throw const BloggerPublishingException('Main returned an invalid JSON response.');
     }
   }
 

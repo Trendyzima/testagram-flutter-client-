@@ -539,11 +539,11 @@ class _StoriesStripState extends State<StoriesStrip> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 112,
+      height: _error != null && !_loading ? 124 : 112,
       child: Column(
         children: [
           if (_loading) const LinearProgressIndicator(minHeight: 2),
-          if (_error != null)
+          if (_error != null && !_loading)
             ListTile(
               dense: true,
               leading: const Icon(Icons.error_outline),

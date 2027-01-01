@@ -50,13 +50,14 @@ jobs:
       FIREBASE_SENDER_ID: ${{ secrets.TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}
       FIREBASE_ANDROID_API_KEY: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_API_KEY }}
       FIREBASE_ANDROID_APP_ID: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_APP_ID }}
+      GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v5
       - name: Normalize Android Firebase release configuration
         shell: bash
         run: |
           set -euo pipefail
-          for name in FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID; do
+          for name in FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID GOOGLE_SERVER_CLIENT_ID; do
             value="${!name:-}"
             value="${value#"${value%%[![:space:]]*}"}"
             value="${value%"${value##*[![:space:]]}"}"
@@ -77,7 +78,7 @@ jobs:
           set -euo pipefail
           [[ "$BUILD_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || { echo "::error::Invalid build_name."; exit 1; }
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build_number must be a positive integer."; exit 1; }
-          required=(ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID TESTAGRAM_MOBILE_API_READY)
+          required=(ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID GOOGLE_SERVER_CLIENT_ID TESTAGRAM_MOBILE_API_READY)
           missing=()
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || missing+=("$name")
@@ -86,6 +87,7 @@ jobs:
             printf '::error::Missing production signing/configuration inputs: %s\n' "${missing[*]}"
             exit 1
           fi
+          [[ "$GOOGLE_SERVER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "::error::GOOGLE_SERVER_CLIENT_ID must be the Google OAuth Web client ID for direct Blogger authorization."; exit 1; }
           [[ "$TESTAGRAM_API_URL" == "https://api.blueski.top" ]] || { echo "::error::Production native builds must use https://api.blueski.top."; exit 1; }
           [[ "$TESTAGRAM_MOBILE_API_READY" == "true" ]] || { echo "::error::Set TESTAGRAM_MOBILE_API_READY=true only after Main mobile OAuth, D1 migration, real-device session and Blogger acceptance have passed."; exit 1; }
           if [[ -n "${TESTAGRAM_IDENTITY_REGISTRATION_UI_ENABLED:-}" ]]; then
@@ -124,6 +126,7 @@ jobs:
       FIREBASE_SENDER_ID: ${{ secrets.TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}
       FIREBASE_API_KEY: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_API_KEY }}
       FIREBASE_APP_ID: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_APP_ID }}
+      GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -154,7 +157,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_API_KEY FIREBASE_APP_ID; do
+          for name in FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_API_KEY FIREBASE_APP_ID GOOGLE_SERVER_CLIENT_ID; do
             value="${!name:-}"
             value="${value#"${value%%[![:space:]]*}"}"
             value="${value%"${value##*[![:space:]]}"}"
@@ -174,7 +177,8 @@ jobs:
             --dart-define="TESTAGRAM_FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID" \
             --dart-define="TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$FIREBASE_SENDER_ID" \
             --dart-define="TESTAGRAM_FIREBASE_ANDROID_API_KEY=$FIREBASE_API_KEY" \
-            --dart-define="TESTAGRAM_FIREBASE_ANDROID_APP_ID=$FIREBASE_APP_ID"
+            --dart-define="TESTAGRAM_FIREBASE_ANDROID_APP_ID=$FIREBASE_APP_ID" \
+            --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
           aab=build/app/outputs/bundle/release/app-release.aab
           test -s "$aab"
           jarsigner -verify -certs "$aab" >/tmp/testagram-aab-signature.txt
@@ -203,6 +207,7 @@ jobs:
       FIREBASE_SENDER_ID: ${{ secrets.TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID }}
       FIREBASE_API_KEY: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_API_KEY }}
       FIREBASE_APP_ID: ${{ secrets.TESTAGRAM_FIREBASE_ANDROID_APP_ID }}
+      GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v5
 
@@ -212,7 +217,7 @@ jobs:
           set -euo pipefail
           [[ "$BUILD_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || { echo "::error::Invalid build_name."; exit 1; }
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build_number must be a positive integer."; exit 1; }
-          required=(TESTAGRAM_API_URL FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_API_KEY FIREBASE_APP_ID)
+          required=(TESTAGRAM_API_URL FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_API_KEY FIREBASE_APP_ID GOOGLE_SERVER_CLIENT_ID)
           missing=()
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || missing+=("$name")
@@ -254,7 +259,7 @@ jobs:
           set -euo pipefail
           [[ "$BUILD_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || { echo "::error::Invalid build_name."; exit 1; }
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build_number must be a positive integer."; exit 1; }
-          required=(TESTAGRAM_API_URL FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_API_KEY FIREBASE_APP_ID)
+          required=(TESTAGRAM_API_URL FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_API_KEY FIREBASE_APP_ID GOOGLE_SERVER_CLIENT_ID)
           missing=()
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || missing+=("$name")
@@ -281,6 +286,7 @@ jobs:
           if url.path not in ("", "/") or url.query or url.fragment:
               raise SystemExit("TESTAGRAM_STAGING_API_URL must be an origin")
           PY
+          [[ "$GOOGLE_SERVER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "::error::GOOGLE_SERVER_CLIENT_ID must be the Google OAuth Web client ID for direct Blogger authorization."; exit 1; }
           if [[ -n "${TESTAGRAM_IDENTITY_REGISTRATION_UI_ENABLED:-}" ]]; then
             echo "::error::Retired identity-enrollment build override is forbidden."
             exit 1
@@ -320,6 +326,7 @@ jobs:
             "--dart-define=TESTAGRAM_FIREBASE_MESSAGING_SENDER_ID=$FIREBASE_SENDER_ID"
             "--dart-define=TESTAGRAM_FIREBASE_ANDROID_API_KEY=$FIREBASE_API_KEY"
             "--dart-define=TESTAGRAM_FIREBASE_ANDROID_APP_ID=$FIREBASE_APP_ID"
+            "--dart-define=GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
           )
           flutter build apk --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" \
             --obfuscate --split-debug-info=build/symbols/android-internal-qa "${common_defines[@]}"

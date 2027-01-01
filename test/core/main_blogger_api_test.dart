@@ -7,6 +7,44 @@ import 'package:http/testing.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:testagram/core/main_blogger_api.dart';
+import 'package:testagram/core/direct_blogger_publisher.dart';
+
+class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
+  _FakeDirectBloggerPublisher() : super();
+  bool called = false;
+  bool existingPost = false;
+  String? operationKey;
+  String? expectedSubject;
+  String? expectedEmail;
+
+  @override
+  Future<Map<String, dynamic>> publish({
+    required String blogId,
+    required String title,
+    required String content,
+    required List<String> labels,
+    required String idempotencyKey,
+    required String publishMarker,
+    required String expectedGoogleSubject,
+    required String expectedGoogleEmail,
+    required Future<bool> Function() beforeInsert,
+    required Future<void> Function(int statusCode) recordProviderFailure,
+  }) async {
+    called = true;
+    if (!existingPost && !await beforeInsert()) {
+      throw const DirectBloggerPublishException('Main provider claim rejected the insert.');
+    }
+    operationKey = idempotencyKey;
+    expectedSubject = expectedGoogleSubject;
+    expectedEmail = expectedGoogleEmail;
+    return {
+      'post': {'id': '123456789012346', 'url': 'https://owner.blogspot.com/2027/01/direct.html', 'published': '2027-01-01T10:00:00Z'},
+      'publishStatus': 'succeeded',
+      'route': 'direct',
+      'duplicate': existingPost,
+    };
+  }
+}
 
 void main() {
   const origin = 'https://api.blueski.top';
@@ -221,6 +259,363 @@ void main() {
     expect(body['sourceMediaAssetId'], 'med_123456789012');
     expect(body['draft'], false);
     expect(response['post']['publishStatus'], 'succeeded');
+    api.close();
+  });
+
+  test('uses direct Blogger route after a definitive hybrid admission failure with the same key', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/posts') {
+          expect(request.headers['idempotency-key'], 'same-mobile-operation-key-123456');
+          return http.Response(jsonEncode({
+            'error': 'Hybrid admission is rate limited',
+            'publishStatus': 'failed',
+            'route': 'hybrid',
+            'failureStage': 'hybrid_admission',
+          }), 429);
+        }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({
+            'bloggerOnboarding': {
+              'googleSubject': 'google-subject-123',
+              'googleEmail': 'creator@example.test',
+            },
+            'blogs': [
+              {'blog_id': '12345678901', 'role': 'ADMIN'},
+            ],
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-admit') {
+          final admission = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(admission['blogId'], '12345678901');
+          expect(admission['idempotencyKey'], 'same-mobile-operation-key-123456');
+          return http.Response(jsonEncode({'accepted': true, 'publishStatus': 'processing', 'publishMarker': 'tgpub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}), 200);
+        }
+        if (request.url.path == '/api/posts/direct-provider-claim') {
+          final claim = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(claim['blogId'], '12345678901');
+          expect(claim['idempotencyKey'], 'same-mobile-operation-key-123456');
+          return http.Response(jsonEncode({'claimed': true, 'providerStarted': true, 'providerAttemptId': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}), 200);
+        }
+        if (request.url.path == '/api/posts/direct-reconcile') {
+          final receipt = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(receipt['blogId'], '12345678901');
+          expect(receipt['postId'], '123456789012346');
+          expect(receipt['idempotencyKey'], 'same-mobile-operation-key-123456');
+          return http.Response(jsonEncode({
+            'id': '123456789012346',
+            'publishStatus': 'succeeded',
+            'route': 'direct',
+          }), 200);
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+
+    final result = await api.publishBloggerPost(
+      blogId: '12345678901',
+      title: 'Direct fallback',
+      content: '<p>Body</p>',
+      idempotencyKey: 'same-mobile-operation-key-123456',
+    );
+
+    expect(direct.called, isTrue);
+    expect(direct.operationKey, 'same-mobile-operation-key-123456');
+    expect(direct.expectedSubject, 'google-subject-123');
+    expect(direct.expectedEmail, 'creator@example.test');
+    expect(result['route'], 'direct');
+    expect(result['publishStatus'], 'succeeded');
+    expect(result['reconciliationStatus'], 'succeeded');
+    api.close();
+  });
+
+  test('resumes a direct provider-started operation after an interrupted app session', () async {
+    final direct = _FakeDirectBloggerPublisher()..existingPost = true;
+    var directAdmissionCalls = 0;
+    var providerClaimCalls = 0;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({
+            'error': 'The direct Blogger provider attempt has an existing owner.',
+            'publishStatus': 'processing',
+            'route': 'direct',
+            'failureStage': 'direct_provider_started',
+          }), 409);
+        }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({
+            'bloggerOnboarding': {
+              'googleSubject': 'google-subject-123',
+              'googleEmail': 'creator@example.test',
+            },
+            'blogs': [{'blog_id': '12345678901', 'role': 'ADMIN'}],
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-admit') {
+          directAdmissionCalls++;
+          expect(jsonDecode(request.body)['idempotencyKey'],
+              'same-mobile-operation-key-123456');
+          return http.Response(jsonEncode({
+            'accepted': true,
+            'publishStatus': 'processing',
+            'route': 'direct',
+            'providerStarted': true,
+            'publishMarker': 'tgpub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-provider-claim') {
+          providerClaimCalls++;
+          return http.Response(jsonEncode({'claimed': false}), 409);
+        }
+        if (request.url.path == '/api/posts/direct-reconcile') {
+          final receipt = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(receipt['idempotencyKey'], 'same-mobile-operation-key-123456');
+          expect(receipt['postId'], '123456789012346');
+          return http.Response(jsonEncode({
+            'id': '123456789012346',
+            'publishStatus': 'succeeded',
+            'route': 'direct',
+          }), 200);
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+
+    final result = await api.publishBloggerPost(
+      blogId: '12345678901',
+      title: 'Resume direct publication',
+      content: '<p>Body</p>',
+      idempotencyKey: 'same-mobile-operation-key-123456',
+    );
+
+    expect(direct.called, isTrue);
+    expect(direct.operationKey, 'same-mobile-operation-key-123456');
+    expect(directAdmissionCalls, 1);
+    expect(providerClaimCalls, 0,
+        reason: 'the direct preflight found the existing post before any new insert claim');
+    expect(result['duplicate'], isTrue);
+    expect(result['reconciliationStatus'], 'succeeded');
+    api.close();
+  });
+
+  test('resumes a direct route after a recorded direct-provider quota rejection', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    var providerClaimCalls = 0;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({
+            'error': 'The previous direct insert was rejected by Blogger quota.',
+            'publishStatus': 'failed',
+            'route': 'direct',
+            'failureStage': 'provider',
+            'upstreamStatus': 429,
+          }), 429);
+        }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({
+            'bloggerOnboarding': {
+              'googleSubject': 'google-subject-123',
+              'googleEmail': 'creator@example.test',
+            },
+            'blogs': [{'blog_id': '12345678901', 'role': 'ADMIN'}],
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-admit') {
+          return http.Response(jsonEncode({
+            'accepted': true,
+            'publishStatus': 'processing',
+            'route': 'direct',
+            'publishMarker': 'tgpub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-provider-claim') {
+          providerClaimCalls++;
+          return http.Response(jsonEncode({
+            'claimed': true,
+            'providerStarted': true,
+            'providerAttemptId': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-reconcile') {
+          return http.Response(jsonEncode({
+            'id': '123456789012346',
+            'publishStatus': 'succeeded',
+            'route': 'direct',
+          }), 200);
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+
+    final result = await api.publishBloggerPost(
+      blogId: '12345678901',
+      title: 'Retry after provider quota',
+      content: '<p>Body</p>',
+      idempotencyKey: 'same-mobile-operation-key-123456',
+    );
+
+    expect(direct.called, isTrue);
+    expect(direct.operationKey, 'same-mobile-operation-key-123456');
+    expect(providerClaimCalls, 1);
+    expect(result['route'], 'direct');
+    expect(result['reconciliationStatus'], 'succeeded');
+    api.close();
+  });
+
+  test('does not bypass Main admission when an edge 429 has no canonical route receipt', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/posts') {
+          return http.Response('<html>Cloudflare rate limit</html>', 429);
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Edge rate-limit fallback',
+        content: '<p>Body</p>',
+        idempotencyKey: 'same-mobile-operation-key-123456',
+      ),
+      throwsA(isA<BloggerPublishingException>().having((error) => error.statusCode, 'statusCode', 429)),
+    );
+    expect(direct.called, isFalse);
+    api.close();
+  });
+
+  test('keeps direct Blogger success visible when Main receipt reconciliation is unavailable', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({
+            'error': 'Hybrid relay unavailable',
+            'publishStatus': 'failed',
+            'failureStage': 'relay_unavailable',
+          }), 503);
+        }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({
+            'bloggerOnboarding': {
+              'googleSubject': 'google-subject-123',
+              'googleEmail': 'creator@example.test',
+            },
+            'blogs': [
+              {'blog_id': '12345678901', 'role': 'ADMIN'},
+            ],
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-admit') {
+          return http.Response(jsonEncode({'accepted': true, 'publishStatus': 'processing', 'publishMarker': 'tgpub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}), 200);
+        }
+        if (request.url.path == '/api/posts/direct-provider-claim') {
+          return http.Response(jsonEncode({'claimed': true, 'providerStarted': true, 'providerAttemptId': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}), 200);
+        }
+        if (request.url.path == '/api/posts/direct-reconcile') {
+          return http.Response(jsonEncode({
+            'error': 'Main reconciliation temporarily unavailable',
+          }), 503);
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+
+    final result = await api.publishBloggerPost(
+      blogId: '12345678901',
+      title: 'Direct fallback',
+      content: '<p>Body</p>',
+      idempotencyKey: 'same-mobile-operation-key-123456',
+    );
+
+    expect(result['publishStatus'], 'succeeded');
+    expect(result['route'], 'direct');
+    expect(result['reconciliationStatus'], 'pending');
+    api.close();
+  });
+
+  test('does not race direct Blogger against a Blogger-provider 429', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'error': 'Blogger quota exceeded',
+        'publishStatus': 'failed',
+        'route': 'hybrid',
+        'failureStage': 'provider',
+      }), 429)),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Provider limited',
+        content: '<p>Body</p>',
+        idempotencyKey: 'same-mobile-operation-key-123456',
+      ),
+      throwsA(isA<BloggerPublishingException>()
+          .having((error) => error.statusCode, 'statusCode', 429)
+          .having((error) => error.failureStage, 'failureStage', 'provider')),
+    );
+    expect(direct.called, isFalse);
+    api.close();
+  });
+
+  test('keeps media-draft operations on the hybrid path instead of direct fallback', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'error': 'Hybrid admission is rate limited',
+        'publishStatus': 'failed',
+        'route': 'hybrid',
+        'failureStage': 'hybrid_admission',
+      }), 429)),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Media draft',
+        content: '<p>Body</p>',
+        sourceMediaAssetId: 'med_123456789012',
+        idempotencyKey: 'same-mobile-operation-key-123456',
+      ),
+      throwsA(isA<BloggerPublishingException>()
+          .having((error) => error.statusCode, 'statusCode', 429)),
+    );
+    expect(direct.called, isFalse);
     api.close();
   });
 
@@ -724,7 +1119,7 @@ void main() {
 
     await expectLater(
       api.getFederationSettings(),
-      throwsA(isA<MainBloggerApiException>().having((error) => error.statusCode, 'statusCode', 409)),
+      throwsA(isA<BloggerPublishingException>().having((error) => error.statusCode, 'statusCode', 409)),
     );
     api.close();
   });
@@ -998,6 +1393,160 @@ void main() {
     expect(requests[4].method, 'DELETE');
     expect(jsonDecode(requests[6].body)['memberIds'], ['member-2', 'member-3']);
     expect(followed['followed'], 2);
+    api.close();
+  });
+
+
+  test('replays a lost definitive Blogger rejection receipt before resuming the same publication key', () async {
+    final requests = <http.Request>[];
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/posts/direct-provider-failure') {
+          return http.Response(jsonEncode({
+            'recorded': true,
+            'publishStatus': 'failed',
+            'route': 'direct',
+            'failureStage': 'provider',
+            'upstreamStatus': 429,
+          }), 200);
+        }
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({
+            'error': 'Controlled request stopped after the receipt replay.',
+          }), 400);
+        }
+        return http.Response(jsonEncode({'error': 'unexpected route'}), 500);
+      }),
+    );
+
+    var recoveredReceiptCleared = false;
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Recover provider rejection',
+        content: '<p>Exact original body</p>',
+        idempotencyKey: 'same-operation-key-123456789',
+        pendingProviderFailureStatus: 429,
+        pendingProviderFailureAttemptId: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+        onProviderFailureReceiptRecovered: () async {
+          recoveredReceiptCleared = true;
+        },
+      ),
+      throwsA(isA<BloggerPublishingException>()),
+    );
+
+    expect(recoveredReceiptCleared, isTrue,
+        reason: 'the durable old rejection must be cleared before another provider attempt');
+    expect(requests.map((request) => request.url.path), [
+      '/api/posts/direct-provider-failure',
+      '/api/posts',
+    ]);
+    expect(requests.first.headers['idempotency-key'], 'same-operation-key-123456789');
+    expect(jsonDecode(requests.first.body), {
+      'blogId': '12345678901',
+      'idempotencyKey': 'same-operation-key-123456789',
+      'providerStatus': 429,
+      'providerAttemptId': 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+      'providerErrorCode': 'provider_rejected',
+    });
+    expect(requests.last.headers['idempotency-key'], 'same-operation-key-123456789');
+    api.close();
+  });
+
+  test('rejects a stale persisted rejection receipt when Main says a newer provider attempt owns the key', () async {
+    final requests = <http.Request>[];
+    var recoveredReceiptCleared = false;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/posts/direct-provider-failure') {
+          final payload = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(payload['providerAttemptId'], 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
+          return http.Response(jsonEncode({
+            'error': 'This rejection belongs to an earlier provider attempt.',
+            'recorded': false,
+            'publishStatus': 'unknown',
+            'code': 'PROVIDER_ATTEMPT_MISMATCH',
+          }), 409);
+        }
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({'error': 'controlled stop after stale receipt was cleared'}), 400);
+        }
+        return http.Response(jsonEncode({'error': 'unexpected route'}), 500);
+      }),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Do not replay an old rejection',
+        content: '<p>Exact original body</p>',
+        idempotencyKey: 'same-operation-key-123456',
+        pendingProviderFailureStatus: 429,
+        pendingProviderFailureAttemptId: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+        onProviderFailureReceiptRecovered: () async {
+          recoveredReceiptCleared = true;
+        },
+      ),
+      throwsA(isA<BloggerPublishingException>()),
+    );
+
+    expect(recoveredReceiptCleared, isTrue,
+        reason: 'Main explicitly identified the receipt as stale; clear it before resuming the current claim');
+    expect(requests.map((request) => request.url.path), [
+      '/api/posts/direct-provider-failure',
+      '/api/posts',
+    ]);
+    api.close();
+  });
+
+  test('keeps the definitive provider status and blocks retry when Main cannot acknowledge the failure receipt', () async {
+    final requests = <http.Request>[];
+    var recoveredReceiptCleared = false;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode({'error': 'Main receipt store temporarily unavailable'}),
+          request.url.path == '/api/posts/direct-provider-failure' ? 503 : 500,
+        );
+      }),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Recover provider rejection',
+        content: '<p>Exact original body</p>',
+        idempotencyKey: 'same-operation-key-123456789',
+        pendingProviderFailureStatus: 429,
+        pendingProviderFailureAttemptId: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+        onProviderFailureReceiptRecovered: () async {
+          recoveredReceiptCleared = true;
+        },
+      ),
+      throwsA(
+        isA<BloggerPublishingException>()
+            .having((error) => error.providerStatus, 'providerStatus', 429)
+            .having((error) => error.failureStage, 'failureStage', 'direct_provider_failure_receipt')
+            .having((error) => error.publishStatus, 'publishStatus', 'unknown'),
+      ),
+    );
+
+    expect(recoveredReceiptCleared, isFalse);
+    expect(requests.map((request) => request.url.path), [
+      '/api/posts/direct-provider-failure',
+    ], reason: 'do not re-admit or call Blogger until Main acknowledges the old rejection');
     api.close();
   });
 

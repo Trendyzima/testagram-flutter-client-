@@ -175,12 +175,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       await _bloggerOAuthStorage.write(key: _pendingBloggerStateCreatedAtKey, value: DateTime.now().millisecondsSinceEpoch.toString());
       final response = await widget.api.startBloggerAuthorization(state: state, codeVerifier: verifier);
       final authorizationUrl = (response['authorizationUrl'] ?? '').toString();
-      if (authorizationUrl.isEmpty) throw const MainBloggerApiException('Main did not return a Blogger authorization URL.');
+      if (authorizationUrl.isEmpty) throw const BloggerPublishingException('Main did not return a Blogger authorization URL.');
       final opened = await launchUrl(Uri.parse(authorizationUrl), mode: LaunchMode.externalApplication);
       if (!opened) {
         await _bloggerOAuthStorage.delete(key: _pendingBloggerStateKey);
         await _bloggerOAuthStorage.delete(key: _pendingBloggerStateCreatedAtKey);
-        throw const MainBloggerApiException('Testagram could not open Google authorization. Check your browser and retry.');
+        throw const BloggerPublishingException('Testagram could not open Google authorization. Check your browser and retry.');
       }
     } catch (error) {
       if (mounted && !automatic) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
@@ -493,7 +493,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           if (mounted) setState(() => _blogSyncPending = syncPending);
           meResponse = await widget.api.getMe();
           if (meResponse['blogs'] is! List || meResponse['user'] is! Map) {
-            throw const MainBloggerApiException('Blogger discovery did not return a verified account and blog list.');
+            throw const BloggerPublishingException('Blogger discovery did not return a verified account and blog list.');
           }
           if (mounted) setState(() => _blogDiscoveryError = null);
           feedResponse = await widget.api.getPublicFeed(maxResults: 40);
@@ -516,7 +516,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         // The ordinary feed remains usable when video discovery is unavailable.
       }
       if (user is! Map || rawBlogs is! List || rawEntries is! List) {
-        throw const MainBloggerApiException('Main returned an incomplete account or feed response.');
+        throw const BloggerPublishingException('Main returned an incomplete account or feed response.');
       }
       if (!mounted) return;
       setState(() {
@@ -1860,6 +1860,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
   bool _busy = false;
   bool _publishInDoubt = false;
   String? _publishIdempotencyKey;
+  int? _pendingProviderFailureStatus;
+  String? _pendingProviderFailureAttemptId;
   String? _draftSessionIdempotencyKey;
   String? _error;
   String? _notice;
@@ -1898,8 +1900,12 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
     unawaited(_restorePendingDraft());
   }
 
-  Future<void> _persistDraftState() async {
-    if (_draftSessionIdempotencyKey == null && _pendingDraft == null) return;
+  Future<void> _persistDraftState({bool requiredForPublish = false}) async {
+    if (_draftSessionIdempotencyKey == null &&
+        _pendingDraft == null &&
+        _publishIdempotencyKey == null) {
+      return;
+    }
     try {
       await _storage.write(
         key: _storageKey,
@@ -1911,6 +1917,8 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           'uploadStatus': (_pendingDraft?['uploadStatus'] ?? '').toString(),
           'sessionKey': _draftSessionIdempotencyKey,
           'publishKey': _publishIdempotencyKey,
+          'providerFailureStatus': _pendingProviderFailureStatus,
+          'providerFailureAttemptId': _pendingProviderFailureAttemptId,
           'expectedMediaCount': _expectedMediaCount,
           'title': _title.text,
           'caption': _caption.text,
@@ -1918,7 +1926,9 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         }),
       );
     } catch (_) {
-      // Publishing remains available if secure storage is temporarily unavailable.
+      // A publishing operation must not start unless its recovery key and exact
+      // composer payload have been saved. Other draft helpers remain best-effort.
+      if (requiredForPublish) rethrow;
     }
   }
 
@@ -1940,23 +1950,52 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       if (decoded is! Map) return;
       final blogId = (decoded['blogId'] ?? '').toString();
       final sessionKey = (decoded['sessionKey'] ?? '').toString();
+      final publishKey = (decoded['publishKey'] ?? '').toString();
+      final providerFailureStatus = decoded['providerFailureStatus'] is num
+          ? (decoded['providerFailureStatus'] as num).toInt()
+          : int.tryParse((decoded['providerFailureStatus'] ?? '').toString());
+      final providerFailureAttemptId = (decoded['providerFailureAttemptId'] ?? '').toString();
       final expectedCount = decoded['expectedMediaCount'] is num
           ? (decoded['expectedMediaCount'] as num).toInt()
           : int.tryParse((decoded['expectedMediaCount'] ?? '').toString()) ?? 0;
-      if (blogId.isEmpty || sessionKey.isEmpty || expectedCount < 1 ||
+      final hasPendingMediaDraft = sessionKey.isNotEmpty && expectedCount > 0;
+      final hasPendingPublication = publishKey.length >= 16 &&
+          publishKey.length <= 128 &&
+          publishKey.codeUnits.every((unit) =>
+              (unit >= 48 && unit <= 57) ||
+              (unit >= 65 && unit <= 90) ||
+              (unit >= 97 && unit <= 122) ||
+              unit == 95 || unit == 45);
+      if (blogId.isEmpty ||
+          (!hasPendingMediaDraft && !hasPendingPublication) ||
           !widget.blogs.any((blog) => blog['blog_id']?.toString() == blogId)) {
         return;
       }
       if (!mounted) return;
       _title.text = (decoded['title'] ?? '').toString();
       _caption.text = (decoded['caption'] ?? '').toString();
+      if (!hasPendingMediaDraft && hasPendingPublication) {
+        setState(() {
+          _blogId = blogId;
+          _publishIdempotencyKey = publishKey;
+          _pendingProviderFailureStatus = providerFailureStatus;
+          _pendingProviderFailureAttemptId = providerFailureAttemptId.isEmpty ? null : providerFailureAttemptId;
+          // A saved operation key means the previous process may have stopped
+          // before, during or after the provider write. Keep the exact composer
+          // content locked and let Main/D1 plus Blogger duplicate preflight
+          // decide whether to resume, reconcile or safely refuse another insert.
+          _publishInDoubt = true;
+          _notice = 'Recovered a pending Blogger publication. Resume it with the same operation key; do not create a new post.';
+        });
+        return;
+      }
       setState(() {
         _blogId = blogId;
         _restoredExpectedMediaCount = expectedCount;
-        _draftSessionIdempotencyKey = sessionKey.isEmpty ? null : sessionKey;
-        _publishIdempotencyKey = (decoded['publishKey'] ?? '').toString().isEmpty
-            ? null
-            : (decoded['publishKey'] ?? '').toString();
+        _draftSessionIdempotencyKey = sessionKey;
+        _publishIdempotencyKey = hasPendingPublication ? publishKey : null;
+        _pendingProviderFailureStatus = providerFailureStatus;
+        _pendingProviderFailureAttemptId = providerFailureAttemptId.isEmpty ? null : providerFailureAttemptId;
         _publishInDoubt = decoded['publishInDoubt'] == true;
         _pendingDraft = {
           'postId': (decoded['postId'] ?? '').toString(),
@@ -1977,19 +2016,19 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        _awaitingBloggerEditorReturn &&
-        !_busy &&
-        _pendingDraft != null) {
-      _awaitingBloggerEditorReturn = false;
-      if (_busy) {
-        _syncAfterBusyOperation = true;
-        return;
-      }
-      // Reconcile the exact draft on return. Main still verifies the Blogger
-      // post, owner, media URL and provider metadata before it can be published.
-      unawaited(_syncDraft());
+    if (state != AppLifecycleState.resumed ||
+        !_awaitingBloggerEditorReturn ||
+        _pendingDraft == null) {
+      return;
     }
+    _awaitingBloggerEditorReturn = false;
+    if (_busy) {
+      _syncAfterBusyOperation = true;
+      return;
+    }
+    // Reconcile the exact draft on return. Main still verifies the Blogger
+    // post, owner, media URL and provider metadata before it can be published.
+    unawaited(_syncDraft());
   }
 
   @override
@@ -2122,7 +2161,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
             await image.length(),
             imageMime,
           )) {
-            throw const MainBloggerApiException(
+            throw const BloggerPublishingException(
               'Each Blogger image must be JPEG, PNG, GIF, WebP or AVIF and no larger than 15 MB.',
             );
           }
@@ -2144,7 +2183,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
             altText: _caption.text.trim(),
             idempotencyKey: sessionKey,
           );
-        } on MainBloggerApiException catch (error) {
+        } on BloggerPublishingException catch (error) {
           if (error.statusCode != 412 && error.statusCode != 415) rethrow;
           result = await widget.api.prepareBloggerEditorUpload(
             blogId: blogId,
@@ -2248,11 +2287,11 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           : <Map>[];
       final all = [...images, ...videos];
       if (all.isEmpty) {
-        throw const MainBloggerApiException('Blogger has not returned a verified photo or video yet. Check that you saved the media in the correct draft.');
+        throw const BloggerPublishingException('Blogger has not returned a verified photo or video yet. Check that you saved the media in the correct draft.');
       }
       final verified = all.map((item) => Map<String, dynamic>.from(item)).toList();
       if (verified.length < _expectedMediaCount) {
-        throw MainBloggerApiException(
+        throw BloggerPublishingException(
           'Blogger verified ${verified.length} of $_expectedMediaCount selected media items. Add every selected photo/video to this same draft, save it, then synchronize again.',
         );
       }
@@ -2290,6 +2329,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       return;
     }
     setState(() { _busy = true; _error = null; _notice = null; });
+    var publishRequestStarted = false;
     try {
       final assets = _verifiedMedia ?? const <Map<String, dynamic>>[];
       final escapedCaption = _escapeHtml(caption).replaceAll(String.fromCharCode(10), '<br>');
@@ -2300,7 +2340,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         final mime = (asset['mime_type'] ?? '').toString().toLowerCase();
         final assetId = (asset['id'] ?? '').toString();
         if (url.isEmpty || assetId.isEmpty) {
-          throw const MainBloggerApiException('A verified Blogger media record is incomplete.');
+          throw const BloggerPublishingException('A verified Blogger media record is incomplete.');
         }
         sourceAssetId ??= assetId;
         final safeUrl = _escapeHtml(url);
@@ -2311,30 +2351,53 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         } else if (mime.startsWith('video/')) {
           html += '<video controls playsinline src="$safeUrl"></video>';
         } else {
-          throw const MainBloggerApiException('Blogger returned an unsupported media type.');
+          throw const BloggerPublishingException('Blogger returned an unsupported media type.');
         }
       }
       _publishIdempotencyKey ??= widget.api.newIdempotencyKey();
-      await _persistDraftState();
+      await _persistDraftState(requiredForPublish: true);
+      publishRequestStarted = true;
       final result = await widget.api.publishBloggerPost(
         blogId: blogId,
         title: title,
         content: html,
         sourceMediaAssetId: sourceAssetId,
         idempotencyKey: _publishIdempotencyKey,
+        pendingProviderFailureStatus: _pendingProviderFailureStatus,
+        pendingProviderFailureAttemptId: _pendingProviderFailureAttemptId,
+        onProviderFailureReceiptRecovered: _pendingProviderFailureStatus == null
+            ? null
+            : () async {
+                _pendingProviderFailureStatus = null;
+                _pendingProviderFailureAttemptId = null;
+                await _persistDraftState(requiredForPublish: true);
+              },
       );
       if (!mounted) return;
       final publishedPost = result['post'] is Map
           ? Map<String, dynamic>.from(result['post'] as Map)
           : <String, dynamic>{};
       final publishStatus = (publishedPost['publishStatus'] ?? result['publishStatus'] ?? '').toString();
+      final route = (result['route'] ?? 'hybrid').toString();
+      final reconciliationStatus = (result['reconciliationStatus'] ?? 'succeeded').toString();
+      final duplicate = result['duplicate'] == true;
       final succeeded = publishStatus == 'succeeded' || publishedPost['published'] == true;
+      final reconciliationPending = route == 'direct' && reconciliationStatus == 'pending';
+      final completed = succeeded && !reconciliationPending;
       setState(() {
         _notice = succeeded
-            ? 'Published and reconciled with your Blogger blog.'
+            ? route == 'direct'
+                ? reconciliationPending
+                    ? duplicate
+                        ? 'Found the existing direct Blogger post. Main is still reconciling its unified-feed receipt. Resume with the same key to finish reconciliation.'
+                        : 'Published directly to Blogger. Main is still reconciling the post into unified feeds. Resume with the same key to finish reconciliation.'
+                    : duplicate
+                        ? 'Direct Blogger route found the existing publication. No duplicate was created.'
+                        : 'Published directly to Blogger after the hybrid route was unavailable.'
+                : 'Published and reconciled through the hybrid Blogger route.'
             : 'Blogger is still reconciling this publication. Retry without changing the title or caption.';
-        _publishInDoubt = !succeeded;
-        if (succeeded) {
+        _publishInDoubt = !completed;
+        if (completed) {
           _pendingDraft = null;
           _verifiedMedia = null;
           _selectedImages.clear();
@@ -2342,23 +2405,43 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           _restoredExpectedMediaCount = 0;
           _draftSessionIdempotencyKey = null;
           _publishIdempotencyKey = null;
+          _pendingProviderFailureStatus = null;
           _title.clear();
           _caption.clear();
         }
       });
-      if (succeeded) {
+      if (completed) {
         await _clearDraftStorage();
         await widget.onPublished();
+      } else if (succeeded && reconciliationPending) {
+        // Blogger is authoritative and has confirmed the post, but Main has not
+        // committed the canonical D1/feed receipt yet. Preserve the exact key
+        // and composer text so the next resume performs duplicate discovery and
+        // receipt reconciliation instead of creating a fresh operation.
+        await _persistDraftState();
       }
     } catch (error) {
       if (mounted) {
         setState(() {
           _error = error.toString();
-          if (error is MainBloggerApiException && const [409, 429, 502, 503].contains(error.statusCode)) {
+          if (publishRequestStarted) {
             _publishInDoubt = true;
           }
+          if (error is BloggerPublishingException && error.providerStatus != null) {
+            _pendingProviderFailureStatus = error.providerStatus;
+            _pendingProviderFailureAttemptId = error.providerAttemptId;
+          }
         });
-        await _persistDraftState();
+        try {
+          // A provider rejection and its exact Main-issued attempt ID must
+          // survive process termination before another publication can resume.
+          await _persistDraftState(requiredForPublish: publishRequestStarted);
+        } catch (_) {
+          if (mounted) {
+            setState(() => _error =
+                'Publication outcome is uncertain and secure recovery state could not be updated. Do not create a new post; resume this same operation key when secure storage is available.');
+          }
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -2546,7 +2629,9 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         onPressed: _busy || blogs.isEmpty ? null : _publish,
         child: _busy
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Text('Publish to Blogger'),
+            : Text(_publishInDoubt && _publishIdempotencyKey != null
+                ? 'Resume / reconcile publication'
+                : 'Publish to Blogger'),
       ),
       if (_error != null) ...[
         const SizedBox(height: 12),

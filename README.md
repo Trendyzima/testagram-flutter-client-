@@ -21,7 +21,7 @@ This current contract supersedes older README references to six, seven, eight or
 | cdn- | Media-origin compatibility, HTTP range, cache and playback conformance tests | Compatibility tooling; no canonical media store |
 | the-algorithm | Deterministic ranking logic, research and offline evaluation | No independent public ranking runtime |
 | communitynotes | Community context/notes methodology, scoring research and offline evaluation | Main owns notes and moderation state |
-| Testagram-backend- | Optional bounded Blogger video-feed metadata ingestion/staging worker | Metadata-only, four-hour scratch TTL; no general backend or media-byte authority |
+| Testagram-backend- | Optional bounded Blogger video-feed metadata ingestion/staging worker and signed hybrid Blogger publishing relay | Narrow VPS relay; no identity authority, D1 writes or persistent post/token storage |
 | Testagram-data-centre- | Data lifecycle, retention, expiry, deletion, recovery, privacy and resource-boundary conformance | Supporting CI/conformance node; no production runtime |
 
 ### Main-owned video feed and playback
@@ -35,6 +35,21 @@ Main owns member identity, Blogger OAuth grants, connected-blog ownership, feed 
 5. When the optional worker is unavailable, previously verified feed entries remain available. New discovery waits for Main's next successful sync; playback continues to use the canonical Blogger source.
 6. Federation carries eligible public activity references; ranking may reorder only Main-authorized candidate IDs; Community Notes adds separately attributed context and never edits source posts.
 
+### Active-active Blogger publishing
+
+The mobile client uses both publishing routes while preserving Main as the canonical identity, ownership, D1 receipt and feed authority.
+
+- **Route 1 — hybrid:** Flutter -> Main/Cloudflare -> signed Instabox VPS relay -> the member's own Blogger blog.
+- **Route 2 — direct:** Flutter -> Google Sign-In/Google Blogger OAuth -> the member's own Blogger API. The actual Blogger write and duplicate-preflight requests bypass Cloudflare and the VPS.
+- The client first attempts Route 1. It invokes Route 2 after a definitive pre-provider hybrid admission or relay failure, or resumes Route 2 when Main's D1 ledger says the same operation is already direct-owned. It never races an ambiguous hybrid result or switches transports to bypass a Blogger-provider quota.
+- Both routes use the exact same Idempotency-Key and Blogger customMetaData.blueskiPublishKey. The key and exact text composer payload are saved in Android secure storage before any provider write. The direct route completes a paginated Blogger duplicate preflight before one insert; ambiguous results retain the same operation key.
+- After Blogger confirms a direct publication, the mobile client sends only blogId, postId and the same operation key to Main's /api/posts/direct-reconcile endpoint. Main verifies the exact Blogger post and commits the canonical D1/feed receipt. If Main is temporarily unavailable, the client preserves the operation key and exact composer content and exposes a safe resume/reconciliation action after an app restart.
+- Before direct publishing, the app obtains a fresh Google ID token, verifies it with Google's tokeninfo endpoint, and compares its subject and verified email with the linked Google identity and selected writable blog returned by Main. It then requests the Blogger scope. The short-lived Blogger access token remains in memory and is sent only to Google Blogger APIs.
+- Route 2 currently covers published posts without sourceMediaAssetId. Media-draft finalization and workflows requiring a verified registered media asset remain on Route 1 until a direct equivalent is implemented. This is deliberate; never drop media to force a fallback.
+- Blogger API quota is shared by both routes. Switching to direct transport cannot bypass a Blogger-provider quota or rate limit.
+
+**Android build configuration:** register the Android application ID and signing SHA-1 fingerprint in the same Google Cloud project as the linked Blogger OAuth identity. Supply the public OAuth web/server client ID at build time using `--dart-define=GOOGLE_SERVER_CLIENT_ID=...`. The protected native store-release workflow reads this value from the `GOOGLE_SERVER_CLIENT_ID` repository variable and refuses a signed production or internal-QA build when it is missing or malformed. This is a public client ID, not a client secret. If it is absent from an ordinary development build, direct Route 2 fails closed; do not embed a client secret in the APK.
+
 ### Mobile client safety
 
 - Never call the optional VPS worker directly or embed its hostname, credentials or temporary URLs in the app.
@@ -46,7 +61,7 @@ Main owns member identity, Blogger OAuth grants, connected-blog ownership, feed 
 
 ### Integration acceptance
 
-Prove Main-authorized candidate IDs; member/blog ownership and visibility; stable pagination; Blogger-native playback and byte-range behavior; opaque video.g player recovery; cold/warm mobile OAuth callbacks; refresh rotation and replay revocation; and continued access to previously verified feeds when the optional worker is stopped. A green Flutter build alone does not prove live Blogger publishing or physical-device playback.
+Prove Main-authorized candidate IDs; member/blog ownership and visibility; stable pagination; Blogger-native playback and byte-range behavior; opaque video.g player recovery; cold/warm mobile OAuth callbacks; refresh rotation and replay revocation; both Blogger publishing routes, direct Google subject/email verification, same-key duplicate reconciliation, provider-quota behavior and hybrid pre-provider failover; and continued access to previously verified feeds when the optional worker is stopped. A green Flutter build alone does not prove live Blogger publishing or physical-device playback.
 
 **This repository owns:** Android/mobile navigation, presentation, device permissions, local media selection, secure client-side session handling, feed UX, native playback and resilient pagination.
 

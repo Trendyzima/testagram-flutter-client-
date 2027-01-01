@@ -135,7 +135,7 @@ class _AuthGateState extends State<AuthGate> {
           } catch (error) {
             api.close();
             _signedIn = false;
-            _restoreError = error is MainBloggerApiException
+            _restoreError = error is BloggerPublishingException
                 ? error.message
                 : 'Testagram could not validate your Main mobile session.';
           }
