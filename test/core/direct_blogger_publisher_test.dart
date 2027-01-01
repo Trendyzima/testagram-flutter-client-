@@ -153,6 +153,45 @@ void main() {
     client.close();
   });
 
+  test('records a non-JSON Blogger provider 429 as a definitive shared-quota rejection', () async {
+    var providerFailureStatus = 0;
+    var insertCalls = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      insertCalls++;
+      return http.Response('quota temporarily exceeded', 429);
+    });
+    final publisher = DirectBloggerPublisher(
+      identityProvider: _IdentityProvider(credentials),
+      client: client,
+    );
+
+    await expectLater(
+      publisher.publish(
+        blogId: '12345678901',
+        title: 'Provider limited',
+        content: '<p>Body</p>',
+        labels: const [],
+        idempotencyKey: 'same-operation-key-123456789',
+        publishMarker: 'tgpub_12345678901234567890123456789012',
+        expectedGoogleSubject: 'google-subject-123',
+        expectedGoogleEmail: 'creator@example.test',
+        beforeInsert: () async => true,
+        recordProviderFailure: (status) async {
+          providerFailureStatus = status;
+        },
+      ),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.statusCode, 'statusCode', 429)
+          .having((error) => error.publishStatus, 'publishStatus', 'failed')),
+    );
+    expect(insertCalls, 1);
+    expect(providerFailureStatus, 429);
+    client.close();
+  });
+
   test('direct route fails closed when the complete duplicate scan exceeds its bound', () async {
     var calls = 0;
     final client = MockClient((request) async {
