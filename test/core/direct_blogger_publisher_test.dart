@@ -60,6 +60,7 @@ void main() {
       idempotencyKey: 'same-operation-key-123456789',
       expectedGoogleSubject: 'google-subject-123',
       expectedGoogleEmail: 'creator@example.test',
+        beforeInsert: () async => true,
     );
 
     expect(result['publishStatus'], 'succeeded');
@@ -104,6 +105,7 @@ void main() {
       idempotencyKey: 'same-operation-key-123456789',
       expectedGoogleSubject: 'google-subject-123',
       expectedGoogleEmail: 'creator@example.test',
+        beforeInsert: () async => true,
     );
 
     expect(calls, 2);
@@ -134,6 +136,7 @@ void main() {
         idempotencyKey: 'same-operation-key-123456789',
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
+        beforeInsert: () async => true,
       ),
       throwsA(isA<DirectBloggerPublishException>()
           .having((error) => error.statusCode, 'statusCode', 429)
@@ -166,6 +169,7 @@ void main() {
         idempotencyKey: 'same-operation-key-123456789',
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
+        beforeInsert: () async => true,
       ),
       throwsA(isA<DirectBloggerPublishException>()
           .having((error) => error.publishStatus, 'publishStatus', 'unknown')),
@@ -173,4 +177,37 @@ void main() {
     expect(calls, 100);
     client.close();
   });
+  test('direct route stops before Blogger insert when Main provider claim is denied', () async {
+    var insertCalls = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      insertCalls++;
+      return http.Response(jsonEncode({'id': 'unexpected'}), 200);
+    });
+    final publisher = DirectBloggerPublisher(
+      identityProvider: _IdentityProvider(credentials),
+      client: client,
+    );
+
+    await expectLater(
+      publisher.publish(
+        blogId: '12345678901',
+        title: 'Post',
+        content: '<p>Body</p>',
+        labels: const [],
+        idempotencyKey: 'same-operation-key-123456789',
+        expectedGoogleSubject: 'google-subject-123',
+        expectedGoogleEmail: 'creator@example.test',
+        beforeInsert: () async => false,
+      ),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.statusCode, 'statusCode', 409)),
+    );
+    expect(insertCalls, 0);
+    client.close();
+  });
+
+
 }
