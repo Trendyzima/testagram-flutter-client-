@@ -76,6 +76,8 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   Timer? _blogRefreshTimer;
   Timer? _blogSyncStatusTimer;
   bool _blogSyncStatusChecking = false;
+  int _blogSyncPollFailures = 0;
+  DateTime _blogSyncPollRetryAfter = DateTime.fromMillisecondsSinceEpoch(0);
   String _lastBloggerSyncMarker = '';
   String _lastBloggerVideoSyncMarker = '';
   bool _exploreLoading = false;
@@ -227,7 +229,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         unawaited(_refreshBlogs().catchError((Object _) {}));
       }
     });
-    _blogSyncStatusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _blogSyncStatusTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted && _tab == 0) unawaited(_pollBloggerFeedSync());
     });
   }
@@ -1620,10 +1622,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
   );
 
   Future<void> _pollBloggerFeedSync() async {
-    if (!mounted || _tab != 0 || _blogSyncStatusChecking) return;
+    if (!mounted || _tab != 0 || _blogSyncStatusChecking || DateTime.now().isBefore(_blogSyncPollRetryAfter)) return;
     _blogSyncStatusChecking = true;
     try {
       final status = await widget.api.getPublicBloggerFeedRevision();
+      _blogSyncPollFailures = 0;
+      _blogSyncPollRetryAfter = DateTime.fromMillisecondsSinceEpoch(0);
       final marker = (status['revision'] as num?)?.toInt().toString() ?? '0';
       final needsFeedRefresh = marker != _lastBloggerSyncMarker;
       final needsVideoRefresh = marker != _lastBloggerVideoSyncMarker;
@@ -1660,8 +1664,10 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       if (feedResponse != null) _lastBloggerSyncMarker = marker;
       if (refreshedVideos != null) _lastBloggerVideoSyncMarker = marker;
     } catch (_) {
-      // Polling is opportunistic; the normal feed and scheduled reconciliation
-      // remain usable when revision lookup is temporarily unavailable.
+      // Back off during outages so every open client does not retry in lockstep.
+      if (_blogSyncPollFailures < 4) _blogSyncPollFailures++;
+      final retrySeconds = _blogSyncPollFailures == 1 ? 60 : _blogSyncPollFailures == 2 ? 120 : _blogSyncPollFailures == 3 ? 240 : 300;
+      _blogSyncPollRetryAfter = DateTime.now().add(Duration(seconds: retrySeconds));
     } finally {
       _blogSyncStatusChecking = false;
     }
