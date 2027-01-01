@@ -342,7 +342,25 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
         } on FormatException {
           // An unreadable receipt cannot release the provider-started claim.
         }
-        if (receipt.statusCode < 200 ||
+        if (receipt.statusCode == 409 &&
+            receiptPayload['code'] == 'PUBLICATION_ALREADY_SUCCEEDED' &&
+            receiptPayload['receipt'] is Map) {
+          await onProviderFailureReceiptRecovered?.call();
+          return {
+            'post': Map<String, dynamic>.from(receiptPayload['receipt'] as Map),
+            'publishStatus': 'succeeded',
+            'route': 'direct',
+            'duplicate': true,
+            'reconciliationStatus': 'succeeded',
+          };
+        }
+        if (receipt.statusCode == 409 &&
+            receiptPayload['code'] == 'PROVIDER_ATTEMPT_MISMATCH') {
+          // Main confirms this saved rejection belongs to an older provider
+          // claim. Clear only the stale local receipt, then resume the same
+          // operation; the current provider claim still fences any new insert.
+          await onProviderFailureReceiptRecovered?.call();
+        } else if (receipt.statusCode < 200 ||
             receipt.statusCode >= 300 ||
             receiptPayload['recorded'] != true) {
           throw MainBloggerApiException(
@@ -353,11 +371,11 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             providerStatus: pendingProviderFailureStatus,
             providerAttemptId: pendingProviderFailureAttemptId,
           );
+        } else {
+          // Clear the persisted receipt before any fresh provider claim can be
+          // attempted. Main has durably recorded this exact attempt's rejection.
+          await onProviderFailureReceiptRecovered?.call();
         }
-        // Clear the persisted receipt before any fresh provider claim can be
-        // attempted. Otherwise an old 429 could be replayed against a newer
-        // provider-started attempt after a later timeout.
-        await onProviderFailureReceiptRecovered?.call();
       } on MainBloggerApiException {
         rethrow;
       } catch (_) {
