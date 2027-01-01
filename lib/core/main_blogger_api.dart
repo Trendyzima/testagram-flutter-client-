@@ -300,6 +300,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     String? idempotencyKey,
     String? sourceMediaAssetId,
     int? pendingProviderFailureStatus,
+    Future<void> Function()? onProviderFailureReceiptRecovered,
   }) async {
     final operationKey = idempotencyKey ?? newIdempotencyKey();
     final sessionToken = await getAccessToken(forceRefresh: false);
@@ -347,6 +348,10 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             providerStatus: pendingProviderFailureStatus,
           );
         }
+        // Clear the persisted receipt before any fresh provider claim can be
+        // attempted. Otherwise an old 429 could be replayed against a newer
+        // provider-started attempt after a later timeout.
+        await onProviderFailureReceiptRecovered?.call();
       } on MainBloggerApiException {
         rethrow;
       } catch (_) {
