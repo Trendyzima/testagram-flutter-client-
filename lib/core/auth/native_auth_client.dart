@@ -339,11 +339,19 @@ class NativeAuthClient implements NativeAuthSession {
 
   Future<void> _revokeWithBearer(String action, String token) async {
     if (action == 'logout') {
-      // Main deliberately returns 204 even when D1 cannot write a revocation.
-      // The mobile client must then clear its local access and refresh tokens.
+      // Main returns 204 only after server-side revocation is persisted.
+      // A transient failure is surfaced so the caller retains both credentials
+      // and can retry instead of silently abandoning a still-valid session.
       try {
-        await _mobilePost('/api/mobile/auth/logout', const <String, dynamic>{},
-            bearer: token);
+        final refreshToken = await _storage.read(key: _refreshKey);
+        await _mobilePost(
+          '/api/mobile/auth/logout',
+          {
+            if (refreshToken != null && refreshToken.isNotEmpty)
+              'refresh_token': refreshToken,
+          },
+          bearer: token,
+        );
       } on NativeAuthException catch (error) {
         throw NativeAuthException(
           error.message,
@@ -712,7 +720,15 @@ class MainMobileAuthClient implements NativeAuthSession {
     final token = await accessToken();
     if (token != null) {
       try {
-        await _mobilePost('/api/mobile/auth/logout', const {}, bearer: token);
+        final refreshToken = await _storage.read(key: _refreshKey);
+        await _mobilePost(
+          '/api/mobile/auth/logout',
+          {
+            if (refreshToken != null && refreshToken.isNotEmpty)
+              'refresh_token': refreshToken,
+          },
+          bearer: token,
+        );
       } on NativeAuthException catch (error) {
         // The Backend has already rejected this access token. Treat 401/403
         // as an unusable session and clear local credentials; retain them for

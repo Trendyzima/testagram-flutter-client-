@@ -602,35 +602,51 @@ class _StoryBubble extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
-        child: Column(
-          children: [
-            Stack(
-              alignment: Alignment.bottomRight,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: colors.primary, width: isOwn ? 1 : 2.5),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Compact parents (e.g. narrow Home shortcuts) may provide only
+            // an avatar-height slot. Keep the story action tappable without
+            // forcing the full avatar + caption column to overflow.
+            final compact = constraints.maxHeight < 64;
+            final avatarRadius = compact ? 9.0 : 27.0;
+            return FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topCenter,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(compact ? 1 : 2.5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: colors.primary, width: isOwn ? 1 : 2.5),
+                        ),
+                        child: CircleAvatar(
+                          radius: avatarRadius,
+                          backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
+                          child: imageUrl.isEmpty ? Text(label.isEmpty ? 'M' : label.substring(0, 1).toUpperCase()) : null,
+                        ),
+                      ),
+                      if (isOwn)
+                        CircleAvatar(
+                          radius: compact ? 7 : 10,
+                          backgroundColor: colors.primary,
+                          child: Icon(Icons.add, size: compact ? 11 : 15, color: colors.onPrimary),
+                        ),
+                    ],
                   ),
-                  child: CircleAvatar(
-                    radius: 27,
-                    backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
-                    child: imageUrl.isEmpty ? Text(label.isEmpty ? 'M' : label.substring(0, 1).toUpperCase()) : null,
-                  ),
-                ),
-                if (isOwn)
-                  CircleAvatar(
-                    radius: 10,
-                    backgroundColor: colors.primary,
-                    child: Icon(Icons.add, size: 15, color: colors.onPrimary),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall),
-          ],
+                  if (!compact) ...[
+                    const SizedBox(height: 5),
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall),
+                  ],
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
