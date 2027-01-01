@@ -1974,7 +1974,6 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           _blogId = blogId;
           _publishIdempotencyKey = publishKey;
           _pendingProviderFailureStatus = providerFailureStatus;
-        _pendingProviderFailureAttemptId = providerFailureAttemptId.isEmpty ? null : providerFailureAttemptId;
           _pendingProviderFailureAttemptId = providerFailureAttemptId.isEmpty ? null : providerFailureAttemptId;
           // A saved operation key means the previous process may have stopped
           // before, during or after the provider write. Keep the exact composer
@@ -1991,6 +1990,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         _draftSessionIdempotencyKey = sessionKey;
         _publishIdempotencyKey = hasPendingPublication ? publishKey : null;
         _pendingProviderFailureStatus = providerFailureStatus;
+        _pendingProviderFailureAttemptId = providerFailureAttemptId.isEmpty ? null : providerFailureAttemptId;
         _publishInDoubt = decoded['publishInDoubt'] == true;
         _pendingDraft = {
           'postId': (decoded['postId'] ?? '').toString(),
