@@ -7,6 +7,37 @@ import 'package:http/testing.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:testagram/core/main_blogger_api.dart';
+import 'package:testagram/core/direct_blogger_publisher.dart';
+
+class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
+  _FakeDirectBloggerPublisher() : super();
+  bool called = false;
+  String? operationKey;
+  String? expectedSubject;
+  String? expectedEmail;
+
+  @override
+  Future<Map<String, dynamic>> publish({
+    required String blogId,
+    required String title,
+    required String content,
+    required List<String> labels,
+    required String idempotencyKey,
+    required String expectedGoogleSubject,
+    required String expectedGoogleEmail,
+  }) async {
+    called = true;
+    operationKey = idempotencyKey;
+    expectedSubject = expectedGoogleSubject;
+    expectedEmail = expectedGoogleEmail;
+    return {
+      'post': {'id': 'direct-post-1', 'published': '2027-01-01T10:00:00Z'},
+      'publishStatus': 'succeeded',
+      'route': 'direct',
+      'duplicate': false,
+    };
+  }
+}
 
 void main() {
   const origin = 'https://api.blueski.top';
@@ -221,6 +252,114 @@ void main() {
     expect(body['sourceMediaAssetId'], 'med_123456789012');
     expect(body['draft'], false);
     expect(response['post']['publishStatus'], 'succeeded');
+    api.close();
+  });
+
+  test('uses direct Blogger route after a definitive hybrid admission failure with the same key', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/posts') {
+          expect(request.headers['idempotency-key'], 'same-mobile-operation-key-123456');
+          return http.Response(jsonEncode({
+            'error': 'Hybrid admission is rate limited',
+            'publishStatus': 'failed',
+            'route': 'hybrid',
+            'failureStage': 'hybrid_admission',
+          }), 429);
+        }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({
+            'bloggerOnboarding': {
+              'googleSubject': 'google-subject-123',
+              'googleEmail': 'creator@example.test',
+            },
+            'blogs': [
+              {'blog_id': '12345678901', 'role': 'ADMIN'},
+            ],
+          }), 200);
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+
+    final result = await api.publishBloggerPost(
+      blogId: '12345678901',
+      title: 'Direct fallback',
+      content: '<p>Body</p>',
+      idempotencyKey: 'same-mobile-operation-key-123456',
+    );
+
+    expect(direct.called, isTrue);
+    expect(direct.operationKey, 'same-mobile-operation-key-123456');
+    expect(direct.expectedSubject, 'google-subject-123');
+    expect(direct.expectedEmail, 'creator@example.test');
+    expect(result['route'], 'direct');
+    expect(result['publishStatus'], 'succeeded');
+    api.close();
+  });
+
+  test('does not race direct Blogger against a Blogger-provider 429', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'error': 'Blogger quota exceeded',
+        'publishStatus': 'failed',
+        'route': 'hybrid',
+        'failureStage': 'provider',
+      }), 429)),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Provider limited',
+        content: '<p>Body</p>',
+        idempotencyKey: 'same-mobile-operation-key-123456',
+      ),
+      throwsA(isA<MainBloggerApiException>()
+          .having((error) => error.statusCode, 'statusCode', 429)
+          .having((error) => error.failureStage, 'failureStage', 'provider')),
+    );
+    expect(direct.called, isFalse);
+    api.close();
+  });
+
+  test('keeps media-draft operations on the hybrid path instead of direct fallback', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'error': 'Hybrid admission is rate limited',
+        'publishStatus': 'failed',
+        'route': 'hybrid',
+        'failureStage': 'hybrid_admission',
+      }), 429)),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Media draft',
+        content: '<p>Body</p>',
+        sourceMediaAssetId: 'med_123456789012',
+        idempotencyKey: 'same-mobile-operation-key-123456',
+      ),
+      throwsA(isA<MainBloggerApiException>()
+          .having((error) => error.statusCode, 'statusCode', 429)),
+    );
+    expect(direct.called, isFalse);
     api.close();
   });
 
