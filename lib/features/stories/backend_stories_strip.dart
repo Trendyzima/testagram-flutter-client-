@@ -609,10 +609,13 @@ class _StoryBubble extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topCenter,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
                   alignment: Alignment.bottomRight,
                   children: [
                     Container(
@@ -645,8 +648,9 @@ class _StoryBubble extends StatelessWidget {
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         fontSize: compact ? 9 : null,
                       ),
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
