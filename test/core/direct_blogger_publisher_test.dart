@@ -257,6 +257,47 @@ void main() {
     client.close();
   });
 
+  test('non-JSON Blogger preflight quota response stops before provider claim', () async {
+    var providerClaimed = false;
+    var insertCalls = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        return http.Response('quota temporarily exceeded', 429);
+      }
+      insertCalls++;
+      return http.Response(jsonEncode({'id': 'unexpected'}), 200);
+    });
+    final publisher = DirectBloggerPublisher(
+      identityProvider: _IdentityProvider(credentials),
+      client: client,
+    );
+
+    await expectLater(
+      publisher.publish(
+        blogId: '12345678901',
+        title: 'Provider limited during preflight',
+        content: '<p>Body</p>',
+        labels: const [],
+        idempotencyKey: 'same-operation-key-123456789',
+        publishMarker: 'tgpub_12345678901234567890123456789012',
+        expectedGoogleSubject: 'google-subject-123',
+        expectedGoogleEmail: 'creator@example.test',
+        beforeInsert: () async {
+          providerClaimed = true;
+          return true;
+        },
+        recordProviderFailure: (_) async {},
+      ),
+      throwsA(isA<DirectBloggerPublishException>()
+          .having((error) => error.statusCode, 'statusCode', 429)
+          .having((error) => error.publishStatus, 'publishStatus', 'failed')),
+    );
+    expect(providerClaimed, isFalse,
+        reason: 'a Blogger quota rejection during duplicate preflight must not claim an insert');
+    expect(insertCalls, 0);
+    client.close();
+  });
+
   test('direct route fails closed when the complete duplicate scan exceeds its bound', () async {
     var calls = 0;
     final client = MockClient((request) async {
