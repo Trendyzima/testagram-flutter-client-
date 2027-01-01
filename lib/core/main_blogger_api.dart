@@ -551,8 +551,16 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
       _typedSocialRequest(() => _api.getPostComments(postKey));
 
   @override
-  Future<Map<String, dynamic>> createPostComment(String postKey, String body) =>
-      _typedSocialRequest(() => _api.createPostComment(postKey, body));
+  Future<Map<String, dynamic>> createPostComment(
+    String postKey,
+    String body, {
+    String? idempotencyKey,
+  }) =>
+      _typedSocialRequest(() => _api.createPostComment(
+            postKey,
+            body,
+            idempotencyKey: idempotencyKey,
+          ));
 
   /// Public topic discovery shared by the web Explore surface.
   Future<Map<String, dynamic>> getPublicTopics() =>

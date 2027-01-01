@@ -342,7 +342,11 @@ class _FakeBloggerVideoApi implements BloggerVideoSocialApi {
   Future<Map<String, dynamic>> listPostComments(String postKey) async => {'comments': []};
 
   @override
-  Future<Map<String, dynamic>> createPostComment(String postKey, String body) async => {};
+  Future<Map<String, dynamic>> createPostComment(
+    String postKey,
+    String body, {
+    String? idempotencyKey,
+  }) async => {};
 }
 
 class _FakeFederatedBloggerVideoApi extends _FakeBloggerVideoApi

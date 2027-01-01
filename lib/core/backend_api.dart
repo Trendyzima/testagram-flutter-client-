@@ -1311,8 +1311,16 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
     return {'data': response};
   }
 
-  Future<Map<String, dynamic>> createPostReply(String postId, String content) =>
-      _socialApi.createPostComment(postId, content);
+  Future<Map<String, dynamic>> createPostReply(
+    String postId,
+    String content, {
+    String? idempotencyKey,
+  }) =>
+      _socialApi.createPostComment(
+        postId,
+        content,
+        idempotencyKey: idempotencyKey,
+      );
 
   @override
   Future<Map<String, dynamic>> getFederatedDiscovery({int limit = 60, int offset = 0}) =>
@@ -1413,8 +1421,16 @@ class BackendApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, Know
       _socialApi.getPostComments(postKey);
 
   @override
-  Future<Map<String, dynamic>> createPostComment(String postKey, String body) =>
-      _socialApi.createPostComment(postKey, body);
+  Future<Map<String, dynamic>> createPostComment(
+    String postKey,
+    String body, {
+    String? idempotencyKey,
+  }) =>
+      _socialApi.createPostComment(
+        postKey,
+        body,
+        idempotencyKey: idempotencyKey,
+      );
 
   /// Returns public hashtag topics ordered by distinct-post volume over seven days.
   Future<Map<String, dynamic>> getTrendingHashtags({int limit = 20}) {
