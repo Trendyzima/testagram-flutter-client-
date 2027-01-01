@@ -2354,6 +2354,12 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         sourceMediaAssetId: sourceAssetId,
         idempotencyKey: _publishIdempotencyKey,
         pendingProviderFailureStatus: _pendingProviderFailureStatus,
+        onProviderFailureReceiptRecovered: _pendingProviderFailureStatus == null
+            ? null
+            : () async {
+                _pendingProviderFailureStatus = null;
+                await _persistDraftState(requiredForPublish: true);
+              },
       );
       if (!mounted) return;
       final publishedPost = result['post'] is Map
