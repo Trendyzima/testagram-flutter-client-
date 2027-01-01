@@ -61,7 +61,7 @@ class GoogleSignInDirectBloggerIdentityProvider
       );
     }
     final account = await _googleSignIn.authenticate();
-    final authentication = await account.authentication;
+    final authentication = account.authentication;
     final idToken = authentication.idToken;
     if (idToken == null || idToken.isEmpty) {
       throw const DirectBloggerPublishException(
@@ -205,31 +205,40 @@ class DirectBloggerPublisher {
       'blueskiPublishKey': idempotencyKey,
       'blueskiPublisher': 'blueski-direct-v1',
     });
-    final response = await _client
-        .post(
-          uri,
-          headers: {
-            'authorization': 'Bearer ${credentials.accessToken}',
-            'accept': 'application/json',
-            'content-type': 'application/json',
-            'cache-control': 'no-store',
-          },
-          body: jsonEncode({
-            'kind': 'blogger#post',
-            'blog': {'id': blogId},
-            'title': title.trim(),
-            'content': content,
-            'labels': labels,
-            'customMetaData': customMetaData,
-          }),
-        )
-        .timeout(const Duration(seconds: 15));
+    late final http.Response response;
+    try {
+      response = await _client
+          .post(
+            uri,
+            headers: {
+              'authorization': 'Bearer ${credentials.accessToken}',
+              'accept': 'application/json',
+              'content-type': 'application/json',
+              'cache-control': 'no-store',
+            },
+            body: jsonEncode({
+              'kind': 'blogger#post',
+              'blog': {'id': blogId},
+              'title': title.trim(),
+              'content': content,
+              'labels': labels,
+              'customMetaData': customMetaData,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+    } on Exception {
+      throw const DirectBloggerPublishException(
+        'The direct Blogger insert outcome is unknown. Retry only with the same operation key.',
+        statusCode: 502,
+        publishStatus: 'unknown',
+      );
+    }
     final payload = _decodeResponse(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final uncertain = response.statusCode == 408 || response.statusCode >= 500;
       throw DirectBloggerPublishException(
         'Direct Blogger publishing was not confirmed. Retry only with the same operation key.',
-        statusCode: response.statusCode,
+        statusCode: uncertain ? 502 : response.statusCode,
         publishStatus: uncertain ? 'unknown' : 'failed',
       );
     }
