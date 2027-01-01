@@ -185,6 +185,7 @@ class DirectBloggerPublisher {
       blogId: blogId,
       accessToken: credentials.accessToken,
       idempotencyKey: idempotencyKey,
+      publishMarker: publishMarker,
     );
     if (matches.length > 1) {
       throw const DirectBloggerPublishException(
@@ -284,6 +285,7 @@ class DirectBloggerPublisher {
     required String blogId,
     required String accessToken,
     required String idempotencyKey,
+    required String publishMarker,
   }) async {
     var pageToken = '';
     final matches = <Map<String, dynamic>>[];
@@ -292,6 +294,7 @@ class DirectBloggerPublisher {
         'maxResults': '100',
         'fetchBodies': 'false',
         'status': ['LIVE', 'DRAFT', 'SCHEDULED'],
+        'labels': publishMarker,
         if (pageToken.isNotEmpty) 'pageToken': pageToken,
       };
       final uri = Uri.https(
@@ -339,17 +342,22 @@ class DirectBloggerPublisher {
               (post['blog']['id'] ?? '').toString() != blogId) {
             continue;
           }
+          final rawLabels = post['labels'];
+          final markerLabelMatch = rawLabels is List &&
+              rawLabels.any((label) => label?.toString() == publishMarker);
           final rawMetadata = post['customMetaData'];
-          if (rawMetadata is! String) continue;
-          try {
-            final metadata = jsonDecode(rawMetadata);
-            if (metadata is Map &&
-                metadata['blueskiPublishKey'] == idempotencyKey) {
-              matches.add(post);
+          var metadataMatch = false;
+          if (rawMetadata is String) {
+            try {
+              final metadata = jsonDecode(rawMetadata);
+              metadataMatch = metadata is Map &&
+                  metadata['blueskiPublishKey'] == idempotencyKey;
+            } on FormatException {
+              // customMetaData is an optional compatibility hint; the
+              // documented Blogger labels marker remains authoritative.
             }
-          } on FormatException {
-            continue;
           }
+          if (markerLabelMatch || metadataMatch) matches.add(post);
         }
       }
       pageToken = (payload['nextPageToken'] ?? '').toString();
