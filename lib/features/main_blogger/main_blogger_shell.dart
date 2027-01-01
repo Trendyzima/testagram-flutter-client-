@@ -2016,19 +2016,19 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        _awaitingBloggerEditorReturn &&
-        !_busy &&
-        _pendingDraft != null) {
-      _awaitingBloggerEditorReturn = false;
-      if (_busy) {
-        _syncAfterBusyOperation = true;
-        return;
-      }
-      // Reconcile the exact draft on return. Main still verifies the Blogger
-      // post, owner, media URL and provider metadata before it can be published.
-      unawaited(_syncDraft());
+    if (state != AppLifecycleState.resumed ||
+        !_awaitingBloggerEditorReturn ||
+        _pendingDraft == null) {
+      return;
     }
+    _awaitingBloggerEditorReturn = false;
+    if (_busy) {
+      _syncAfterBusyOperation = true;
+      return;
+    }
+    // Reconcile the exact draft on return. Main still verifies the Blogger
+    // post, owner, media URL and provider metadata before it can be published.
+    unawaited(_syncDraft());
   }
 
   @override
@@ -2369,7 +2369,6 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
             ? null
             : () async {
                 _pendingProviderFailureStatus = null;
-          _pendingProviderFailureAttemptId = null;
                 _pendingProviderFailureAttemptId = null;
                 await _persistDraftState(requiredForPublish: true);
               },
@@ -2433,7 +2432,16 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
             _pendingProviderFailureAttemptId = error.providerAttemptId;
           }
         });
-        await _persistDraftState();
+        try {
+          // A provider rejection and its exact Main-issued attempt ID must
+          // survive process termination before another publication can resume.
+          await _persistDraftState(requiredForPublish: publishRequestStarted);
+        } catch (_) {
+          if (mounted) {
+            setState(() => _error =
+                'Publication outcome is uncertain and secure recovery state could not be updated. Do not create a new post; resume this same operation key when secure storage is available.');
+          }
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
