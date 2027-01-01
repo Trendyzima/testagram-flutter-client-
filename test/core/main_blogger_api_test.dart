@@ -26,6 +26,7 @@ class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
     required Future<bool> Function() beforeInsert,
+    required Future<void> Function(int statusCode) recordProviderFailure,
   }) async {
     called = true;
     if (!await beforeInsert()) {
