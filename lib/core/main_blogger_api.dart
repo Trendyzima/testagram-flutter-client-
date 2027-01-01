@@ -312,7 +312,16 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
     }
     if (pendingProviderFailureStatus != null) {
       if (pendingProviderFailureAttemptId == null ||
-          !RegExp(r'^[A-Za-z0-9_-]{32,64}
+          !RegExp(r'^[A-Za-z0-9_-]{32,64}').hasMatch(pendingProviderFailureAttemptId)) {
+        throw MainBloggerApiException(
+          'The saved Blogger rejection is missing its exact provider-attempt identity. Resume safely without creating another post.',
+          failureStage: 'direct_provider_failure_receipt',
+          publishStatus: 'unknown',
+          providerStatus: pendingProviderFailureStatus,
+        );
+      }
+      // Replay a definitive provider rejection receipt before asking Main to
+      // resume the same operation. This closes the lost-acknowledgement gap
       // without releasing an ambiguous provider-started claim.
       try {
         final receipt = await _client
