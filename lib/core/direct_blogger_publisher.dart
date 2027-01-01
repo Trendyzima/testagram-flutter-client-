@@ -53,6 +53,7 @@ class GoogleSignInDirectBloggerIdentityProvider
   Future<DirectBloggerCredentials> authorize({
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
+    required Future<bool> Function() beforeInsert,
   }) async {
     await _initialize();
     if (!_googleSignIn.supportsAuthenticate()) {
@@ -195,6 +196,14 @@ class DirectBloggerPublisher {
         'route': 'direct',
         'duplicate': true,
       };
+    }
+
+    if (!await beforeInsert()) {
+      throw const DirectBloggerPublishException(
+        'Main did not grant the one-time provider insert claim. No Blogger post was inserted.',
+        statusCode: 409,
+        publishStatus: 'unknown',
+      );
     }
 
     final uri = Uri.https(
