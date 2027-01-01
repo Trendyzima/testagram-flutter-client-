@@ -508,7 +508,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       final federationSettings = values[3];
       List<BloggerVideoPost> videoPosts = const [];
       try {
-        videoPosts = (await _videoFeedClient.loadVideoPage()).posts;
+        videoPosts = (await _videoFeedClient.loadVideoPage(includeFederated: false)).posts;
       } catch (_) {
         // The ordinary feed remains usable when video discovery is unavailable.
       }

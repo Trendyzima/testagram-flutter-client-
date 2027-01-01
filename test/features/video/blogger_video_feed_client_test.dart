@@ -123,6 +123,46 @@ void main() {
     expect(api.lastFederatedOffset, 0);
   });
 
+  test('skips duplicate federated discovery when the main feed already fetched it', () async {
+    final api = _FakeFederatedBloggerVideoApi(
+      feed: {
+        'feed': {
+          'entry': [
+            {
+              'provider': 'blogger',
+              'id': {r'$t': 'https://creator.blogspot.com/2026/12/video.html'},
+              'title': {r'$t': 'Blogger clip'},
+              'published': {r'$t': '2026-12-27T10:00:00Z'},
+              'link': [{'rel': 'alternate', 'href': 'https://creator.blogspot.com/2026/12/video.html'}],
+            },
+          ],
+        },
+      },
+      discovery: {
+        'posts': [
+          {
+            'id': 'https://remote.example/objects/duplicate-discovery',
+            'objectId': 'https://remote.example/objects/duplicate-discovery',
+            'attachments': [
+              {'type': 'Video', 'url': 'https://media.remote.example/duplicate.mp4', 'mediaType': 'video/mp4'},
+            ],
+          },
+        ],
+        'hasMore': true,
+        'nextOffset': 60,
+      },
+    );
+    final client = BloggerVideoFeedClient(api);
+    final page = await client.loadVideoPage(includeFederated: false);
+
+    expect(page.posts, hasLength(1));
+    expect(page.posts.single.isFederated, isFalse);
+    expect(api.lastFederatedLimit, isNull);
+    expect(api.lastFederatedOffset, isNull);
+    expect(page.nextFederatedOffset, 0);
+    client.close();
+  });
+
   test('resolves direct HTTPS ActivityPub media without routing it through Blogger resolver', () {
     final api = _FakeFederatedBloggerVideoApi();
     final client = BloggerVideoFeedClient(api);
