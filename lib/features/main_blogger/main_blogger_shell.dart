@@ -2310,6 +2310,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       return;
     }
     setState(() { _busy = true; _error = null; _notice = null; });
+    var publishRequestStarted = false;
     try {
       final assets = _verifiedMedia ?? const <Map<String, dynamic>>[];
       final escapedCaption = _escapeHtml(caption).replaceAll(String.fromCharCode(10), '<br>');
@@ -2336,6 +2337,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       }
       _publishIdempotencyKey ??= widget.api.newIdempotencyKey();
       await _persistDraftState(requiredForPublish: true);
+      publishRequestStarted = true;
       final result = await widget.api.publishBloggerPost(
         blogId: blogId,
         title: title,
@@ -2393,7 +2395,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
       if (mounted) {
         setState(() {
           _error = error.toString();
-          if (error is MainBloggerApiException && const [409, 429, 502, 503].contains(error.statusCode)) {
+          if (publishRequestStarted) {
             _publishInDoubt = true;
           }
         });
