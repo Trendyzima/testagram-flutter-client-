@@ -175,12 +175,12 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
       await _bloggerOAuthStorage.write(key: _pendingBloggerStateCreatedAtKey, value: DateTime.now().millisecondsSinceEpoch.toString());
       final response = await widget.api.startBloggerAuthorization(state: state, codeVerifier: verifier);
       final authorizationUrl = (response['authorizationUrl'] ?? '').toString();
-      if (authorizationUrl.isEmpty) throw const MainBloggerApiException('Main did not return a Blogger authorization URL.');
+      if (authorizationUrl.isEmpty) throw const BloggerPublishingException('Main did not return a Blogger authorization URL.');
       final opened = await launchUrl(Uri.parse(authorizationUrl), mode: LaunchMode.externalApplication);
       if (!opened) {
         await _bloggerOAuthStorage.delete(key: _pendingBloggerStateKey);
         await _bloggerOAuthStorage.delete(key: _pendingBloggerStateCreatedAtKey);
-        throw const MainBloggerApiException('Testagram could not open Google authorization. Check your browser and retry.');
+        throw const BloggerPublishingException('Testagram could not open Google authorization. Check your browser and retry.');
       }
     } catch (error) {
       if (mounted && !automatic) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
@@ -493,7 +493,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
           if (mounted) setState(() => _blogSyncPending = syncPending);
           meResponse = await widget.api.getMe();
           if (meResponse['blogs'] is! List || meResponse['user'] is! Map) {
-            throw const MainBloggerApiException('Blogger discovery did not return a verified account and blog list.');
+            throw const BloggerPublishingException('Blogger discovery did not return a verified account and blog list.');
           }
           if (mounted) setState(() => _blogDiscoveryError = null);
           feedResponse = await widget.api.getPublicFeed(maxResults: 40);
@@ -516,7 +516,7 @@ class _MainBloggerShellState extends State<MainBloggerShell> with WidgetsBinding
         // The ordinary feed remains usable when video discovery is unavailable.
       }
       if (user is! Map || rawBlogs is! List || rawEntries is! List) {
-        throw const MainBloggerApiException('Main returned an incomplete account or feed response.');
+        throw const BloggerPublishingException('Main returned an incomplete account or feed response.');
       }
       if (!mounted) return;
       setState(() {
@@ -2156,7 +2156,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
             await image.length(),
             imageMime,
           )) {
-            throw const MainBloggerApiException(
+            throw const BloggerPublishingException(
               'Each Blogger image must be JPEG, PNG, GIF, WebP or AVIF and no larger than 15 MB.',
             );
           }
@@ -2178,7 +2178,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
             altText: _caption.text.trim(),
             idempotencyKey: sessionKey,
           );
-        } on MainBloggerApiException catch (error) {
+        } on BloggerPublishingException catch (error) {
           if (error.statusCode != 412 && error.statusCode != 415) rethrow;
           result = await widget.api.prepareBloggerEditorUpload(
             blogId: blogId,
@@ -2282,11 +2282,11 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           : <Map>[];
       final all = [...images, ...videos];
       if (all.isEmpty) {
-        throw const MainBloggerApiException('Blogger has not returned a verified photo or video yet. Check that you saved the media in the correct draft.');
+        throw const BloggerPublishingException('Blogger has not returned a verified photo or video yet. Check that you saved the media in the correct draft.');
       }
       final verified = all.map((item) => Map<String, dynamic>.from(item)).toList();
       if (verified.length < _expectedMediaCount) {
-        throw MainBloggerApiException(
+        throw BloggerPublishingException(
           'Blogger verified ${verified.length} of $_expectedMediaCount selected media items. Add every selected photo/video to this same draft, save it, then synchronize again.',
         );
       }
@@ -2335,7 +2335,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         final mime = (asset['mime_type'] ?? '').toString().toLowerCase();
         final assetId = (asset['id'] ?? '').toString();
         if (url.isEmpty || assetId.isEmpty) {
-          throw const MainBloggerApiException('A verified Blogger media record is incomplete.');
+          throw const BloggerPublishingException('A verified Blogger media record is incomplete.');
         }
         sourceAssetId ??= assetId;
         final safeUrl = _escapeHtml(url);
@@ -2346,7 +2346,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
         } else if (mime.startsWith('video/')) {
           html += '<video controls playsinline src="$safeUrl"></video>';
         } else {
-          throw const MainBloggerApiException('Blogger returned an unsupported media type.');
+          throw const BloggerPublishingException('Blogger returned an unsupported media type.');
         }
       }
       _publishIdempotencyKey ??= widget.api.newIdempotencyKey();
@@ -2423,7 +2423,7 @@ class _MainBloggerComposerState extends State<_MainBloggerComposer>
           if (publishRequestStarted) {
             _publishInDoubt = true;
           }
-          if (error is MainBloggerApiException && error.providerStatus != null) {
+          if (error is BloggerPublishingException && error.providerStatus != null) {
             _pendingProviderFailureStatus = error.providerStatus;
             _pendingProviderFailureAttemptId = error.providerAttemptId;
           }
