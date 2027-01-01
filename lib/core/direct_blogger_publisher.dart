@@ -160,6 +160,7 @@ class DirectBloggerPublisher {
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
     required Future<bool> Function() beforeInsert,
+    required Future<void> Function(int statusCode) recordProviderFailure,
   }) async {
     if (!RegExp(r'^[0-9]{5,30}$').hasMatch(blogId) ||
         !RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(idempotencyKey) ||
@@ -244,11 +245,16 @@ class DirectBloggerPublisher {
     }
     final payload = _decodeResponse(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      final uncertain = response.statusCode == 408 || response.statusCode >= 500;
+      final definitiveProviderRejection = response.statusCode >= 400 &&
+          response.statusCode < 500 &&
+          response.statusCode != 408;
+      if (definitiveProviderRejection) {
+        await recordProviderFailure(response.statusCode);
+      }
       throw DirectBloggerPublishException(
         'Direct Blogger publishing was not confirmed. Retry only with the same operation key.',
-        statusCode: uncertain ? 502 : response.statusCode,
-        publishStatus: uncertain ? 'unknown' : 'failed',
+        statusCode: definitiveProviderRejection ? response.statusCode : 502,
+        publishStatus: definitiveProviderRejection ? 'failed' : 'unknown',
       );
     }
     final post = Map<String, dynamic>.from(payload);
