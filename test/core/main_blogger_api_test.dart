@@ -1454,4 +1454,47 @@ void main() {
     api.close();
   });
 
+  test('keeps the definitive provider status and blocks retry when Main cannot acknowledge the failure receipt', () async {
+    final requests = <http.Request>[];
+    var recoveredReceiptCleared = false;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode({'error': 'Main receipt store temporarily unavailable'}),
+          request.url.path == '/api/posts/direct-provider-failure' ? 503 : 500,
+        );
+      }),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Recover provider rejection',
+        content: '<p>Exact original body</p>',
+        idempotencyKey: 'same-operation-key-123456789',
+        pendingProviderFailureStatus: 429,
+        onProviderFailureReceiptRecovered: () async {
+          recoveredReceiptCleared = true;
+        },
+      ),
+      throwsA(
+        isA<MainBloggerApiException>()
+            .having((error) => error.providerStatus, 'providerStatus', 429)
+            .having((error) => error.failureStage, 'failureStage', 'direct_provider_failure_receipt')
+            .having((error) => error.publishStatus, 'publishStatus', 'unknown'),
+      ),
+    );
+
+    expect(recoveredReceiptCleared, isFalse);
+    expect(requests.map((request) => request.url.path), [
+      '/api/posts/direct-provider-failure',
+    ], reason: 'do not re-admit or call Blogger until Main acknowledges the old rejection');
+    api.close();
+  });
+
+
 }
