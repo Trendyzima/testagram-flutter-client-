@@ -17,6 +17,7 @@ class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
   String? expectedSubject;
   String? expectedEmail;
   String? expectedClientId;
+  int? providerFailureStatusToReport;
 
   @override
   Future<Map<String, dynamic>> publish({
@@ -40,6 +41,9 @@ class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
     expectedSubject = expectedGoogleSubject;
     expectedEmail = expectedGoogleEmail;
     expectedClientId = googleServerClientId;
+    if (providerFailureStatusToReport != null) {
+      await recordProviderFailure(providerFailureStatusToReport!);
+    }
     return {
       'post': {'id': '123456789012346', 'url': 'https://owner.blogspot.com/2027/01/direct.html', 'published': '2027-01-01T10:00:00Z'},
       'publishStatus': 'succeeded',
@@ -452,6 +456,90 @@ void main() {
     expect(providerClaimCalls, 0,
         reason: 'the direct preflight found the existing post before any new insert claim');
     expect(result['duplicate'], isTrue);
+    expect(result['reconciliationStatus'], 'succeeded');
+    api.close();
+  });
+
+  test('resumes provider-started direct publishing with its original failure receipt identity', () async {
+    final direct = _FakeDirectBloggerPublisher()
+      ..existingPost = true
+      ..providerFailureStatusToReport = 429;
+    var providerFailureReceipts = 0;
+    var providerClaimCalls = 0;
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({
+            'error': 'The previous direct provider attempt may have reached Blogger.',
+            'publishStatus': 'unknown',
+            'route': 'direct',
+            'failureStage': 'direct_provider_started',
+          }), 409);
+        }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({
+            'bloggerOnboarding': {
+              'googleSubject': 'google-subject-123',
+              'googleEmail': 'creator@example.test',
+              'googleClientId': '123456789-test.apps.googleusercontent.com',
+            },
+            'blogs': [{'blog_id': '12345678901', 'role': 'ADMIN'}],
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-admit') {
+          return http.Response(jsonEncode({
+            'accepted': true,
+            'publishStatus': 'processing',
+            'route': 'direct',
+            'providerStarted': true,
+            'providerAttemptId': 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+            'publishMarker': 'tgpub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-provider-claim') {
+          providerClaimCalls++;
+          return http.Response(jsonEncode({'claimed': false}), 409);
+        }
+        if (request.url.path == '/api/posts/direct-provider-failure') {
+          providerFailureReceipts++;
+          final payload = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(payload['providerAttemptId'], 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
+          expect(payload['providerStatus'], 429);
+          return http.Response(jsonEncode({
+            'recorded': true,
+            'publishStatus': 'failed',
+            'route': 'direct',
+            'failureStage': 'provider',
+            'upstreamStatus': 429,
+          }), 200);
+        }
+        if (request.url.path == '/api/posts/direct-reconcile') {
+          return http.Response(jsonEncode({
+            'id': '123456789012346',
+            'publishStatus': 'succeeded',
+            'route': 'direct',
+          }), 200);
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+
+    final result = await api.publishBloggerPost(
+      blogId: '12345678901',
+      title: 'Resume direct publication',
+      content: '<p>Body</p>',
+      idempotencyKey: 'same-mobile-operation-key-123456',
+    );
+
+    expect(direct.called, isTrue);
+    expect(providerClaimCalls, 0,
+        reason: 'a resumed provider-started operation must not claim a second insert');
+    expect(providerFailureReceipts, 1);
+    expect(result['route'], 'direct');
     expect(result['reconciliationStatus'], 'succeeded');
     api.close();
   });
