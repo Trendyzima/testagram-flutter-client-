@@ -1,3 +1,5 @@
+const String _googleOAuthClientIdPattern = r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$';
+
 import 'dart:convert';
 
 import 'package:google_sign_in/google_sign_in.dart';
@@ -29,7 +31,6 @@ class GoogleSignInDirectBloggerIdentityProvider
   GoogleSignInDirectBloggerIdentityProvider({http.Client? client})
       : _client = client ?? http.Client();
 
-  static const String _clientIdPattern = r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$';
   static const List<String> bloggerScopes = [
     'https://www.googleapis.com/auth/blogger',
   ];
@@ -41,7 +42,7 @@ class GoogleSignInDirectBloggerIdentityProvider
 
   Future<void> _initialize(String serverClientId) {
     final normalized = serverClientId.trim();
-    if (!RegExp(_clientIdPattern).hasMatch(normalized)) {
+    if (!RegExp(_googleOAuthClientIdPattern).hasMatch(normalized)) {
       throw const DirectBloggerPublishException(
         'Main did not provide a valid public Google OAuth client ID for direct Blogger publishing.',
       );
@@ -188,7 +189,7 @@ class DirectBloggerPublisher {
         content.trim().isEmpty ||
         content.length > 100000 ||
         labels.length > 19 ||
-        !RegExp(_clientIdPattern).hasMatch(googleServerClientId.trim()) ||
+        !RegExp(_googleOAuthClientIdPattern).hasMatch(googleServerClientId.trim()) ||
         !RegExp(r'^tgpub_[a-f0-9]{32}$').hasMatch(publishMarker) ||
         labels.any((label) => label.trim().isEmpty || label.length > 100)) {
       throw const DirectBloggerPublishException(
