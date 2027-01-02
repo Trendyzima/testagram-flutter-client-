@@ -11,14 +11,17 @@ class _IdentityProvider implements DirectBloggerIdentityProvider {
   final DirectBloggerCredentials credentials;
   String? expectedSubject;
   String? expectedEmail;
+  String? expectedClientId;
 
   @override
   Future<DirectBloggerCredentials> authorize({
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
+    required String googleServerClientId,
   }) async {
     expectedSubject = expectedGoogleSubject;
     expectedEmail = expectedGoogleEmail;
+    expectedClientId = googleServerClientId;
     return credentials;
   }
 }
@@ -29,6 +32,31 @@ void main() {
     googleSubject: 'google-subject-123',
     googleEmail: 'creator@example.test',
   );
+
+  test('rejects an invalid Main-provided OAuth audience before Google authorization', () async {
+    final identity = _IdentityProvider(credentials);
+    final client = MockClient((request) async => http.Response('{}', 200));
+    final publisher = DirectBloggerPublisher(identityProvider: identity, client: client);
+
+    await expectLater(
+      publisher.publish(
+        blogId: '12345678901',
+        title: 'Post',
+        content: '<p>Body</p>',
+        labels: const [],
+        idempotencyKey: 'same-operation-key-123456789',
+        publishMarker: 'tgpub_12345678901234567890123456789012',
+        expectedGoogleSubject: 'google-subject-123',
+        expectedGoogleEmail: 'creator@example.test',
+        googleServerClientId: 'not-a-google-oauth-client-id',
+        beforeInsert: () async => true,
+        recordProviderFailure: (_) async {},
+      ),
+      throwsA(isA<DirectBloggerPublishException>()),
+    );
+    expect(identity.expectedSubject, isNull);
+    client.close();
+  });
 
   test('direct route reconciles an existing shared operation key without inserting', () async {
     var insertCalls = 0;
@@ -62,6 +90,7 @@ void main() {
       publishMarker: 'tgpub_12345678901234567890123456789012',
       expectedGoogleSubject: 'google-subject-123',
       expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
         beforeInsert: () async => true,
         recordProviderFailure: (_) async {},
     );
@@ -72,6 +101,7 @@ void main() {
     expect(insertCalls, 0);
     expect(identity.expectedSubject, 'google-subject-123');
     expect(identity.expectedEmail, 'creator@example.test');
+    expect(identity.expectedClientId, '123456789-test.apps.googleusercontent.com');
     client.close();
   });
 
@@ -110,6 +140,7 @@ void main() {
       publishMarker: 'tgpub_12345678901234567890123456789012',
       expectedGoogleSubject: 'google-subject-123',
       expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
         beforeInsert: () async => true,
         recordProviderFailure: (_) async {},
     );
@@ -159,6 +190,7 @@ void main() {
           publishMarker: 'tgpub_12345678901234567890123456789012',
           expectedGoogleSubject: 'google-subject-123',
           expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
           beforeInsert: () async {
             providerClaims++;
             return true;
@@ -230,6 +262,7 @@ void main() {
         publishMarker: 'tgpub_12345678901234567890123456789012',
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
         beforeInsert: () async {
           providerClaims++;
           return claimGranted;
@@ -267,6 +300,7 @@ void main() {
       publishMarker: 'tgpub_12345678901234567890123456789012',
       expectedGoogleSubject: 'google-subject-123',
       expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
       beforeInsert: () async {
         providerClaims++;
         return false;
@@ -311,6 +345,7 @@ void main() {
           publishMarker: 'tgpub_12345678901234567890123456789012',
           expectedGoogleSubject: 'google-subject-123',
           expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
           beforeInsert: () async {
             providerClaims++;
             return true;
@@ -359,6 +394,7 @@ void main() {
         publishMarker: 'tgpub_12345678901234567890123456789012',
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
         beforeInsert: () async => true,
         recordProviderFailure: (_) async {},
       ),
@@ -395,6 +431,7 @@ void main() {
         publishMarker: 'tgpub_12345678901234567890123456789012',
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
         beforeInsert: () async => true,
         recordProviderFailure: (status) async {
           providerFailureStatus = status;
@@ -434,6 +471,7 @@ void main() {
         publishMarker: 'tgpub_12345678901234567890123456789012',
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
         beforeInsert: () async {
           providerClaimed = true;
           return true;
@@ -474,6 +512,7 @@ void main() {
         publishMarker: 'tgpub_12345678901234567890123456789012',
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
         beforeInsert: () async => true,
         recordProviderFailure: (_) async {},
       ),
@@ -507,6 +546,7 @@ void main() {
         publishMarker: 'tgpub_12345678901234567890123456789012',
         expectedGoogleSubject: 'google-subject-123',
         expectedGoogleEmail: 'creator@example.test',
+      googleServerClientId: '123456789-test.apps.googleusercontent.com',
         beforeInsert: () async => false,
         recordProviderFailure: (_) async {},
       ),

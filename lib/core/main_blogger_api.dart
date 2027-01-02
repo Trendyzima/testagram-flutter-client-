@@ -79,6 +79,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
   final DirectBloggerPublisher _directBloggerPublisher;
   String? _linkedGoogleSubject;
   String? _linkedGoogleEmail;
+  String? _linkedGoogleClientId;
   final Set<String> _linkedBloggerBlogIds = <String>{};
   late final TestagramApiClient _api;
 
@@ -127,10 +128,16 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
 
   Future<Map<String, dynamic>> getMe() async {
     final response = await _request('GET', '/api/me');
+    _linkedGoogleSubject = null;
+    _linkedGoogleEmail = null;
+    _linkedGoogleClientId = null;
     final onboarding = response['bloggerOnboarding'];
     if (onboarding is Map) {
       final subject = (onboarding['googleSubject'] ?? '').toString().trim();
       final email = (onboarding['googleEmail'] ?? '').toString().trim().toLowerCase();
+      final clientId = (onboarding['googleClientId'] ?? '').toString().trim();
+      _linkedGoogleClientId =
+          RegExp(r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$').hasMatch(clientId) ? clientId : null;
       if (subject.isNotEmpty && email.isNotEmpty) {
         _linkedGoogleSubject = subject;
         _linkedGoogleEmail = email;
@@ -465,16 +472,19 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
       try {
         if (_linkedGoogleSubject == null ||
             _linkedGoogleEmail == null ||
+            _linkedGoogleClientId == null ||
             !_linkedBloggerBlogIds.contains(blogId)) {
           await getMe();
         }
         final subject = _linkedGoogleSubject;
         final email = _linkedGoogleEmail;
+        final googleServerClientId = _linkedGoogleClientId;
         if (subject == null ||
             email == null ||
+            googleServerClientId == null ||
             !_linkedBloggerBlogIds.contains(blogId)) {
           throw const DirectBloggerPublishException(
-            'The selected Blogger blog is not verified as belonging to the linked Google identity.',
+            'Main did not return a verified linked Google identity, valid public OAuth client ID and writable member-owned Blogger blog.',
           );
         }
         final admissionResponse = await _client
@@ -528,6 +538,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
           publishMarker: publishMarker,
           expectedGoogleSubject: subject,
           expectedGoogleEmail: email,
+          googleServerClientId: googleServerClientId,
           beforeInsert: () async {
             final claimResponse = await _client
                 .post(

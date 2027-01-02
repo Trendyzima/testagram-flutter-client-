@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
+const String _googleOAuthClientIdPattern =
+    r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$';
+
 /// Short-lived credentials used only for a direct Blogger request. Never persist.
 class DirectBloggerCredentials {
   const DirectBloggerCredentials({
@@ -20,6 +23,7 @@ abstract interface class DirectBloggerIdentityProvider {
   Future<DirectBloggerCredentials> authorize({
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
+    required String googleServerClientId,
   });
 }
 
@@ -28,33 +32,48 @@ class GoogleSignInDirectBloggerIdentityProvider
   GoogleSignInDirectBloggerIdentityProvider({http.Client? client})
       : _client = client ?? http.Client();
 
-  static const String serverClientId =
-      String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
   static const List<String> bloggerScopes = [
     'https://www.googleapis.com/auth/blogger',
   ];
 
   static final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
   static Future<void>? _initialization;
+  static String? _initializedServerClientId;
   final http.Client _client;
 
-  Future<void> _initialize() {
-    if (serverClientId.trim().isEmpty) {
+  Future<void> _initialize(String serverClientId) {
+    final normalized = serverClientId.trim();
+    if (!RegExp(_googleOAuthClientIdPattern).hasMatch(normalized)) {
       throw const DirectBloggerPublishException(
-        'Direct Blogger publishing is not configured in this mobile build.',
+        'Main did not provide a valid public Google OAuth client ID for direct Blogger publishing.',
       );
     }
-    return _initialization ??= _googleSignIn.initialize(
-      serverClientId: serverClientId,
-    );
+    final pending = _initialization;
+    if (pending != null) {
+      if (_initializedServerClientId != normalized) {
+        throw const DirectBloggerPublishException(
+          'The Google OAuth client configuration changed during this app session. Restart the app before publishing.',
+        );
+      }
+      return pending;
+    }
+    _initializedServerClientId = normalized;
+    final initialization = _googleSignIn.initialize(serverClientId: normalized);
+    _initialization = initialization.catchError((Object error) {
+      _initialization = null;
+      _initializedServerClientId = null;
+      throw error;
+    });
+    return _initialization!;
   }
 
   @override
   Future<DirectBloggerCredentials> authorize({
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
+    required String googleServerClientId,
   }) async {
-    await _initialize();
+    await _initialize(googleServerClientId);
     if (!_googleSignIn.supportsAuthenticate()) {
       throw const DirectBloggerPublishException(
         'Direct Google authorization is not supported on this device.',
@@ -102,7 +121,7 @@ class GoogleSignInDirectBloggerIdentityProvider
         email != expectedGoogleEmail.trim().toLowerCase() ||
         email != account.email.trim().toLowerCase() ||
         !verified ||
-        audience != serverClientId ||
+        audience != googleServerClientId.trim() ||
         expiry <= now) {
       throw const DirectBloggerPublishException(
         'The selected Google account does not match the linked Blogger identity.',
@@ -160,6 +179,7 @@ class DirectBloggerPublisher {
     required String publishMarker,
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
+    required String googleServerClientId,
     required Future<bool> Function() beforeInsert,
     required Future<void> Function(int statusCode) recordProviderFailure,
   }) async {
@@ -170,6 +190,7 @@ class DirectBloggerPublisher {
         content.trim().isEmpty ||
         content.length > 100000 ||
         labels.length > 19 ||
+        !RegExp(_googleOAuthClientIdPattern).hasMatch(googleServerClientId.trim()) ||
         !RegExp(r'^tgpub_[a-f0-9]{32}$').hasMatch(publishMarker) ||
         labels.any((label) => label.trim().isEmpty || label.length > 100)) {
       throw const DirectBloggerPublishException(
@@ -180,6 +201,7 @@ class DirectBloggerPublisher {
     final credentials = await _identityProvider.authorize(
       expectedGoogleSubject: expectedGoogleSubject,
       expectedGoogleEmail: expectedGoogleEmail,
+      googleServerClientId: googleServerClientId,
     );
     final matches = await _findExistingPosts(
       blogId: blogId,
