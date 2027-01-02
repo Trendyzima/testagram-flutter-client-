@@ -136,7 +136,8 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
       final subject = (onboarding['googleSubject'] ?? '').toString().trim();
       final email = (onboarding['googleEmail'] ?? '').toString().trim().toLowerCase();
       final clientId = (onboarding['googleClientId'] ?? '').toString().trim();
-      _linkedGoogleClientId = RegExp(r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$').hasMatch(clientId) ? clientId : null;
+      _linkedGoogleClientId =
+          RegExp(r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$').hasMatch(clientId) ? clientId : null;
       if (subject.isNotEmpty && email.isNotEmpty) {
         _linkedGoogleSubject = subject;
         _linkedGoogleEmail = email;
