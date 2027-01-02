@@ -1,10 +1,10 @@
-
 import 'dart:convert';
 
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
-const String _googleOAuthClientIdPattern = r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$';
+const String _googleOAuthClientIdPattern =
+    r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$';
 
 /// Short-lived credentials used only for a direct Blogger request. Never persist.
 class DirectBloggerCredentials {
