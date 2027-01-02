@@ -33,6 +33,31 @@ void main() {
     googleEmail: 'creator@example.test',
   );
 
+  test('rejects an invalid Main-provided OAuth audience before Google authorization', () async {
+    final identity = _IdentityProvider(credentials);
+    final client = MockClient((request) async => http.Response('{}', 200));
+    final publisher = DirectBloggerPublisher(identityProvider: identity, client: client);
+
+    await expectLater(
+      publisher.publish(
+        blogId: '12345678901',
+        title: 'Post',
+        content: '<p>Body</p>',
+        labels: const [],
+        idempotencyKey: 'same-operation-key-123456789',
+        publishMarker: 'tgpub_12345678901234567890123456789012',
+        expectedGoogleSubject: 'google-subject-123',
+        expectedGoogleEmail: 'creator@example.test',
+        googleServerClientId: 'not-a-google-oauth-client-id',
+        beforeInsert: () async => true,
+        recordProviderFailure: (_) async {},
+      ),
+      throwsA(isA<DirectBloggerPublishException>()),
+    );
+    expect(identity.expectedSubject, isNull);
+    client.close();
+  });
+
   test('direct route reconciles an existing shared operation key without inserting', () async {
     var insertCalls = 0;
     final identity = _IdentityProvider(credentials);
