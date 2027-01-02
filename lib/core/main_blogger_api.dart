@@ -128,6 +128,9 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
 
   Future<Map<String, dynamic>> getMe() async {
     final response = await _request('GET', '/api/me');
+    _linkedGoogleSubject = null;
+    _linkedGoogleEmail = null;
+    _linkedGoogleClientId = null;
     final onboarding = response['bloggerOnboarding'];
     if (onboarding is Map) {
       final subject = (onboarding['googleSubject'] ?? '').toString().trim();
@@ -479,7 +482,7 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             googleServerClientId == null ||
             !_linkedBloggerBlogIds.contains(blogId)) {
           throw const DirectBloggerPublishException(
-            'The selected Blogger blog is not verified as belonging to the linked Google identity.',
+            'Main did not return a verified linked Google identity, valid public OAuth client ID and writable member-owned Blogger blog.',
           );
         }
         final admissionResponse = await _client
