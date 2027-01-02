@@ -422,6 +422,7 @@ void main() {
             'publishStatus': 'processing',
             'route': 'direct',
             'providerStarted': true,
+            'providerAttemptId': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
             'publishMarker': 'tgpub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
           }), 200);
         }
