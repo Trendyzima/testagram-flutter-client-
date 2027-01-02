@@ -16,6 +16,7 @@ class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
   String? operationKey;
   String? expectedSubject;
   String? expectedEmail;
+  String? expectedClientId;
 
   @override
   Future<Map<String, dynamic>> publish({
@@ -27,6 +28,7 @@ class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
     required String publishMarker,
     required String expectedGoogleSubject,
     required String expectedGoogleEmail,
+    required String googleServerClientId,
     required Future<bool> Function() beforeInsert,
     required Future<void> Function(int statusCode) recordProviderFailure,
   }) async {
@@ -37,6 +39,7 @@ class _FakeDirectBloggerPublisher extends DirectBloggerPublisher {
     operationKey = idempotencyKey;
     expectedSubject = expectedGoogleSubject;
     expectedEmail = expectedGoogleEmail;
+    expectedClientId = googleServerClientId;
     return {
       'post': {'id': '123456789012346', 'url': 'https://owner.blogspot.com/2027/01/direct.html', 'published': '2027-01-01T10:00:00Z'},
       'publishStatus': 'succeeded',
@@ -284,6 +287,7 @@ void main() {
             'bloggerOnboarding': {
               'googleSubject': 'google-subject-123',
               'googleEmail': 'creator@example.test',
+              'googleClientId': '123456789-test.apps.googleusercontent.com',
             },
             'blogs': [
               {'blog_id': '12345678901', 'role': 'ADMIN'},
@@ -328,6 +332,7 @@ void main() {
     expect(direct.operationKey, 'same-mobile-operation-key-123456');
     expect(direct.expectedSubject, 'google-subject-123');
     expect(direct.expectedEmail, 'creator@example.test');
+    expect(direct.expectedClientId, '123456789-test.apps.googleusercontent.com');
     expect(result['route'], 'direct');
     expect(result['publishStatus'], 'succeeded');
     expect(result['reconciliationStatus'], 'succeeded');
@@ -357,6 +362,7 @@ void main() {
             'bloggerOnboarding': {
               'googleSubject': 'google-subject-123',
               'googleEmail': 'creator@example.test',
+              'googleClientId': '123456789-test.apps.googleusercontent.com',
             },
             'blogs': [{'blog_id': '12345678901', 'role': 'ADMIN'}],
           }), 200);
@@ -431,6 +437,7 @@ void main() {
             'bloggerOnboarding': {
               'googleSubject': 'google-subject-123',
               'googleEmail': 'creator@example.test',
+              'googleClientId': '123456789-test.apps.googleusercontent.com',
             },
             'blogs': [{'blog_id': '12345678901', 'role': 'ADMIN'}],
           }), 200);
@@ -525,6 +532,7 @@ void main() {
             'bloggerOnboarding': {
               'googleSubject': 'google-subject-123',
               'googleEmail': 'creator@example.test',
+              'googleClientId': '123456789-test.apps.googleusercontent.com',
             },
             'blogs': [
               {'blog_id': '12345678901', 'role': 'ADMIN'},
