@@ -7,9 +7,9 @@ The Android/mobile application: native navigation, device media selection, secur
 **Boundary:** It is a client, not a backend. It must not own production identity, Blogger OAuth grants, canonical feeds or a separate data store.
 
 
-## Testagram's current ten-node fusion architecture (nine core repositories plus one supporting node)
+## Authoritative ten-repository fusion architecture
 
-This current contract supersedes older README references to six, seven, eight or nine repositories as a complete integration inventory. Nine repositories own the core product/integration roles; Data Centre is the tenth supporting node in the shared CI and conformance mesh.
+This current contract supersedes older README references to six, seven, eight or nine repositories as a complete integration inventory. All ten listed repositories are authoritative platform organs. Data Centre is auxiliary conformance support outside the ten and is not a platform organ or mesh receiver.
 
 | Repository | Responsibility | Runtime boundary |
 |---|---|---|
@@ -22,7 +22,11 @@ This current contract supersedes older README references to six, seven, eight or
 | the-algorithm | Deterministic ranking logic, research and offline evaluation | No independent public ranking runtime |
 | communitynotes | Community context/notes methodology, scoring research and offline evaluation | Main owns notes and moderation state |
 | Testagram-backend- | Optional bounded Blogger video-feed metadata ingestion/staging worker and signed hybrid Blogger publishing relay | Narrow VPS relay; no identity authority, D1 writes or persistent post/token storage |
-| Testagram-data-centre- | Data lifecycle, retention, expiry, deletion, recovery, privacy and resource-boundary conformance | Supporting CI/conformance node; no production runtime |
+| Federated Content | Go reference implementation for signed ActivityPub inbox/outbox processing and delivery-state conformance | Reference/conformance only; no independent production runtime or local identity authority |
+
+### Auxiliary conformance support
+
+`Trendyzima/Testagram-data-centre-` may provide optional read-only lifecycle and recovery fixtures, but it is outside the authoritative ten, is not a mesh receiver and must not be counted toward ten-node acceptance.
 
 ### Main-owned video feed and playback
 
