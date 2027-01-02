@@ -1,4 +1,4 @@
-# Testagram ten-node integration (nine core + one supporting node)
+# Testagram authoritative ten-repository integration
 
 This repository owns the native Flutter Android experience. The production website and sole API/runtime remain owned by `Trendyzima/blogger-and-GitHub-`.
 
@@ -11,11 +11,11 @@ This repository owns the native Flutter Android experience. The production websi
 
 ## Ten-node integration scope
 
-The product core consists of nine repositories: Main, Flutter, API, Actions Rank, Federation, CDN compatibility, The Algorithm, Community Notes and the bounded video-staging worker (`Trendyzima/Testagram-backend-`). The tenth node is `Trendyzima/Testagram-data-centre-`, a supporting integration repository for data lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance.
+The authoritative ten are Main, Flutter, API, Actions Rank, Federation, CDN compatibility, The Algorithm, Community Notes, the bounded video-staging worker (`Trendyzima/Testagram-backend-`) and Federated Content (`Trendyzima/federated-content`). Data Centre is auxiliary read-only conformance support outside the ten.
 
-Data Centre participates in the ten-node CI/acknowledgment mesh. It is not a tenth product runtime, public API, identity authority, independent database, durable media origin or Flutter backend. The nine-core source lock may exclude it from product runtime dependencies while the ten-node registry includes it for integration verification; those scopes are intentionally distinct.
+Data Centre does not participate in the authoritative ten-node CI/acknowledgment mesh and must not be counted as a receiver. It is not a product runtime, public API, identity authority, independent database, durable media origin or Flutter backend.
 
-## Nine core repositories
+## Ten authoritative repositories
 
 1. Main — `Trendyzima/blogger-and-GitHub-`: sole production webapp, Cloudflare Worker/D1 API and account/product authority.
 2. Flutter — `Trendyzima/testagram-flutter-client-`: native Android experience, device permissions, secure client session storage and native media playback.
@@ -26,10 +26,11 @@ Data Centre participates in the ten-node CI/acknowledgment mesh. It is not a ten
 7. The Algorithm — `Trendyzima/the-algorithm`: ranking logic and evaluation inputs; not a separately hosted production service.
 8. Community Notes — `Trendyzima/communitynotes`: contextual notes/rating concepts and schemas; Main authorizes and serves product data.
 9. Temporary video ingestion — `Trendyzima/Testagram-backend-`: bounded Blogger video-feed metadata discovery/staging only; not a competing app backend.
+10. Federated Content — `Trendyzima/federated-content`: ActivityPub inbox/outbox processing reference implementation and signed-ingress/delivery-state conformance; no independent production runtime.
 
-## Supporting tenth repository
+## Auxiliary support outside the ten
 
-`Trendyzima/Testagram-data-centre-` supplies data-lifecycle and migration conformance fixtures and historical infrastructure source inventory. It has no production runtime authority. Its integration role is verified through Actions Rank's ten-node mesh and its own repository-local metadata-only acknowledgment.
+`Trendyzima/Testagram-data-centre-` may supply read-only data-lifecycle and recovery conformance fixtures. It has no platform-organ identity, no mesh receiver slot and no production runtime authority.
 
 ## Dynamic native-client contract
 
