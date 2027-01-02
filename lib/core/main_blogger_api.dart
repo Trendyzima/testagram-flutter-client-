@@ -528,7 +528,20 @@ class MainBloggerApi implements BloggerVideoSocialApi, FederatedVideoSocialApi, 
             publishStatus: 'failed',
           );
         }
-        String? directProviderAttemptId;
+        final resumedProviderAttemptId =
+            (admissionPayload['providerAttemptId'] ?? '').toString();
+        String? directProviderAttemptId =
+            RegExp(r'^[A-Za-z0-9_-]{32,64}$').hasMatch(resumedProviderAttemptId)
+                ? resumedProviderAttemptId
+                : null;
+        if (admissionPayload['providerStarted'] == true &&
+            directProviderAttemptId == null) {
+          throw const DirectBloggerPublishException(
+            'Main did not return the existing direct provider attempt identity. Reconcile this operation before retrying.',
+            statusCode: 409,
+            publishStatus: 'unknown',
+          );
+        }
         final directResult = await _directBloggerPublisher.publish(
           blogId: blogId,
           title: title,
