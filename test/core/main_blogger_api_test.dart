@@ -265,6 +265,48 @@ void main() {
     api.close();
   });
 
+  test('fails closed when Main does not return its public Google OAuth client ID', () async {
+    final direct = _FakeDirectBloggerPublisher();
+    final api = MainBloggerApi(
+      baseUri: Uri.parse(origin),
+      getAccessToken: ({bool forceRefresh = false}) async =>
+          'mobile-access-token-123456789012345678901234567890123456',
+      directBloggerPublisher: direct,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/posts') {
+          return http.Response(jsonEncode({
+            'error': 'Hybrid relay unavailable',
+            'publishStatus': 'failed',
+            'route': 'hybrid',
+            'failureStage': 'relay_unavailable',
+          }), 503);
+        }
+        if (request.url.path == '/api/me') {
+          return http.Response(jsonEncode({
+            'bloggerOnboarding': {
+              'googleSubject': 'google-subject-123',
+              'googleEmail': 'creator@example.test',
+            },
+            'blogs': [{'blog_id': '12345678901', 'role': 'ADMIN'}],
+          }), 200);
+        }
+        return http.Response(jsonEncode({'error': 'unexpected route'}), 500);
+      }),
+    );
+
+    await expectLater(
+      api.publishBloggerPost(
+        blogId: '12345678901',
+        title: 'Must not publish without the expected OAuth audience',
+        content: '<p>Body</p>',
+        idempotencyKey: 'same-mobile-operation-key-123456',
+      ),
+      throwsA(anything),
+    );
+    expect(direct.called, isFalse);
+    api.close();
+  });
+
   test('uses direct Blogger route after a definitive hybrid admission failure with the same key', () async {
     final direct = _FakeDirectBloggerPublisher();
     final api = MainBloggerApi(
