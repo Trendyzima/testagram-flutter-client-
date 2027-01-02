@@ -29,7 +29,8 @@ class GoogleSignInDirectBloggerIdentityProvider
   GoogleSignInDirectBloggerIdentityProvider({http.Client? client})
       : _client = client ?? http.Client();
 
-  static const String _clientIdPattern = r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com  static const List<String> bloggerScopes = [
+  static const String _clientIdPattern = r'^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$';
+  static const List<String> bloggerScopes = [
     'https://www.googleapis.com/auth/blogger',
   ];
 
@@ -188,7 +189,7 @@ class DirectBloggerPublisher {
         content.length > 100000 ||
         labels.length > 19 ||
         !RegExp(_clientIdPattern).hasMatch(googleServerClientId.trim()) ||
-        !RegExp(r'^tgpub_[a-f0-9]{32}
+        !RegExp(r'^tgpub_[a-f0-9]{32}$').hasMatch(publishMarker) ||
         labels.any((label) => label.trim().isEmpty || label.length > 100)) {
       throw const DirectBloggerPublishException(
         'The direct Blogger post is outside the supported publishing limits.',
