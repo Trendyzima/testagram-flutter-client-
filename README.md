@@ -22,7 +22,7 @@ This current contract supersedes older README references to six, seven, eight or
 | the-algorithm | Deterministic ranking logic, research and offline evaluation | No independent public ranking runtime |
 | communitynotes | Community context/notes methodology, scoring research and offline evaluation | Main owns notes and moderation state |
 | Testagram-backend- | Optional bounded Blogger video-feed metadata ingestion/staging worker and signed hybrid Blogger publishing relay | Narrow VPS relay; no identity authority, D1 writes or persistent post/token storage |
-| Testagram-data-centre- | Data lifecycle, retention, expiry, deletion, recovery, privacy and resource-boundary conformance | Supporting CI/conformance node; no production runtime |
+| Federated Content | Go reference implementation for signed ActivityPub inbox/outbox processing and delivery-state conformance | Reference/conformance only; no independent production runtime or local identity authority |
 
 ### Auxiliary conformance support
 
